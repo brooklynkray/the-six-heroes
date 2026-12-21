@@ -1,0 +1,59 @@
+import { describe, it, expect } from 'vitest';
+import { stepHorizontal, newJumpState, stepJump, jumpHeight, jumpDistance } from '../src/characters/movement';
+import { PHYSICS, TILE } from '../src/config';
+
+describe('horizontal movement', () => {
+  it('accelerates towards top speed and never overshoots', () => {
+    let vx = 0;
+    for (let i = 0; i < 120; i++) vx = stepHorizontal(vx, 1, 150, 'ground', 1 / 60);
+    expect(vx).toBe(150);
+  });
+  it('stops on the ground quickly but slides on ice', () => {
+    let g = 150;
+    let ice = 150;
+    for (let i = 0; i < 10; i++) {
+      g = stepHorizontal(g, 0, 150, 'ground', 1 / 60);
+      ice = stepHorizontal(ice, 0, 150, 'ice', 1 / 60);
+    }
+    expect(g).toBe(0);
+    expect(ice).toBeGreaterThan(50);
+  });
+  it('turns around faster than it starts', () => {
+    const fromStill = stepHorizontal(0, -1, 150, 'ground', 1 / 60);
+    const turning = stepHorizontal(150, -1, 150, 'ground', 1 / 60) - 150;
+    expect(Math.abs(turning)).toBeGreaterThanOrEqual(Math.abs(fromStill));
+  });
+});
+
+describe('jumping', () => {
+  it('jumps immediately when grounded', () => {
+    const s = newJumpState();
+    expect(stepJump(s, { pressed: true, held: true }, true, 0, 16).jump).toBe(true);
+  });
+  it('allows a jump shortly after leaving a ledge (coyote time)', () => {
+    const s = newJumpState();
+    stepJump(s, { pressed: false, held: false }, true, 0, 16);
+    const late = stepJump(s, { pressed: true, held: true }, false, 10, PHYSICS.coyoteMs - 20);
+    expect(late.jump).toBe(true);
+  });
+  it('refuses a jump long after leaving a ledge', () => {
+    const s = newJumpState();
+    stepJump(s, { pressed: false, held: false }, true, 0, 16);
+    stepJump(s, { pressed: false, held: false }, false, 10, PHYSICS.coyoteMs + 50);
+    expect(stepJump(s, { pressed: true, held: true }, false, 20, 16).jump).toBe(false);
+  });
+  it('remembers an early press until landing (jump buffer)', () => {
+    const s = newJumpState();
+    stepJump(s, { pressed: true, held: true }, false, 100, 16);
+    expect(stepJump(s, { pressed: false, held: true }, true, 0, 40).jump).toBe(true);
+  });
+  it('cuts the jump when the button is released while rising', () => {
+    const s = newJumpState();
+    stepJump(s, { pressed: true, held: true }, true, 0, 16);
+    expect(stepJump(s, { pressed: false, held: false }, false, -200, 16).cut).toBe(true);
+  });
+  it('a full jump clears about four tiles and reaches across four', () => {
+    expect(jumpHeight() / TILE).toBeGreaterThan(4);
+    expect(jumpDistance(126) / TILE).toBeGreaterThan(5);
+  });
+});

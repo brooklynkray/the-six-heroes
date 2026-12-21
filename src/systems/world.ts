@@ -1,0 +1,32 @@
+/**
+ * What heroes and enemies may ask of the game world. GameScene implements
+ * it; Player and Enemy only see this interface, which keeps them decoupled
+ * from the scene and makes co-op (two players) a matter of adding a second
+ * Player rather than rewriting either side.
+ */
+import type Phaser from 'phaser';
+import type { SfxName } from '../audio/Audio';
+
+export type HitSource = 'melee' | 'stomp' | 'arrow' | 'magic' | 'special';
+
+export interface HitResult {
+  hits: number;
+  kills: number;
+}
+
+export interface GameWorld {
+  readonly gameScene: Phaser.Scene;
+  /** World-space rectangle hit by a hero attack. Each enemy is hit at most once per `tag`. */
+  hitEnemies(area: Phaser.Geom.Rectangle, damage: number, knockback: number, dir: number, source: HitSource, tag: string): HitResult;
+  /** Circular hit. `groundOnly` skips flying enemies (shockwaves). */
+  hitEnemiesInRadius(x: number, y: number, radius: number, damage: number, knockback: number, source: HitSource, tag: string, groundOnly?: boolean): HitResult;
+  spawnArrow(x: number, y: number, vx: number, vy: number, damage: number): void;
+  spawnBolt(x: number, y: number, dir: number, damage: number, range: number): void;
+  fx(kind: 'spark' | 'slash' | 'dust' | 'shockwave' | 'ring-lotus' | 'ring-frost' | 'snowburst' | 'heal', x: number, y: number, flip?: boolean): void;
+  shake(intensity: number, ms: number): void;
+  hitStop(ms: number): void;
+  sfx(name: SfxName): void;
+  heal(amount: number): void;
+  /** Tile-material under a world point ('#', 'I', 'D', '=', '^' or '.'). */
+  cellAt(x: number, y: number): string;
+}

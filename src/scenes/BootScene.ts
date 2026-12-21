@@ -1,0 +1,29 @@
+import Phaser from 'phaser';
+import { registerAllArt } from '../art/textures';
+import { VIEW_W, VIEW_H } from '../config';
+
+/**
+ * Draws every texture (all art is generated in code), then moves on. A small
+ * loading bar shows while the art is built; on most devices it is instant.
+ */
+export class BootScene extends Phaser.Scene {
+  constructor() {
+    super('boot');
+  }
+
+  create(): void {
+    const g = this.add.graphics();
+    g.fillStyle(0x0b0d26).fillRect(0, 0, VIEW_W, VIEW_H);
+    g.fillStyle(0xf4c542).fillRect(VIEW_W / 2 - 60, VIEW_H / 2, 4, 4);
+    // let the first frame paint before the heavier work
+    this.time.delayedCall(30, () => {
+      registerAllArt(this);
+      const params = new URLSearchParams(location.search);
+      // ?scene=select / ?play=michael make testing quick
+      const play = params.get('play');
+      if (play) this.scene.start('game', { hero: play });
+      else if (params.get('scene') === 'select') this.scene.start('select');
+      else this.scene.start('title');
+    });
+  }
+}

@@ -1,0 +1,89 @@
+/**
+ * Every procedural sheet with a name, so tools can export them as PNGs
+ * (scripts/export-art.mjs), tests can check them, and the game can register
+ * them as textures (art/textures.ts). One list, no drift.
+ */
+import * as T from './title';
+import { Pix, sheet } from './pix';
+import { drawHeroFrames, HERO_FRAME } from './heroes';
+import { HERO_ORDER } from '../characters/definitions';
+import { snakeSheet, skeletonSheet, batSheet, spiderSheet, bossSheet, type SheetSpec } from './enemies';
+import * as W from './world';
+import { drawPortrait, PORTRAIT_W, PORTRAIT_H } from './portraits';
+
+export interface CatalogEntry {
+  name: string;
+  pix: Pix;
+  frameW: number;
+  frameH: number;
+  anims?: SheetSpec['anims'];
+}
+
+function frames(name: string, list: Pix[], anims?: SheetSpec['anims']): CatalogEntry {
+  return { name, pix: sheet(list), frameW: list[0].w, frameH: list[0].h, anims };
+}
+
+function spec(name: string, s: SheetSpec): CatalogEntry {
+  return { name, pix: sheet(s.frames), frameW: s.frameW, frameH: s.frameH, anims: s.anims };
+}
+
+export function catalog(): CatalogEntry[] {
+  const out: CatalogEntry[] = [];
+  for (const id of HERO_ORDER) {
+    out.push({ name: `hero-${id}`, pix: sheet(drawHeroFrames(id)), frameW: HERO_FRAME, frameH: HERO_FRAME });
+  }
+  out.push(spec('snake', snakeSheet('purple')));
+  out.push(spec('snake-frost', snakeSheet('frost')));
+  out.push(spec('skeleton', skeletonSheet()));
+  out.push(spec('bat', batSheet()));
+  out.push(spec('spider', spiderSheet()));
+  out.push(spec('boss', bossSheet()));
+  out.push({ name: 'tiles', pix: W.tileset(), frameW: W.T, frameH: W.T });
+  out.push(frames('torch', W.torchFrames()));
+  out.push(frames('coin', W.coinFrames()));
+  out.push(frames('gem', W.gemFrames()));
+  out.push(frames('potion', [W.potionFrame()]));
+  out.push(frames('key', [W.keyFrame()]));
+  out.push(frames('chest', W.chestFrames()));
+  out.push(frames('checkpoint', W.checkpointFrames()));
+  out.push(frames('gate', W.gateFrames()));
+  out.push(frames('exit', W.exitFrames()));
+  out.push(frames('icicle', [W.icicleFrame()]));
+  out.push(frames('sign', [W.signFrame()]));
+  out.push(frames('snowman', [W.snowmanFrame()]));
+  out.push(frames('banner', W.bannerFrames()));
+  out.push(frames('shadow', [W.shadowFrame()]));
+  out.push(frames('arrow', [W.arrowFrame()]));
+  out.push(frames('bolt', W.boltFrames()));
+  out.push(frames('boulder', [W.boulderFrame()]));
+  out.push(frames('shockwave', W.shockwaveFrames()));
+  out.push(frames('slash', W.slashFrames()));
+  out.push(frames('spark', W.sparkFrames()));
+  out.push(frames('ring-lotus', W.ringFrames(0xff8ac8)));
+  out.push(frames('ring-frost', W.ringFrames(0x9fe3ff)));
+  out.push(frames('heart', W.heartFrames()));
+  out.push(frames('flag-uk', [W.flag('uk')]));
+  out.push(frames('flag-za', [W.flag('za')]));
+  out.push(frames('flag-th', [W.flag('th')]));
+  out.push(frames('flag-gd', [W.flag('gd')]));
+  out.push(frames('dot-white', [W.dot(0xffffff)]));
+  out.push(frames('dot-snow', [W.dot(0xe8f4ff, 2)]));
+  out.push(frames('dot-gold', [W.dot(0xffd86a)]));
+  out.push(frames('dot-pink', [W.dot(0xff8ac8)]));
+  out.push(frames('dot-ice', [W.dot(0x9fe3ff, 3)]));
+  out.push(frames('dot-dust', [W.dot(0xc8bca8, 3)]));
+  out.push(frames('bg-sky', [W.skyBackground(640, 360)]));
+  out.push(frames('bg-mountains-far', [W.mountains(960, 200, 3, 0x2a3566, 0x8a9ccc, 5)]));
+  out.push(frames('bg-mountains-near', [W.mountains(960, 180, 8, 0x1e2650, 0xc8d8f0, 4)]));
+  out.push(frames('bg-castle', [T.castleSkyline(960, 220)]));
+  out.push(frames('logo', [T.logo()]));
+  out.push(frames('ribbon', [T.ribbon(300)]));
+  out.push(frames('bg-pines', [W.pineLayer(960, 130)]));
+  out.push(frames('bg-dungeon', [W.dungeonWall(512, 360)]));
+  out.push(...portraitCatalog());
+  return out;
+}
+
+export function portraitCatalog(): CatalogEntry[] {
+  return HERO_ORDER.map((id) => ({ name: `portrait-${id}`, pix: drawPortrait(id), frameW: PORTRAIT_W, frameH: PORTRAIT_H }));
+}

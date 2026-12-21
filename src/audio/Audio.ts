@@ -1,0 +1,252 @@
+/**
+ * All sound is synthesised with the Web Audio API: chiptune music and
+ * effects, no audio files, nothing licensed. Browsers only allow audio after
+ * a user gesture, so `unlock()` is called from the first key press or tap.
+ */
+import { settings, saveSettings } from '../systems/settings';
+import { THEMES, parseLine, type Theme } from './music';
+
+export type SfxName =
+  | 'thunder' | 'sting' | 'whoosh' | 'thud'
+  | 'jump' | 'land' | 'coin' | 'gem' | 'hit' | 'hurt' | 'die' | 'enemyDie'
+  | 'sword' | 'hammer' | 'arrow' | 'magic' | 'chain' | 'shield' | 'smash' | 'volley' | 'nova' | 'fury'
+  | 'potion' | 'key' | 'chest' | 'checkpoint' | 'gate' | 'roar' | 'slam' | 'icicle' | 'stomp'
+  | 'menuMove' | 'menuSelect' | 'pause' | 'victory' | 'gameOver' | 'bossDown' | 'secret' | 'skeleton';
+
+type ThemeName = keyof typeof THEMES;
+
+class AudioEngine {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private musicBus: GainNode | null = null;
+  private sfxBus: GainNode | null = null;
+  private noiseBuf: AudioBuffer | null = null;
+  private current: ThemeName | null = null;
+  private wanted: ThemeName | null = null;
+  private timer: number | null = null;
+  private nextTime = 0;
+  private step = 0;
+  private compiled: { lead: ReturnType<typeof parseLine>; bass: ReturnType<typeof parseLine>; drums: string[]; theme: Theme } | null = null;
+
+  get ready(): boolean {
+    return this.ctx !== null && this.ctx.state === 'running';
+  }
+
+  /** Create or resume the audio context. Safe to call on every input. */
+  unlock(): void {
+    if (!this.ctx) {
+      const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) return;
+      this.ctx = new Ctx();
+      this.master = this.ctx.createGain();
+      this.master.connect(this.ctx.destination);
+      this.musicBus = this.ctx.createGain();
+      this.musicBus.connect(this.master);
+      this.sfxBus = this.ctx.createGain();
+      this.sfxBus.connect(this.master);
+      const len = this.ctx.sampleRate;
+      this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.applyVolumes();
+    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (this.wanted && this.current !== this.wanted) this.playMusic(this.wanted);
+  }
+
+  applyVolumes(): void {
+    const s = settings();
+    if (!this.master || !this.musicBus || !this.sfxBus) return;
+    this.master.gain.value = s.muted ? 0 : 1;
+    this.musicBus.gain.value = s.music * 0.35;
+    this.sfxBus.gain.value = s.sfx * 0.5;
+  }
+
+  toggleMute(): boolean {
+    const muted = !settings().muted;
+    saveSettings({ muted });
+    this.applyVolumes();
+    return muted;
+  }
+
+  /** Pause all sound (used when the tab is hidden). */
+  suspend(): void {
+    if (this.ctx && this.ctx.state === 'running') void this.ctx.suspend();
+  }
+
+  resume(): void {
+    if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+
+  // ------------------------------------------------------------- music
+  playMusic(name: ThemeName | null): void {
+    this.wanted = name;
+    if (!this.ctx || !this.musicBus) return;
+    if (this.current === name) return;
+    this.stopMusic();
+    if (!name) return;
+    const theme = THEMES[name];
+    this.compiled = {
+      theme,
+      lead: parseLine(theme.lead),
+      bass: parseLine(theme.bass),
+      drums: theme.drums.split(/\s+/).filter((t) => t && t !== '|'),
+    };
+    this.current = name;
+    this.step = 0;
+    this.nextTime = this.ctx.currentTime + 0.08;
+    this.timer = window.setInterval(() => this.schedule(), 25);
+  }
+
+  stopMusic(): void {
+    if (this.timer !== null) window.clearInterval(this.timer);
+    this.timer = null;
+    this.current = null;
+  }
+
+  private schedule(): void {
+    if (!this.ctx || !this.compiled || !this.musicBus) return;
+    const c = this.compiled;
+    const stepDur = 60 / c.theme.bpm / 2;
+    const total = Math.max(c.lead.steps, c.bass.steps);
+    while (this.nextTime < this.ctx.currentTime + 0.12) {
+      const s = this.step % total;
+      const t = this.nextTime;
+      for (const e of c.lead.events) if (e.step === s) this.voice(this.musicBus, 'square', e.freq, t, e.len * stepDur * 0.92, 0.16, 0.25);
+      for (const e of c.bass.events) if (e.step === s) this.voice(this.musicBus, 'triangle', e.freq, t, e.len * stepDur * 0.95, 0.42, 0);
+      if (c.theme.arp) {
+        // arpeggio from the most recent bass root: root, fifth, octave, fifth
+        let root = 0;
+        for (const e of c.bass.events) if (e.step <= s) root = e.freq;
+        if (root) {
+          const mult = [2, 3, 4, 3][s % 4];
+          this.voice(this.musicBus, 'square', root * mult, t, stepDur * 0.5, 0.045, 0.5);
+        }
+      }
+      const d = c.drums[s % c.drums.length];
+      if (d === 'k') this.kick(t);
+      else if (d === 's') this.noise(this.musicBus, t, 0.12, 0.22, 1800, 'bandpass');
+      else if (d === 'h') this.noise(this.musicBus, t, 0.04, 0.08, 7000, 'highpass');
+      this.nextTime += stepDur;
+      this.step++;
+    }
+  }
+
+  private kick(t: number): void {
+    if (!this.ctx || !this.musicBus) return;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.frequency.setValueAtTime(140, t);
+    o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
+    g.gain.setValueAtTime(0.5, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+    o.connect(g).connect(this.musicBus);
+    o.start(t);
+    o.stop(t + 0.15);
+  }
+
+  // ------------------------------------------------------------- building blocks
+  private voice(bus: AudioNode, type: OscillatorType, freq: number, t: number, dur: number, vol: number, duty: number, slideTo?: number): void {
+    if (!this.ctx) return;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+    if (duty > 0) o.detune.setValueAtTime(duty * 4, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.008);
+    g.gain.setValueAtTime(vol, t + Math.max(0.01, dur - 0.04));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(bus);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  private noise(bus: AudioNode, t: number, dur: number, vol: number, freq: number, type: BiquadFilterType = 'lowpass'): void {
+    if (!this.ctx || !this.noiseBuf) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const f = this.ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(bus);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + dur + 0.02);
+  }
+
+  private tone(freq: number, dur: number, type: OscillatorType = 'square', vol = 0.3, slideTo?: number, delay = 0): void {
+    if (!this.ctx || !this.sfxBus) return;
+    this.voice(this.sfxBus, type, freq, this.ctx.currentTime + delay, dur, vol, 0, slideTo);
+  }
+
+  private hiss(dur: number, vol: number, freq: number, type: BiquadFilterType = 'lowpass', delay = 0): void {
+    if (!this.ctx || !this.sfxBus) return;
+    this.noise(this.sfxBus, this.ctx.currentTime + delay, dur, vol, freq, type);
+  }
+
+  private arpeggio(notes: number[], each: number, type: OscillatorType = 'square', vol = 0.25): void {
+    notes.forEach((f, i) => this.tone(f, each * 1.4, type, vol, undefined, i * each));
+  }
+
+  // ------------------------------------------------------------- effects
+  sfx(name: SfxName): void {
+    if (!this.ready) return;
+    switch (name) {
+      case 'thunder': this.hiss(1.6, 0.5, 300); this.hiss(0.25, 0.4, 2500, 'bandpass'); this.tone(55, 1.4, 'sawtooth', 0.18, 35); break;
+      case 'sting':
+        // a big heroic power chord: root, fifth, octave, then a rising major arpeggio
+        for (const f of [131, 196, 262, 330]) this.tone(f, 1.2, 'sawtooth', 0.09);
+        for (const f of [262, 392, 523]) this.tone(f, 1.2, 'square', 0.06);
+        this.hiss(0.5, 0.25, 1500);
+        [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.25, 'square', 0.12, undefined, 0.35 + i * 0.08));
+        break;
+      case 'whoosh': this.hiss(0.35, 0.25, 1800, 'bandpass'); break;
+      case 'thud': this.tone(110, 0.16, 'square', 0.25, 45); this.hiss(0.12, 0.25, 700); break;
+      case 'jump': this.tone(300, 0.14, 'square', 0.18, 620); break;
+      case 'land': this.hiss(0.06, 0.18, 900); break;
+      case 'coin': this.tone(988, 0.06, 'square', 0.2); this.tone(1319, 0.16, 'square', 0.2, undefined, 0.06); break;
+      case 'gem': this.arpeggio([1047, 1319, 1568, 2093], 0.05, 'triangle', 0.3); break;
+      case 'hit': this.hiss(0.08, 0.35, 2500, 'bandpass'); this.tone(180, 0.08, 'square', 0.2, 90); break;
+      case 'hurt': this.tone(440, 0.25, 'sawtooth', 0.25, 110); break;
+      case 'die': this.arpeggio([523, 392, 330, 262, 196], 0.1, 'square', 0.25); break;
+      case 'enemyDie': this.tone(600, 0.2, 'square', 0.2, 60); this.hiss(0.2, 0.2, 1200); break;
+      case 'sword': this.hiss(0.1, 0.3, 4000, 'highpass'); this.tone(900, 0.05, 'triangle', 0.1, 400); break;
+      case 'hammer': this.hiss(0.16, 0.35, 900); this.tone(120, 0.18, 'square', 0.22, 60); break;
+      case 'arrow': this.tone(1400, 0.09, 'triangle', 0.2, 500); this.hiss(0.06, 0.15, 3000, 'highpass'); break;
+      case 'magic': this.tone(700, 0.16, 'sine', 0.25, 1400); this.tone(1050, 0.16, 'triangle', 0.12, 2100); break;
+      case 'chain': this.hiss(0.12, 0.3, 5000, 'bandpass'); this.tone(1800, 0.04, 'square', 0.08); this.tone(1500, 0.04, 'square', 0.08, undefined, 0.05); break;
+      case 'shield': this.tone(220, 0.3, 'square', 0.25, 440); this.hiss(0.3, 0.25, 600); break;
+      case 'smash': this.tone(90, 0.45, 'square', 0.4, 30); this.hiss(0.5, 0.45, 500); break;
+      case 'volley': for (let i = 0; i < 5; i++) this.tone(1500 - i * 100, 0.07, 'triangle', 0.15, 500, i * 0.04); break;
+      case 'nova': this.arpeggio([523, 659, 784, 1047, 1319], 0.05, 'sine', 0.3); this.hiss(0.5, 0.15, 6000, 'highpass'); break;
+      case 'fury': for (let i = 0; i < 6; i++) this.hiss(0.08, 0.25, 4000 + i * 300, 'bandpass', i * 0.08); this.tone(150, 0.5, 'sawtooth', 0.15, 300); break;
+      case 'potion': this.arpeggio([523, 659, 784, 1047], 0.07, 'sine', 0.3); break;
+      case 'key': this.arpeggio([784, 988, 1175, 1568], 0.06, 'square', 0.22); break;
+      case 'chest': this.arpeggio([392, 523, 659, 784, 1047], 0.06, 'square', 0.22); break;
+      case 'checkpoint': this.arpeggio([523, 784, 1047], 0.09, 'square', 0.22); break;
+      case 'gate': this.tone(80, 0.6, 'sawtooth', 0.2, 120); this.hiss(0.6, 0.2, 700); break;
+      case 'roar': this.tone(110, 0.9, 'sawtooth', 0.35, 60); this.hiss(0.9, 0.35, 500); break;
+      case 'slam': this.tone(70, 0.4, 'square', 0.4, 30); this.hiss(0.4, 0.5, 400); break;
+      case 'icicle': this.tone(2200, 0.12, 'triangle', 0.15, 1200); this.hiss(0.12, 0.2, 6000, 'highpass'); break;
+      case 'stomp': this.tone(200, 0.1, 'square', 0.25, 500); break;
+      case 'skeleton': this.tone(500, 0.04, 'square', 0.12); this.tone(420, 0.04, 'square', 0.12, undefined, 0.06); break;
+      case 'menuMove': this.tone(660, 0.05, 'square', 0.15); break;
+      case 'menuSelect': this.tone(660, 0.06, 'square', 0.2); this.tone(990, 0.12, 'square', 0.2, undefined, 0.06); break;
+      case 'pause': this.tone(440, 0.08, 'square', 0.15); this.tone(330, 0.1, 'square', 0.15, undefined, 0.08); break;
+      case 'secret': this.arpeggio([784, 740, 622, 440, 415, 659, 831, 1047], 0.07, 'square', 0.2); break;
+      case 'bossDown': this.arpeggio([196, 233, 262, 311, 392, 466, 523], 0.09, 'square', 0.3); this.hiss(1, 0.3, 800); break;
+      case 'victory':
+        this.arpeggio([523, 659, 784, 1047], 0.12, 'square', 0.25);
+        this.tone(784, 0.18, 'square', 0.25, undefined, 0.6);
+        this.tone(1047, 0.6, 'square', 0.25, undefined, 0.78);
+        break;
+      case 'gameOver': this.arpeggio([392, 370, 349, 330], 0.25, 'triangle', 0.3); break;
+    }
+  }
+}
+
+export const audio = new AudioEngine();

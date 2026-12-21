@@ -1,0 +1,239 @@
+/**
+ * Grimfrost, the Frost Troll King. A three-phase fight:
+ *   1. (100-60%) stomps towards you; ground slam sends shockwaves along the
+ *      floor (jump them) and he lobs ice boulders.
+ *   2. (60-25%) adds icicle rain: shadows on the floor show where they fall.
+ *   3. (under 25%) enraged: charges across the arena, slams into the wall
+ *      and is stunned for a moment. That is your opening.
+ */
+import Phaser from 'phaser';
+import { Enemy, type EnemyHost } from './Enemy';
+import { DEPTH } from '../config';
+
+export interface BossHost extends EnemyHost {
+  spawnBossShockwave(x: number, y: number, dir: number): void;
+  spawnBoulder(x: number, y: number, vx: number, vy: number): void;
+  spawnIcicleRain(x: number): void;
+  arena: { left: number; right: number; floor: number };
+  shake(intensity: number, ms: number): void;
+}
+
+type Move = 'walk' | 'slamWind' | 'slam' | 'throw' | 'roar' | 'chargeWind' | 'charge' | 'stunned' | 'rain';
+
+export const BOSS_HP = 46;
+
+export class Boss extends Enemy {
+  declare host: BossHost;
+  private move: Move = 'roar';
+  private moveUntil = 0;
+  private nextThrow = 0;
+  private nextRain = 0;
+  private nextSlam = 0;
+  awake = false;
+  phase: 1 | 2 | 3 = 1;
+
+  constructor(host: BossHost, x: number, y: number) {
+    super(host, x, y, {
+      texture: 'boss',
+      hp: BOSS_HP,
+      contact: 1,
+      score: 5000,
+      body: { w: 50, h: 76, ox: 21, oy: 19 },
+      stompable: false,
+      weight: 0.12,
+    });
+    this.alwaysAwake = true;
+    this.facing = -1;
+    this.play('boss-idle');
+    this.setDepth(DEPTH.enemies + 1);
+  }
+
+  get enraged(): boolean {
+    return this.phase === 3;
+  }
+
+  /** Start the fight (called by the arena trigger). */
+  wake(): void {
+    if (this.awake) return;
+    this.awake = true;
+    this.setMove('roar', 1400);
+    this.play('boss-roar');
+    this.host.sfx('roar');
+    this.host.shake(0.01, 900);
+    const now = this.scene.time.now;
+    this.nextThrow = now + 3000;
+    this.nextSlam = now + 2200;
+    this.nextRain = now + 6000;
+  }
+
+  private setMove(m: Move, ms: number): void {
+    this.move = m;
+    this.moveUntil = this.scene.time.now + ms;
+  }
+
+  takeHit(damage: number, dir: number, knock: number, tag: string): boolean {
+    if (!this.awake) return false;
+    // stunned after a wall charge: take double damage
+    const dmg = this.move === 'stunned' ? damage * 2 : damage;
+    const hit = super.takeHit(dmg, dir, knock, tag);
+    if (hit && !this.dead) {
+      const frac = this.hp / BOSS_HP;
+      if (this.phase === 1 && frac <= 0.6) {
+        this.phase = 2;
+        this.setMove('roar', 1100);
+        this.play('boss-roar');
+        this.host.sfx('roar');
+        this.host.shake(0.01, 600);
+      } else if (this.phase === 2 && frac <= 0.25) {
+        this.phase = 3;
+        this.setMove('roar', 1200);
+        this.play('boss-roar');
+        this.host.sfx('roar');
+        this.host.shake(0.014, 800);
+      }
+    }
+    return hit;
+  }
+
+  protected onHurt(): void {
+    // the boss does not flinch into a hurt pose mid-attack; the white flash is enough
+  }
+
+  protected think(): void {
+    if (!this.awake) {
+      this.body.setVelocityX(0);
+      return;
+    }
+    const now = this.scene.time.now;
+    const p = this.host.player;
+    const dx = p.x - this.x;
+    const busy = now < this.moveUntil;
+    const speed = this.phase === 1 ? 45 : this.phase === 2 ? 60 : 80;
+    const walkAnim = this.enraged ? 'boss-rage' : 'boss-walk';
+
+    switch (this.move) {
+      case 'roar':
+      case 'throw':
+      case 'slam':
+      case 'rain':
+        this.body.setVelocityX(0);
+        if (!busy) this.setMove('walk', 0);
+        return;
+      case 'stunned':
+        this.body.setVelocityX(0);
+        this.setTint(Math.floor(now / 100) % 2 ? 0xffffff : 0xaaccff);
+        if (!busy) {
+          this.clearTint();
+          this.setMove('walk', 0);
+        }
+        return;
+      case 'slamWind':
+        this.body.setVelocityX(0);
+        if (!busy) {
+          this.play('boss-slam');
+          this.scene.time.delayedCall(170, () => {
+            if (this.dead) return;
+            this.host.sfx('slam');
+            this.host.shake(0.012, 300);
+            this.host.spawnBossShockwave(this.x + 30, this.y, 1);
+            this.host.spawnBossShockwave(this.x - 30, this.y, -1);
+          });
+          this.setMove('slam', 700);
+        }
+        return;
+      case 'chargeWind':
+        this.body.setVelocityX(0);
+        this.x += Math.sin(now / 20) * 0.6;
+        if (!busy) {
+          this.setMove('charge', 2200);
+          this.play('boss-rage', true);
+        }
+        return;
+      case 'charge': {
+        this.body.setVelocityX(this.facing * 260);
+        const hitWall = (this.facing < 0 && this.body.left <= this.host.arena.left + 4) || (this.facing > 0 && this.body.right >= this.host.arena.right - 4);
+        if (hitWall || !busy) {
+          this.host.sfx('slam');
+          this.host.shake(0.02, 500);
+          for (let i = 0; i < 5; i++) this.host.spawnIcicleRain(this.host.arena.left + 40 + Math.random() * (this.host.arena.right - this.host.arena.left - 80));
+          this.setMove('stunned', 1700);
+          this.play('boss-hurt');
+        }
+        return;
+      }
+      case 'walk':
+        break;
+    }
+
+    // choose the next move
+    this.facing = dx > 0 ? 1 : -1;
+    if (this.phase === 3 && now > this.nextSlam && Math.abs(dx) > 120) {
+      this.nextSlam = now + 3800;
+      this.setMove('chargeWind', 700);
+      this.play('boss-roar');
+      this.host.sfx('roar');
+      return;
+    }
+    if (now > this.nextSlam && Math.abs(dx) < 150) {
+      this.nextSlam = now + (this.phase === 1 ? 2600 : 2000);
+      this.setMove('slamWind', this.phase === 1 ? 650 : 480);
+      this.play('boss-roar');
+      return;
+    }
+    if (now > this.nextThrow) {
+      this.nextThrow = now + (this.phase === 1 ? 3200 : 2400);
+      this.setMove('throw', 800);
+      this.play('boss-throw');
+      this.scene.time.delayedCall(380, () => {
+        if (this.dead) return;
+        const t = 1.0;
+        const vx = Phaser.Math.Clamp(dx / t, -320, 320);
+        this.host.spawnBoulder(this.x + this.facing * 30, this.y - 80, vx, -380);
+        this.host.sfx('hammer');
+      });
+      return;
+    }
+    if (this.phase >= 2 && now > this.nextRain) {
+      this.nextRain = now + (this.phase === 2 ? 5000 : 4200);
+      this.setMove('rain', 900);
+      this.play('boss-roar');
+      this.host.sfx('roar');
+      this.host.shake(0.008, 600);
+      const n = this.phase === 2 ? 4 : 6;
+      for (let i = 0; i < n; i++) {
+        const x = Phaser.Math.Clamp(p.x + (i - n / 2) * 52 + Math.random() * 30, this.host.arena.left + 20, this.host.arena.right - 20);
+        this.scene.time.delayedCall(i * 140, () => !this.dead && this.host.spawnIcicleRain(x));
+      }
+      return;
+    }
+    if (Math.abs(dx) > 50) {
+      this.body.setVelocityX(this.facing * speed);
+      this.play(walkAnim, true);
+    } else {
+      this.body.setVelocityX(0);
+      this.play('boss-idle', true);
+    }
+  }
+
+  die(): void {
+    if (this.dead) return;
+    this.dead = true;
+    this.body.enable = false;
+    this.host.sfx('bossDown');
+    this.host.shake(0.02, 1400);
+    this.host.onEnemyKilled(this);
+    this.play('boss-hurt');
+    // shatter: bursts of ice over a second, then fade
+    for (let i = 0; i < 8; i++) {
+      this.scene.time.delayedCall(i * 140, () => this.host.fx('snowburst', this.x + (Math.random() - 0.5) * 60, this.y - Math.random() * 80));
+    }
+    this.scene.tweens.add({
+      targets: this,
+      alpha: 0,
+      duration: 1400,
+      delay: 300,
+      onUpdate: () => this.setTint(Math.floor(this.scene.time.now / 80) % 2 ? 0xffffff : 0x9fe3ff),
+      onComplete: () => this.destroy(),
+    });
+  }
+}

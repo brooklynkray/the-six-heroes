@@ -1,0 +1,316 @@
+/**
+ * A playable hero. Reads a HeroDef for stats and abilities; movement feel
+ * comes from characters/movement.ts; the world is reached only through the
+ * GameWorld interface.
+ */
+import Phaser from 'phaser';
+import { PHYSICS, DEPTH } from '../config';
+import { HEROES, type HeroDef, type HeroId } from './definitions';
+import { stepHorizontal, stepJump, newJumpState, type JumpState, type Surface } from './movement';
+import { HERO_FRAME, type HeroAnim } from '../art/heroes';
+import type { Controls } from '../systems/controls';
+import type { GameWorld } from '../systems/world';
+
+type State = 'normal' | 'attack' | 'special' | 'hurt' | 'dead';
+
+export class Player extends Phaser.Physics.Arcade.Sprite {
+  readonly def: HeroDef;
+  health: number;
+  facing: 1 | -1 = 1;
+  state: State = 'normal';
+  invulnUntil = 0;
+  /** Time (scene clock) when the special is ready again. */
+  specialReadyAt = 0;
+  private attackReadyAt = 0;
+  private stateUntil = 0;
+  private jump: JumpState = newJumpState();
+  private wasOnGround = true;
+  private world: GameWorld;
+  private dashTag = 0;
+  private furyTick = 0;
+  private attackSeq = 0;
+  /** Set while Floyd is slamming down from the air. */
+  private slamming = false;
+
+  declare body: Phaser.Physics.Arcade.Body;
+
+  constructor(scene: Phaser.Scene, world: GameWorld, x: number, y: number, id: HeroId) {
+    super(scene, x, y, `hero-${id}`, 0);
+    this.def = HEROES[id];
+    this.world = world;
+    this.health = this.def.maxHealth;
+    scene.add.existing(this);
+    scene.physics.add.existing(this);
+    this.setOrigin(0.5, 1);
+    this.setDepth(DEPTH.player);
+    const { w, h } = this.def.body;
+    this.body.setSize(w, h);
+    this.body.setOffset((HERO_FRAME - w) / 2, HERO_FRAME - h - 1);
+    this.body.setMaxVelocityY(PHYSICS.maxFallSpeed);
+    this.play(`${id}-idle`);
+  }
+
+  get alive(): boolean {
+    return this.state !== 'dead';
+  }
+
+  get onGround(): boolean {
+    return this.body.blocked.down || this.body.touching.down;
+  }
+
+  get invulnerable(): boolean {
+    return this.scene.time.now < this.invulnUntil || this.state === 'special' && this.def.special.kind !== 'lotusNova' && this.def.special.kind !== 'arrowVolley';
+  }
+
+  /** 0..1 how charged the special is. */
+  get specialCharge(): number {
+    const left = this.specialReadyAt - this.scene.time.now;
+    return left <= 0 ? 1 : 1 - left / this.def.special.cooldownMs;
+  }
+
+  private anim(name: HeroAnim, ignoreIfPlaying = true): void {
+    this.play(`${this.def.id}-${name}`, ignoreIfPlaying);
+  }
+
+  private surface(): Surface {
+    if (!this.onGround) return 'air';
+    const below = this.world.cellAt(this.body.center.x, this.body.bottom + 2);
+    return below === 'I' ? 'ice' : 'ground';
+  }
+
+  update(c: Controls, dtMs: number): void {
+    if (this.state === 'dead') return;
+    const now = this.scene.time.now;
+    const dt = dtMs / 1000;
+    const body = this.body;
+
+    // flicker while invulnerable
+    this.setAlpha(now < this.invulnUntil && Math.floor(now / 70) % 2 ? 0.35 : 1);
+
+    if (this.state !== 'normal' && now >= this.stateUntil && !this.slamming) {
+      this.state = 'normal';
+      body.setAllowGravity(true);
+    }
+
+    const ground = this.onGround;
+    if (ground && !this.wasOnGround && body.velocity.y >= 0) {
+      this.world.fx('dust', this.x, this.y);
+      if (this.slamming) this.finishSlam();
+    }
+    this.wasOnGround = ground;
+
+    // --- horizontal movement
+    let dir = c.axis();
+    if (this.state === 'hurt') dir = 0;
+    let top = this.def.speed;
+    if (this.state === 'attack' && ground) top *= 0.35;
+    if (this.state === 'special' && this.def.special.kind === 'jabJabFury') top *= 0.6;
+    if (this.state === 'special' && this.def.special.kind === 'shieldBash') {
+      body.setVelocityX(this.facing * 330);
+    } else if (this.state !== 'hurt') {
+      body.setVelocityX(stepHorizontal(body.velocity.x, dir, top, this.surface(), dt));
+    }
+    if (dir !== 0 && this.state === 'normal') this.facing = dir;
+    this.setFlipX(this.facing < 0);
+
+    // --- jumping
+    const canJump = this.state === 'normal' || this.state === 'attack';
+    const j = stepJump(this.jump, { pressed: canJump && c.pressed('jump'), held: c.held('jump') }, ground, body.velocity.y, dtMs);
+    if (j.jump) {
+      body.setVelocityY(-PHYSICS.jumpVelocity);
+      this.world.sfx('jump');
+    } else if (j.cut) {
+      body.setVelocityY(body.velocity.y * PHYSICS.jumpCutMultiplier);
+    }
+
+    // --- attacks
+    if (c.pressed('attack') && this.state === 'normal' && now >= this.attackReadyAt) this.attack();
+    if (c.pressed('special') && (this.state === 'normal' || this.state === 'attack') && now >= this.specialReadyAt) this.special();
+
+    // ongoing specials
+    if (this.state === 'special') this.updateSpecial(now);
+
+    // --- animation
+    if (this.state === 'normal') {
+      if (!ground) this.anim(body.velocity.y < 0 ? 'jump' : 'fall');
+      else if (Math.abs(body.velocity.x) > 12) this.anim('run');
+      else this.anim('idle');
+    }
+  }
+
+  // ----------------------------------------------------------- attacking
+  private attack(): void {
+    const a = this.def.attack;
+    const now = this.scene.time.now;
+    this.attackReadyAt = now + a.cooldownMs;
+    this.state = 'attack';
+    this.stateUntil = now + 230;
+    this.anim('attack', false);
+    const seq = ++this.attackSeq;
+    const dir = this.facing;
+    if (a.kind === 'melee') {
+      this.world.sfx(this.def.id === 'floyd' ? 'hammer' : this.def.id === 'michael' ? 'chain' : 'sword');
+      // the strike lands on the second frame
+      this.scene.time.delayedCall(60, () => {
+        if (!this.alive) return;
+        const b = this.body;
+        const area = new Phaser.Geom.Rectangle(dir > 0 ? b.right - 4 : b.left - a.reach + 4, b.top - 4, a.reach, b.height + 8);
+        this.world.fx('slash', this.x + dir * 18, this.y - 20, dir < 0);
+        const r = this.world.hitEnemies(area, a.damage, a.knockback, dir, 'melee', `atk${seq}`);
+        if (r.hits > 0) this.world.hitStop(r.kills > 0 ? 70 : 45);
+      });
+    } else if (a.kind === 'arrow') {
+      this.scene.time.delayedCall(90, () => {
+        if (!this.alive) return;
+        this.world.spawnArrow(this.x + dir * 14, this.y - 22, dir * a.reach, 0, a.damage);
+        this.world.sfx('arrow');
+      });
+    } else {
+      this.scene.time.delayedCall(90, () => {
+        if (!this.alive) return;
+        this.world.spawnBolt(this.x + dir * 16, this.y - 28, dir, a.damage, a.reach);
+        this.world.sfx('magic');
+      });
+    }
+  }
+
+  private special(): void {
+    const s = this.def.special;
+    const now = this.scene.time.now;
+    this.specialReadyAt = now + s.cooldownMs;
+    this.state = 'special';
+    this.anim('special', false);
+    const dir = this.facing;
+    const tag = `sp${++this.dashTag}`;
+    switch (s.kind) {
+      case 'shieldBash':
+        this.stateUntil = now + 380;
+        this.body.setVelocityY(Math.min(this.body.velocity.y, 0));
+        this.world.sfx('shield');
+        this.world.fx('dust', this.x, this.y);
+        break;
+      case 'groundSmash':
+        this.stateUntil = now + 420;
+        this.world.sfx('hammer');
+        if (!this.onGround) {
+          this.slamming = true;
+          this.body.setVelocityY(560);
+        } else {
+          this.scene.time.delayedCall(220, () => this.finishSlam());
+        }
+        break;
+      case 'arrowVolley':
+        this.stateUntil = now + 320;
+        this.scene.time.delayedCall(120, () => {
+          if (!this.alive) return;
+          for (let i = -2; i <= 2; i++) {
+            const ang = i * 0.16;
+            this.world.spawnArrow(this.x + dir * 14, this.y - 24, Math.cos(ang) * dir * 400, Math.sin(ang) * 400, this.def.attack.damage + 1);
+          }
+          this.world.sfx('volley');
+        });
+        break;
+      case 'lotusNova':
+        this.stateUntil = now + 380;
+        this.scene.time.delayedCall(150, () => {
+          if (!this.alive) return;
+          this.world.fx('ring-lotus', this.x, this.y - 22);
+          this.world.hitEnemiesInRadius(this.x, this.y - 22, 92, 3, 200, 'special', tag);
+          this.world.heal(1);
+          this.world.sfx('nova');
+          this.world.shake(0.004, 150);
+        });
+        break;
+      case 'jabJabFury':
+        this.stateUntil = now + 1200;
+        this.furyTick = 0;
+        this.world.sfx('fury');
+        break;
+    }
+    this.dashTag++;
+    this.furyTag = tag;
+  }
+
+  private furyTag = '';
+
+  private updateSpecial(now: number): void {
+    const s = this.def.special.kind;
+    if (s === 'shieldBash') {
+      const b = this.body;
+      const area = new Phaser.Geom.Rectangle(this.facing > 0 ? b.right - 6 : b.left - 14, b.top, 20, b.height);
+      const r = this.world.hitEnemies(area, 2, 320, this.facing, 'special', this.furyTag);
+      if (r.hits) this.world.shake(0.006, 100);
+      if (Math.floor(now / 50) % 2) this.world.fx('dust', this.x - this.facing * 10, this.y);
+    } else if (s === 'jabJabFury') {
+      if (now >= this.furyTick) {
+        this.furyTick = now + 160;
+        // a fresh tag every tick so the whirl keeps hitting
+        this.world.hitEnemiesInRadius(this.x, this.y - 20, 50, 1, 220, 'special', `fury${now}`);
+        this.world.sfx('chain');
+      }
+      // keep the spin animation looping for the whole fury
+      if (!this.anims.isPlaying) this.anim('special', false);
+    }
+  }
+
+  private finishSlam(): void {
+    this.slamming = false;
+    if (!this.alive) return;
+    this.world.fx('shockwave', this.x + 26, this.y);
+    this.world.fx('shockwave', this.x - 26, this.y, true);
+    this.world.hitEnemiesInRadius(this.x, this.y - 8, 110, 3, 260, 'special', `smash${this.scene.time.now}`, true);
+    this.world.shake(0.012, 260);
+    this.world.sfx('smash');
+    this.stateUntil = this.scene.time.now + 200;
+  }
+
+  // ----------------------------------------------------------- damage
+  /** Returns true if the hit landed. */
+  hurt(amount: number, fromX: number): boolean {
+    if (!this.alive || this.invulnerable) return false;
+    this.health = Math.max(0, this.health - amount);
+    this.invulnUntil = this.scene.time.now + PHYSICS.invulnMs;
+    const away = this.x < fromX ? -1 : 1;
+    this.body.setVelocity(away * 170, -230);
+    this.slamming = false;
+    this.body.setAllowGravity(true);
+    if (this.health <= 0) {
+      this.die();
+    } else {
+      this.state = 'hurt';
+      this.stateUntil = this.scene.time.now + 320;
+      this.anim('hurt', false);
+      this.world.sfx('hurt');
+    }
+    return true;
+  }
+
+  die(): void {
+    if (this.state === 'dead') return;
+    this.state = 'dead';
+    this.health = 0;
+    this.anim('hurt', false);
+    this.body.setVelocity(0, -320);
+    this.body.checkCollision.none = true;
+    this.setAlpha(1);
+    this.world.sfx('die');
+  }
+
+  /** Bounce after landing on an enemy. Holding jump bounces higher. */
+  bounce(high: boolean): void {
+    this.body.setVelocityY(-(high ? PHYSICS.jumpVelocity * 0.95 : PHYSICS.stompBounce));
+    this.jump.rising = high;
+  }
+
+  respawn(x: number, y: number): void {
+    this.state = 'normal';
+    this.health = this.def.maxHealth;
+    this.body.checkCollision.none = false;
+    this.body.reset(x, y);
+    this.body.setAllowGravity(true);
+    this.slamming = false;
+    this.invulnUntil = this.scene.time.now + 1500;
+    this.specialReadyAt = 0;
+    this.anim('idle', false);
+  }
+}

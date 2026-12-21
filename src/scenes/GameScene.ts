@@ -1,0 +1,919 @@
+/**
+ * The adventure itself. Builds The Frozen Kingdom from level data, runs the
+ * hero, enemies, boss, pickups and hazards, and implements GameWorld so the
+ * hero and enemies never reach into this class directly.
+ */
+import Phaser from 'phaser';
+import { TILE, DEPTH, VIEW_W, VIEW_H, START_LIVES } from '../config';
+import { buildFrozenKingdom, SURFACE, DUNGEON_TOP } from '../levels/frozenKingdom';
+import type { EntityDef, LevelData, Section } from '../levels/types';
+import { TILE_IDS } from '../art/world';
+import { Player } from '../characters/Player';
+import type { HeroId } from '../characters/definitions';
+import { Controls, clearVirtualPad } from '../systems/controls';
+import type { GameWorld, HitResult, HitSource } from '../systems/world';
+import { Enemy } from '../enemies/Enemy';
+import { Snake, Skeleton, Bat, Spider } from '../enemies/kinds';
+import { Boss, type BossHost } from '../enemies/Boss';
+import { audio, type SfxName } from '../audio/Audio';
+import { text, wrap } from '../ui/text';
+
+export interface RunStats {
+  hero: HeroId;
+  score: number;
+  coins: number;
+  gems: number;
+  kills: number;
+  secrets: number;
+  secretsTotal: number;
+  deaths: number;
+  timeMs: number;
+}
+
+type Pickup = Phaser.Physics.Arcade.Sprite & { kind: string; secret?: boolean };
+
+export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
+  player!: Player;
+  level!: LevelData;
+  controls!: Controls;
+  lives = START_LIVES;
+  coins = 0;
+  gems = 0;
+  score = 0;
+  kills = 0;
+  deaths = 0;
+  hasKey = false;
+  secretsFound = new Set<string>();
+  secretsTotal = 0;
+  section: Section | null = null;
+  boss: Boss | null = null;
+  bossActive = false;
+  levelDone = false;
+  elapsed = 0;
+  arena = { left: 0, right: 0, floor: 0 };
+
+  private layer!: Phaser.Tilemaps.TilemapLayer;
+  private fakeLayer!: Phaser.Tilemaps.TilemapLayer;
+  private enemies!: Phaser.GameObjects.Group;
+  private projectiles!: Phaser.Physics.Arcade.Group;
+  private hazards!: Phaser.Physics.Arcade.Group;
+  private pickups!: Phaser.Physics.Arcade.Group;
+  private gates: { sprite: Phaser.Physics.Arcade.Image; boss: boolean; open: boolean }[] = [];
+  private icicles: { sprite: Phaser.Physics.Arcade.Image; state: 'hang' | 'shake' | 'fall'; until: number }[] = [];
+  private checkpoints: { sprite: Phaser.GameObjects.Sprite; x: number; y: number; on: boolean }[] = [];
+  private signs: { sprite: Phaser.GameObjects.Image; text: Phaser.GameObjects.BitmapText; bg: Phaser.GameObjects.Rectangle }[] = [];
+  private respawn = { x: 0, y: 0 };
+  private exit: Phaser.Physics.Arcade.Sprite | null = null;
+  private bossTriggerX = Infinity;
+  private bg: Record<string, Phaser.GameObjects.TileSprite | Phaser.GameObjects.Image> = {};
+  private snow!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private motes!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private heroId: HeroId = 'brooklyn';
+  private hitStopUntil = 0;
+
+  constructor() {
+    super('game');
+  }
+
+  get gameScene(): Phaser.Scene {
+    return this;
+  }
+
+  init(data: { hero?: HeroId }): void {
+    this.heroId = data.hero ?? 'brooklyn';
+    this.lives = START_LIVES;
+    this.coins = this.gems = this.score = this.kills = this.deaths = 0;
+    this.hasKey = false;
+    this.secretsFound = new Set();
+    this.bossActive = false;
+    this.levelDone = false;
+    this.elapsed = 0;
+    this.gates = [];
+    this.icicles = [];
+    this.checkpoints = [];
+    this.signs = [];
+    this.exit = null;
+    this.boss = null;
+    this.section = null;
+    this.hitStopUntil = 0;
+  }
+
+  // ===================================================================== build
+  create(): void {
+    this.level = buildFrozenKingdom();
+    const L = this.level;
+    this.physics.world.setBounds(0, 0, L.width * TILE, L.height * TILE);
+    this.physics.world.setBoundsCollision(true, true, true, false);
+    this.cameras.main.setBounds(0, 0, L.width * TILE, L.height * TILE);
+    this.cameras.main.setRoundPixels(true);
+    this.cameras.main.setBackgroundColor(0x0b0d26);
+
+    this.buildBackgrounds();
+    this.buildTiles();
+
+    this.enemies = this.add.group();
+    this.projectiles = this.physics.add.group({ allowGravity: false });
+    this.hazards = this.physics.add.group();
+    this.pickups = this.physics.add.group({ allowGravity: false });
+
+    const start = L.entities.find((e) => e.type === 'start')!;
+    this.respawn = { x: start.x * TILE + 8, y: (start.y + 1) * TILE };
+    this.player = new Player(this, this, this.respawn.x, this.respawn.y, this.heroId);
+
+    for (const e of L.entities) this.spawnEntity(e);
+    this.secretsTotal = L.entities.filter((e) => e.secret).length + (L.grid.some((r) => r.includes('G') || r.includes('F')) ? 1 : 0);
+
+    this.buildWeather();
+    this.buildColliders();
+
+    const cam = this.cameras.main;
+    cam.startFollow(this.player, true, 0.12, 0.12, 0, 34);
+    cam.setDeadzone(40, 50);
+
+    this.controls = new Controls(this);
+    this.scene.launch('hud', { game: this });
+    audio.playMusic('outside');
+    this.cameras.main.fadeIn(500, 0, 0, 0);
+
+    this.events.on(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scene.stop('hud');
+      clearVirtualPad();
+    });
+  }
+
+  private buildBackgrounds(): void {
+    const sky = this.add.image(0, 0, 'bg-sky').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.sky);
+    const far = this.add.tileSprite(0, 0, VIEW_W, 200, 'bg-mountains-far').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.far);
+    const castle = this.add.tileSprite(0, 0, VIEW_W, 220, 'bg-castle').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.far + 1);
+    const near = this.add.tileSprite(0, 0, VIEW_W, 180, 'bg-mountains-near').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.mid).setVisible(false);
+    const pines = this.add.tileSprite(0, 0, VIEW_W, 130, 'bg-pines').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.near);
+    const dungeon = this.add.tileSprite(0, 0, VIEW_W, VIEW_H, 'bg-dungeon').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.near + 1).setTint(0x7880a8);
+    this.bg = { sky, far, castle, near, pines, dungeon };
+  }
+
+  private updateBackgrounds(): void {
+    const cam = this.cameras.main;
+    const sx = cam.scrollX;
+    const sy = cam.scrollY;
+    // where the surface horizon sits on screen
+    const horizon = SURFACE * TILE - sy;
+    const far = this.bg.far as Phaser.GameObjects.TileSprite;
+    const castle = this.bg.castle as Phaser.GameObjects.TileSprite;
+    const pines = this.bg.pines as Phaser.GameObjects.TileSprite;
+    const dungeon = this.bg.dungeon as Phaser.GameObjects.TileSprite;
+    far.tilePositionX = sx * 0.1;
+    far.y = Math.round(horizon * 0.55 + 10);
+    castle.tilePositionX = sx * 0.25;
+    castle.y = Math.round(horizon * 0.75 - 120);
+    pines.tilePositionX = sx * 0.5;
+    pines.y = Math.round(horizon - 118);
+    this.bg.sky.y = Math.round(Math.min(0, (horizon - 300) * 0.2));
+    dungeon.tilePositionX = sx * 0.55;
+    dungeon.tilePositionY = sy * 0.55;
+    // blend to the dungeon as the camera goes underground or east of the shaft
+    const depthT = Phaser.Math.Clamp((sy + VIEW_H / 2 - (DUNGEON_TOP - 6) * TILE) / (6 * TILE), 0, 1);
+    const eastT = Phaser.Math.Clamp((sx + VIEW_W / 2 - 165 * TILE) / (4 * TILE), 0, 1);
+    const t = Math.max(depthT, eastT);
+    dungeon.setAlpha(t);
+    for (const k of ['sky', 'far', 'castle', 'pines']) this.bg[k].setVisible(t < 1);
+    this.snow.setAlpha(1 - t);
+    this.motes.setAlpha(t);
+    const wantMusic = this.bossActive ? 'boss' : t > 0.5 ? 'dungeon' : 'outside';
+    if (!this.levelDone) audio.playMusic(wantMusic);
+  }
+
+  private buildTiles(): void {
+    const L = this.level;
+    const map = this.make.tilemap({ tileWidth: TILE, tileHeight: TILE, width: L.width, height: L.height });
+    const ts = map.addTilesetImage('tiles', 'tiles', TILE, TILE, 0, 0)!;
+    this.layer = map.createBlankLayer('ground', ts)!.setDepth(DEPTH.tiles);
+    this.fakeLayer = map.createBlankLayer('fake', ts)!.setDepth(DEPTH.decorFront);
+    const at = (x: number, y: number) => (y < 0 ? '.' : y >= L.height || x < 0 || x >= L.width ? '#' : L.grid[y][x]);
+    const solid = (c: string) => c === '#' || c === 'I' || c === 'D';
+    for (let y = 0; y < L.height; y++) {
+      for (let x = 0; x < L.width; x++) {
+        const c = L.grid[y][x];
+        const up = at(x, y - 1);
+        const down = at(x, y + 1);
+        const alt = (x * 7 + y * 13) % 5 === 0;
+        let idx = -1;
+        switch (c) {
+          case '#': idx = !solid(up) && up !== '^' ? TILE_IDS.stoneTop : !solid(down) ? TILE_IDS.stoneUnder : alt ? TILE_IDS.stoneB : TILE_IDS.stone; break;
+          case 'I': idx = !solid(up) ? TILE_IDS.iceTop : TILE_IDS.ice; break;
+          case 'D': idx = !solid(up) && up !== '^' ? TILE_IDS.dungeonTop : !solid(down) ? TILE_IDS.dungeonUnder : alt ? TILE_IDS.dungeonB : TILE_IDS.dungeon; break;
+          case '=': idx = TILE_IDS.plank; break;
+          case '^': idx = TILE_IDS.spikes; break;
+          case 'F': this.fakeLayer.putTileAt(TILE_IDS.fake, x, y); break;
+          case 'G': this.fakeLayer.putTileAt(TILE_IDS.dungeon, x, y); break;
+        }
+        if (idx >= 0) {
+          const t = this.layer.putTileAt(idx, x, y);
+          if (c === '=') t.setCollision(false, false, true, false);
+          else t.setCollision(true, true, true, true);
+        }
+      }
+    }
+    this.layer.calculateFacesWithin(0, 0, L.width, L.height);
+  }
+
+  private buildWeather(): void {
+    this.snow = this.add.particles(0, -10, 'dot-snow', {
+      x: { min: -40, max: VIEW_W + 40 },
+      lifespan: 7000,
+      speedY: { min: 18, max: 42 },
+      speedX: { min: -14, max: 4 },
+      quantity: 1,
+      frequency: 90,
+      alpha: { start: 0.9, end: 0.2 },
+      scale: { min: 0.5, max: 1.4 },
+    }).setScrollFactor(0).setDepth(DEPTH.weather);
+    this.motes = this.add.particles(0, 0, 'dot-gold', {
+      x: { min: 0, max: VIEW_W },
+      y: { min: 0, max: VIEW_H },
+      lifespan: 4000,
+      speedY: { min: -6, max: -16 },
+      speedX: { min: -5, max: 5 },
+      frequency: 200,
+      alpha: { start: 0.0, end: 0.6, ease: 'Sine.easeInOut' },
+      scale: 0.5,
+    }).setScrollFactor(0).setDepth(DEPTH.weather).setAlpha(0);
+  }
+
+  // ===================================================================== entities
+  private px(e: EntityDef): number {
+    return e.x * TILE + 8;
+  }
+
+  private py(e: EntityDef): number {
+    return (e.y + 1) * TILE;
+  }
+
+  private spawnEntity(e: EntityDef): void {
+    const x = this.px(e);
+    const y = this.py(e);
+    switch (e.type) {
+      case 'start':
+        break;
+      case 'coin':
+      case 'gem': {
+        const s = this.pickups.create(x, y - 8, e.type) as Pickup;
+        s.kind = e.type;
+        s.secret = e.secret;
+        s.play(e.type);
+        s.setDepth(DEPTH.pickups);
+        this.tweens.add({ targets: s, y: s.y - 2, yoyo: true, repeat: -1, duration: 700 + Math.random() * 300, ease: 'Sine.easeInOut' });
+        break;
+      }
+      case 'potion':
+      case 'key': {
+        const s = this.pickups.create(x, y - 8, e.type) as Pickup;
+        s.kind = e.type;
+        s.secret = e.secret;
+        s.setDepth(DEPTH.pickups);
+        this.tweens.add({ targets: s, y: s.y - 3, yoyo: true, repeat: -1, duration: 800, ease: 'Sine.easeInOut' });
+        if (e.type === 'key') this.add.image(x, y - 8, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setScale(0.5).setDepth(DEPTH.pickups - 1);
+        break;
+      }
+      case 'chest': {
+        const s = this.pickups.create(x, y - 10, 'chest', 0) as Pickup;
+        s.kind = 'chest';
+        s.secret = e.secret;
+        s.setDepth(DEPTH.pickups);
+        break;
+      }
+      case 'checkpoint': {
+        const s = this.add.sprite(x, y, 'checkpoint', 0).setOrigin(0.5, 1).setDepth(DEPTH.decorBack);
+        this.checkpoints.push({ sprite: s, x, y, on: false });
+        break;
+      }
+      case 'gate': {
+        const boss = e.text === 'boss';
+        const g = this.physics.add.staticImage(x, y - 24, 'gate', boss ? 1 : 0).setDepth(DEPTH.tiles + 1);
+        if (boss) g.body.enable = false;
+        this.gates.push({ sprite: g as unknown as Phaser.Physics.Arcade.Image, boss, open: boss });
+        break;
+      }
+      case 'exit': {
+        const s = this.physics.add.sprite(x, y, 'exit').setOrigin(0.5, 1).setDepth(DEPTH.decorBack);
+        (s.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
+        s.play('exit');
+        s.setVisible(false);
+        (s.body as Phaser.Physics.Arcade.Body).enable = false;
+        this.exit = s;
+        break;
+      }
+      case 'torch': {
+        this.add.image(x, y - 26, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.decorBack - 1);
+        this.add.sprite(x, y, 'torch').setOrigin(0.5, 1).setDepth(DEPTH.decorBack).play({ key: 'torch', startFrame: Math.floor(Math.random() * 4) });
+        break;
+      }
+      case 'banner':
+        this.add.sprite(x, y, 'banner').setOrigin(0.5, 0).setDepth(DEPTH.decorBack).play({ key: 'banner', startFrame: Math.floor(Math.random() * 3) });
+        break;
+      case 'snowman':
+        this.add.image(x, y, 'snowman').setOrigin(0.5, 1).setDepth(DEPTH.decorBack);
+        break;
+      case 'sign': {
+        const s = this.add.image(x, y, 'sign').setOrigin(0.5, 1).setDepth(DEPTH.decorBack);
+        const msg = wrap(e.text ?? '', 26);
+        const t = text(this, x, y - 52, msg, { align: 'center', depth: DEPTH.fx + 5, font: 'gold' });
+        const bg = this.add.rectangle(x, y - 54 + t.height / 2 + 2, t.width + 12, t.height + 8, 0x0b0d26, 0.8).setStrokeStyle(1, 0xf4c542, 0.8).setDepth(DEPTH.fx + 4);
+        t.setY(y - 52 - t.height / 2);
+        bg.setY(t.y + t.height / 2);
+        t.setAlpha(0);
+        bg.setAlpha(0);
+        this.signs.push({ sprite: s, text: t, bg });
+        break;
+      }
+      case 'snake':
+      case 'frostSnake':
+        this.addEnemy(new Snake(this, x, y, e.type === 'frostSnake'));
+        break;
+      case 'skeleton':
+        this.addEnemy(new Skeleton(this, x, y));
+        break;
+      case 'bat':
+        this.addEnemy(new Bat(this, x, y, e.range));
+        break;
+      case 'spider':
+        this.addEnemy(new Spider(this, x, (e.y + 1) * TILE + 6, e.range));
+        break;
+      case 'icicle': {
+        const s = this.physics.add.image(x, e.y * TILE, 'icicle').setOrigin(0.5, 0).setDepth(DEPTH.enemies);
+        (s.body as Phaser.Physics.Arcade.Body).setAllowGravity(false).setSize(6, 20);
+        this.icicles.push({ sprite: s, state: 'hang', until: 0 });
+        break;
+      }
+      case 'boss': {
+        this.boss = new Boss(this, x, y);
+        this.addEnemy(this.boss);
+        break;
+      }
+      case 'bossTrigger':
+        this.bossTriggerX = x;
+        break;
+    }
+  }
+
+  private addEnemy(e: Enemy): void {
+    this.enemies.add(e);
+  }
+
+  private buildColliders(): void {
+    this.physics.add.collider(this.player, this.layer);
+    this.physics.add.collider(this.enemies, this.layer, undefined, (o) => !(o as Enemy).flying || (o as Enemy) instanceof Spider);
+    for (const g of this.gates) {
+      this.physics.add.collider(this.player, g.sprite, () => this.tryOpenGate(g));
+      this.physics.add.collider(this.enemies, g.sprite);
+    }
+    this.physics.add.collider(this.projectiles, this.layer, (proj) => this.killProjectile(proj as Phaser.Physics.Arcade.Image));
+    this.physics.add.overlap(this.player, this.pickups, (_p, item) => this.collect(item as Pickup));
+    this.physics.add.overlap(this.player, this.enemies, (_p, en) => this.touchEnemy(en as Enemy));
+    this.physics.add.overlap(this.projectiles, this.enemies, (proj, en) => this.projectileHit(proj as Phaser.Physics.Arcade.Image, en as Enemy));
+    this.physics.add.overlap(this.player, this.hazards, (_p, h) => {
+      const hz = h as Phaser.Physics.Arcade.Image;
+      if (this.player.hurt(1, hz.x)) this.onPlayerHurt();
+      if (hz.getData('fragile')) this.shatter(hz);
+    });
+    this.physics.add.collider(this.hazards, this.layer, (h) => {
+      const hz = h as Phaser.Physics.Arcade.Image;
+      if (hz.getData('fragile')) this.shatter(hz);
+    });
+  }
+
+  // ===================================================================== GameWorld
+  hitEnemies(area: Phaser.Geom.Rectangle, damage: number, knockback: number, dir: number, source: HitSource, tag: string): HitResult {
+    const r = { hits: 0, kills: 0 };
+    const tmp = new Phaser.Geom.Rectangle();
+    for (const o of this.enemies.getChildren()) {
+      const e = o as Enemy;
+      if (e.dead || !e.body) continue;
+      tmp.setTo(e.body.x, e.body.y, e.body.width, e.body.height);
+      if (!Phaser.Geom.Intersects.RectangleToRectangle(area, tmp)) continue;
+      if (e.takeHit(damage, dir, knockback, tag)) {
+        r.hits++;
+        if (e.dead) r.kills++;
+      }
+    }
+    void source;
+    // smash icicles and boulders too
+    for (const h of this.hazards.getChildren()) {
+      const hz = h as Phaser.Physics.Arcade.Image;
+      if (hz.getData('fragile') && Phaser.Geom.Intersects.RectangleToRectangle(area, hz.getBounds())) this.shatter(hz);
+    }
+    return r;
+  }
+
+  hitEnemiesInRadius(x: number, y: number, radius: number, damage: number, knockback: number, source: HitSource, tag: string, groundOnly = false): HitResult {
+    const r = { hits: 0, kills: 0 };
+    for (const o of this.enemies.getChildren()) {
+      const e = o as Enemy;
+      if (e.dead || !e.body) continue;
+      if (groundOnly && e.flying) continue;
+      const ex = e.body.center.x;
+      const ey = e.body.center.y;
+      const d = Math.hypot(ex - x, (ey - y) * (groundOnly ? 2 : 1));
+      if (d > radius + Math.max(e.body.width, e.body.height) / 2) continue;
+      if (e.takeHit(damage, ex >= x ? 1 : -1, knockback, tag)) {
+        r.hits++;
+        if (e.dead) r.kills++;
+      }
+    }
+    void source;
+    return r;
+  }
+
+  spawnArrow(x: number, y: number, vx: number, vy: number, damage: number): void {
+    const a = this.projectiles.create(x, y, 'arrow') as Phaser.Physics.Arcade.Image;
+    a.setDepth(DEPTH.projectiles);
+    a.setVelocity(vx, vy);
+    a.setRotation(Math.atan2(vy, vx));
+    a.setData({ damage, kind: 'arrow', born: this.time.now, life: 1100, tag: `arr${this.time.now}${Math.random()}` });
+    (a.body as Phaser.Physics.Arcade.Body).setSize(10, 4);
+  }
+
+  spawnBolt(x: number, y: number, dir: number, damage: number, range: number): void {
+    const b = this.projectiles.create(x, y, 'bolt') as Phaser.Physics.Arcade.Sprite;
+    b.play('bolt');
+    b.setDepth(DEPTH.projectiles);
+    b.setVelocityX(dir * 280);
+    b.setData({ damage, kind: 'bolt', born: this.time.now, life: (range / 280) * 1000, pierce: true, tag: `bolt${this.time.now}${Math.random()}` });
+    (b.body as Phaser.Physics.Arcade.Body).setCircle(6, 2, 2);
+    const glow = this.add.image(x, y, 'glow-pink').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.projectiles - 1).setScale(0.6);
+    b.setData('glow', glow);
+  }
+
+  fx(kind: Parameters<GameWorld['fx']>[0], x: number, y: number, flip = false): void {
+    switch (kind) {
+      case 'spark':
+        this.add.sprite(x, y, 'spark').setDepth(DEPTH.fx).play('spark').once('animationcomplete', (_: unknown, __: unknown, s: Phaser.GameObjects.Sprite) => s.destroy());
+        break;
+      case 'slash':
+        this.add.sprite(x, y, 'slash').setDepth(DEPTH.fx).setFlipX(flip).play('slash').once('animationcomplete', (_: unknown, __: unknown, s: Phaser.GameObjects.Sprite) => s.destroy());
+        break;
+      case 'shockwave': {
+        const s = this.add.sprite(x, y, 'shockwave').setOrigin(0.5, 1).setDepth(DEPTH.fx).setFlipX(flip).play('shockwave');
+        this.tweens.add({ targets: s, x: x + (flip ? -40 : 40), alpha: 0, duration: 300, onComplete: () => s.destroy() });
+        break;
+      }
+      case 'ring-lotus':
+      case 'ring-frost':
+        this.add.sprite(x, y, kind).setDepth(DEPTH.fx).play(kind).once('animationcomplete', (_: unknown, __: unknown, s: Phaser.GameObjects.Sprite) => s.destroy());
+        break;
+      case 'dust':
+        this.burst('dot-dust', x, y - 2, 5, 40, 300, -30);
+        break;
+      case 'snowburst':
+        this.burst('dot-ice', x, y, 12, 120, 500, -60);
+        this.burst('dot-white', x, y, 8, 90, 400, -40);
+        break;
+      case 'heal':
+        this.burst('dot-pink', x, y, 14, 60, 700, -80);
+        break;
+    }
+  }
+
+  private burst(tex: string, x: number, y: number, n: number, speed: number, life: number, gravityLift: number): void {
+    const em = this.add.particles(x, y, tex, {
+      speed: { min: speed * 0.3, max: speed },
+      angle: { min: 200, max: 340 },
+      lifespan: life,
+      gravityY: 300 + gravityLift,
+      alpha: { start: 1, end: 0 },
+      emitting: false,
+    }).setDepth(DEPTH.fx);
+    em.explode(n);
+    this.time.delayedCall(life + 50, () => em.destroy());
+  }
+
+  shake(intensity: number, ms: number): void {
+    this.cameras.main.shake(ms, intensity);
+  }
+
+  hitStop(ms: number): void {
+    if (this.hitStopUntil > this.time.now) return;
+    this.hitStopUntil = this.time.now + ms;
+    this.physics.world.pause();
+    this.anims.pauseAll();
+    this.time.delayedCall(ms, () => {
+      this.physics.world.resume();
+      this.anims.resumeAll();
+    });
+  }
+
+  sfx(name: SfxName): void {
+    audio.sfx(name);
+  }
+
+  heal(amount: number): void {
+    const p = this.player;
+    p.health = Math.min(p.def.maxHealth, p.health + amount);
+    this.fx('heal', p.x, p.y - 20);
+  }
+
+  cellAt(x: number, y: number): string {
+    const tx = Math.floor(x / TILE);
+    const ty = Math.floor(y / TILE);
+    const L = this.level;
+    if (ty < 0) return '.';
+    if (tx < 0 || tx >= L.width || ty >= L.height) return '#';
+    return L.grid[ty][tx];
+  }
+
+  // ===================================================================== EnemyHost / BossHost
+  hurtPlayer(amount: number, fromX: number): void {
+    if (this.player.hurt(amount, fromX)) this.onPlayerHurt();
+  }
+
+  onEnemyKilled(e: Enemy): void {
+    this.kills++;
+    this.score += e.cfg.score;
+    if (e instanceof Boss) {
+      this.time.delayedCall(1600, () => this.bossDefeated());
+    } else if (Math.random() < 0.35) {
+      this.dropCoin(e.x, e.y - 10);
+    }
+  }
+
+  spawnBossShockwave(x: number, y: number, dir: number): void {
+    const s = this.hazards.create(x, y - 8, 'shockwave') as Phaser.Physics.Arcade.Sprite;
+    s.play({ key: 'shockwave', repeat: -1 });
+    s.setFlipX(dir < 0).setDepth(DEPTH.fx);
+    const b = s.body as Phaser.Physics.Arcade.Body;
+    b.setAllowGravity(false).setSize(26, 12).setVelocityX(dir * 170);
+    s.setData({ born: this.time.now, life: 2600 });
+  }
+
+  spawnBoulder(x: number, y: number, vx: number, vy: number): void {
+    const s = this.hazards.create(x, y, 'boulder') as Phaser.Physics.Arcade.Image;
+    s.setDepth(DEPTH.projectiles).setData({ fragile: true, born: this.time.now, life: 5000 });
+    s.setVelocity(vx, vy);
+    (s.body as Phaser.Physics.Arcade.Body).setCircle(8, 2, 2);
+    this.tweens.add({ targets: s, angle: 360, duration: 900, repeat: -1 });
+  }
+
+  spawnIcicleRain(x: number): void {
+    const top = (DUNGEON_TOP + 1) * TILE;
+    const shadow = this.add.image(x, this.arena.floor, 'shadow').setDepth(DEPTH.decorBack).setAlpha(0);
+    this.tweens.add({ targets: shadow, alpha: 0.8, scaleX: { from: 0.4, to: 1 }, duration: 600 });
+    this.time.delayedCall(650, () => {
+      if (!this.scene.isActive()) return;
+      const s = this.hazards.create(x, top, 'icicle') as Phaser.Physics.Arcade.Image;
+      s.setOrigin(0.5, 0).setDepth(DEPTH.projectiles).setData({ fragile: true, born: this.time.now, life: 3000, shadow });
+      (s.body as Phaser.Physics.Arcade.Body).setSize(6, 20).setVelocityY(120);
+      this.sfx('icicle');
+    });
+  }
+
+  // ===================================================================== interactions
+  private touchEnemy(e: Enemy): void {
+    const p = this.player;
+    if (!p.alive || e.dead) return;
+    const pb = p.body;
+    const falling = pb.velocity.y > 40;
+    const above = pb.bottom <= e.body.top + Math.max(10, pb.velocity.y * 0.04);
+    if (falling && above && e.stompable) {
+      e.takeHit(2, p.facing, 60, `stomp${this.time.now}`);
+      p.bounce(this.controls.held('jump'));
+      this.sfx('stomp');
+      this.fx('dust', p.x, p.y);
+      return;
+    }
+    if (p.state === 'special' && (p.def.special.kind === 'shieldBash' || p.def.special.kind === 'jabJabFury')) return;
+    const dmg = e instanceof Boss && e.enraged ? 2 : e.cfg.contact;
+    this.hurtPlayer(dmg, e.x);
+  }
+
+  private projectileHit(proj: Phaser.Physics.Arcade.Image, e: Enemy): void {
+    if (!proj.active || e.dead) return;
+    const dir = (proj.body as Phaser.Physics.Arcade.Body).velocity.x >= 0 ? 1 : -1;
+    const hit = e.takeHit(proj.getData('damage'), dir, 90, proj.getData('tag'));
+    if (hit && !proj.getData('pierce')) this.killProjectile(proj);
+  }
+
+  private killProjectile(proj: Phaser.Physics.Arcade.Image): void {
+    if (!proj.active) return;
+    this.fx('spark', proj.x, proj.y);
+    (proj.getData('glow') as Phaser.GameObjects.Image | undefined)?.destroy();
+    proj.destroy();
+  }
+
+  private shatter(hz: Phaser.Physics.Arcade.Image): void {
+    if (!hz.active) return;
+    this.fx('snowburst', hz.x, hz.y);
+    this.sfx('icicle');
+    (hz.getData('shadow') as Phaser.GameObjects.Image | undefined)?.destroy();
+    hz.destroy();
+  }
+
+  private dropCoin(x: number, y: number): void {
+    const s = this.physics.add.sprite(x, y, 'coin') as unknown as Pickup;
+    this.pickups.add(s);
+    s.kind = 'coin';
+    s.play('coin');
+    s.setDepth(DEPTH.pickups);
+    const b = s.body as Phaser.Physics.Arcade.Body;
+    b.setAllowGravity(true).setVelocity((Math.random() - 0.5) * 160, -200 - Math.random() * 100).setBounce(0.5).setDrag(40, 0);
+    this.physics.add.collider(s, this.layer);
+  }
+
+  private collect(item: Pickup): void {
+    if (!item.active) return;
+    const p = this.player;
+    if (!p.alive) return;
+    if (item.secret) this.secretsFound.add(`${item.kind}@${Math.round(item.x)},${Math.round(item.y)}`);
+    switch (item.kind) {
+      case 'coin':
+        this.coins++;
+        this.score += 10;
+        this.sfx('coin');
+        if (this.coins % 100 === 0) {
+          this.lives++;
+          this.sfx('checkpoint');
+        }
+        break;
+      case 'gem':
+        this.gems++;
+        this.score += 250;
+        this.sfx('gem');
+        break;
+      case 'potion':
+        if (p.health >= p.def.maxHealth) return;
+        this.heal(2);
+        this.sfx('potion');
+        break;
+      case 'key':
+        this.hasKey = true;
+        this.score += 200;
+        this.sfx('key');
+        this.events.emit('toast', 'YOU FOUND THE GATE KEY!');
+        break;
+      case 'chest': {
+        item.setFrame(1);
+        item.kind = 'opened';
+        this.sfx('chest');
+        for (let i = 0; i < 6; i++) this.dropCoin(item.x, item.y - 8);
+        const gem = this.physics.add.sprite(item.x, item.y - 16, 'gem') as unknown as Pickup;
+        this.pickups.add(gem);
+        gem.kind = 'gem';
+        gem.play('gem');
+        gem.setDepth(DEPTH.pickups);
+        (gem.body as Phaser.Physics.Arcade.Body).setAllowGravity(true).setVelocity(0, -260).setBounce(0.4);
+        this.physics.add.collider(gem, this.layer);
+        return;
+      }
+      default:
+        return;
+    }
+    this.fx('spark', item.x, item.y);
+    item.destroy();
+  }
+
+  private tryOpenGate(g: { sprite: Phaser.Physics.Arcade.Image; boss: boolean; open: boolean }): void {
+    if (g.open || g.boss) return;
+    if (!this.hasKey) {
+      this.events.emit('toast', 'LOCKED. FIND THE KEY!');
+      return;
+    }
+    g.open = true;
+    this.hasKey = false;
+    this.sfx('gate');
+    this.shake(0.004, 500);
+    g.sprite.body!.enable = false;
+    this.tweens.add({ targets: g.sprite, y: g.sprite.y - 40, duration: 900, ease: 'Sine.easeOut' });
+  }
+
+  private onPlayerHurt(): void {
+    this.shake(0.006, 160);
+    if (!this.player.alive) this.playerDied();
+  }
+
+  private playerDied(): void {
+    this.deaths++;
+    this.lives--;
+    this.cameras.main.stopFollow();
+    this.time.delayedCall(1400, () => {
+      if (this.lives <= 0) {
+        this.finish(false);
+        return;
+      }
+      this.cameras.main.fadeOut(250);
+      this.time.delayedCall(260, () => {
+        this.player.respawn(this.respawn.x, this.respawn.y);
+        this.cameras.main.startFollow(this.player, true, 0.12, 0.12, 0, 34);
+        this.cameras.main.fadeIn(300);
+        // a fresh boss fight if you fall during it
+        if (this.bossActive && this.boss && !this.boss.dead) this.boss.hp = Math.max(this.boss.hp, Math.ceil(this.boss.cfg.hp * 0.5));
+      });
+    });
+  }
+
+  private bossDefeated(): void {
+    this.bossActive = false;
+    this.score += 2000;
+    audio.playMusic(null);
+    this.sfx('victory');
+    this.events.emit('toast', 'GRIMFROST IS DEFEATED!');
+    for (const g of this.gates) {
+      if (g.boss) {
+        g.sprite.body!.enable = false;
+        this.tweens.add({ targets: g.sprite, y: g.sprite.y - 40, duration: 900 });
+      }
+    }
+    if (this.exit) {
+      this.exit.setVisible(true).setAlpha(0);
+      (this.exit.body as Phaser.Physics.Arcade.Body).enable = true;
+      this.tweens.add({ targets: this.exit, alpha: 1, duration: 800 });
+      this.add.image(this.exit.x, this.exit.y - 28, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setScale(1.4).setDepth(DEPTH.decorBack - 1);
+      this.physics.add.overlap(this.player, this.exit, () => this.finish(true));
+    }
+  }
+
+  private startBossFight(): void {
+    if (this.bossActive || !this.boss || this.boss.dead) return;
+    this.bossActive = true;
+    const arenaLeft = 387 * TILE;
+    const arenaRight = (this.level.width - 2) * TILE;
+    this.arena = { left: arenaLeft, right: arenaRight, floor: 44 * TILE };
+    for (const g of this.gates) {
+      if (g.boss && g.open) {
+        g.open = false;
+        g.sprite.setFrame(0);
+        g.sprite.body!.enable = true;
+        (g.sprite.body as Phaser.Physics.Arcade.StaticBody).updateFromGameObject();
+        this.sfx('gate');
+      }
+    }
+    // frame the arena so the floor sits near the bottom of the screen
+    this.cameras.main.setBounds(arenaLeft - 2 * TILE, 47 * TILE - VIEW_H, arenaRight - arenaLeft + 4 * TILE, VIEW_H);
+    this.respawn = { x: arenaLeft + 3 * TILE, y: 44 * TILE };
+    this.events.emit('boss', true);
+    this.events.emit('toast', 'GRIMFROST, THE FROST TROLL KING');
+    this.boss.wake();
+    audio.playMusic('boss');
+  }
+
+  private finish(won: boolean): void {
+    if (this.levelDone) return;
+    this.levelDone = true;
+    const stats: RunStats = {
+      hero: this.heroId,
+      score: this.score + (won ? Math.max(0, 3000 - Math.floor(this.elapsed / 1000) * 5) + this.lives * 500 : 0),
+      coins: this.coins,
+      gems: this.gems,
+      kills: this.kills,
+      secrets: this.secretsFound.size,
+      secretsTotal: this.secretsTotal,
+      deaths: this.deaths,
+      timeMs: this.elapsed,
+    };
+    audio.playMusic(null);
+    if (!won) this.sfx('gameOver');
+    this.physics.world.pause();
+    this.cameras.main.fadeOut(700, 0, 0, 0);
+    this.time.delayedCall(720, () => this.scene.start('result', { won, stats }));
+  }
+
+  // ===================================================================== frame
+  update(_time: number, delta: number): void {
+    const dt = Math.min(delta, 50);
+    if (this.time.now < this.hitStopUntil) return;
+    this.controls.update();
+    if (this.controls.pressed('pause') && !this.levelDone) {
+      this.openPause();
+      return;
+    }
+    if (!this.levelDone) this.elapsed += dt;
+
+    const p = this.player;
+    p.update(this.controls, dt);
+    for (const o of this.enemies.getChildren()) (o as Enemy).update(dt);
+
+    if (p.alive) {
+      this.checkHazardTiles();
+      this.checkCheckpoints();
+      this.checkSections();
+      this.checkSecrets();
+      if (!this.bossActive && p.x > this.bossTriggerX) this.startBossFight();
+      if (p.y > this.level.height * TILE + 64) {
+        p.die();
+        this.playerDied();
+      }
+    }
+    this.updateIcicles();
+    this.updateProjectiles();
+    this.updateSigns();
+    this.updateBackgrounds();
+    // look a little ahead in the direction the hero faces
+    const cam = this.cameras.main;
+    cam.followOffset.x = Phaser.Math.Linear(cam.followOffset.x, -p.facing * 36, 0.04);
+  }
+
+  openPause(): void {
+    audio.sfx('pause');
+    clearVirtualPad();
+    this.scene.pause();
+    this.scene.launch('pause');
+  }
+
+  private checkHazardTiles(): void {
+    const b = this.player.body;
+    const pts: [number, number][] = [[b.left + 2, b.bottom + 1], [b.right - 2, b.bottom + 1], [b.center.x, b.bottom - 2], [b.left + 2, b.top + 4], [b.right - 2, b.top + 4]];
+    for (const [x, y] of pts) {
+      if (this.cellAt(x, y) === '^') {
+        if (this.player.hurt(1, this.player.x - this.player.facing * 4)) {
+          this.player.body.setVelocityY(-300);
+          this.onPlayerHurt();
+        }
+        return;
+      }
+    }
+  }
+
+  private checkCheckpoints(): void {
+    for (const c of this.checkpoints) {
+      if (c.on) continue;
+      if (Math.abs(this.player.x - c.x) < 18 && Math.abs(this.player.y - c.y) < 40) {
+        c.on = true;
+        c.sprite.play('checkpoint-wave');
+        this.respawn = { x: c.x, y: c.y };
+        this.sfx('checkpoint');
+        this.heal(1);
+        this.events.emit('toast', 'CHECKPOINT!');
+      }
+    }
+  }
+
+  private checkSections(): void {
+    const tx = this.player.x / TILE;
+    const s = this.level.sections.find((sec) => tx >= sec.x0 && tx <= sec.x1) ?? null;
+    if (s && s !== this.section) {
+      this.section = s;
+      this.events.emit('section', s.name);
+    }
+  }
+
+  private checkSecrets(): void {
+    const b = this.player.body;
+    const t = this.fakeLayer.getTileAtWorldXY(b.center.x, b.center.y) ?? this.fakeLayer.getTileAtWorldXY(b.center.x, b.top + 6);
+    const inside = !!t;
+    const want = inside ? 0.3 : 1;
+    this.fakeLayer.alpha = Phaser.Math.Linear(this.fakeLayer.alpha, want, 0.2);
+    if (inside && !this.secretsFound.has('wall')) {
+      this.secretsFound.add('wall');
+      this.sfx('secret');
+      this.events.emit('toast', 'A SECRET ROOM!');
+    }
+  }
+
+  private updateIcicles(): void {
+    const p = this.player;
+    const now = this.time.now;
+    for (const ic of this.icicles) {
+      const s = ic.sprite;
+      if (!s.active) continue;
+      if (ic.state === 'hang') {
+        if (Math.abs(p.x - s.x) < 30 && p.y > s.y && p.y - s.y < 160 && p.alive) {
+          ic.state = 'shake';
+          ic.until = now + 320;
+          this.sfx('icicle');
+        }
+      } else if (ic.state === 'shake') {
+        s.x += Math.sin(now / 15) * 0.8;
+        if (now > ic.until) {
+          ic.state = 'fall';
+          const b = s.body as Phaser.Physics.Arcade.Body;
+          b.setAllowGravity(true);
+          s.setData('fragile', true);
+          this.hazards.add(s);
+          b.setAllowGravity(true);
+        }
+      }
+    }
+  }
+
+  private updateProjectiles(): void {
+    const now = this.time.now;
+    for (const o of [...this.projectiles.getChildren(), ...this.hazards.getChildren()]) {
+      const s = o as Phaser.Physics.Arcade.Image;
+      const born = s.getData('born') as number | undefined;
+      const life = s.getData('life') as number | undefined;
+      const glow = s.getData('glow') as Phaser.GameObjects.Image | undefined;
+      if (glow) glow.setPosition(s.x, s.y);
+      if (born !== undefined && life !== undefined && now - born > life) {
+        glow?.destroy();
+        (s.getData('shadow') as Phaser.GameObjects.Image | undefined)?.destroy();
+        s.destroy();
+      }
+    }
+  }
+
+  private updateSigns(): void {
+    for (const s of this.signs) {
+      const near = Math.abs(this.player.x - s.sprite.x) < 60 && Math.abs(this.player.y - s.sprite.y) < 60;
+      const a = Phaser.Math.Linear(s.text.alpha, near ? 1 : 0, 0.15);
+      s.text.setAlpha(a);
+      s.bg.setAlpha(a);
+    }
+  }
+}

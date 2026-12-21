@@ -1,0 +1,78 @@
+/**
+ * Platforming feel, as pure functions so it can be unit tested.
+ *
+ * Phaser's arcade physics moves the body and resolves collisions; these
+ * functions decide what velocity to ask for: acceleration curves, ice,
+ * coyote time, jump buffering and variable jump height.
+ */
+import { PHYSICS } from '../config';
+
+export type Surface = 'ground' | 'ice' | 'air';
+
+/** Move vx towards dir * top speed with surface-dependent acceleration. */
+export function stepHorizontal(vx: number, dir: -1 | 0 | 1, top: number, surface: Surface, dt: number): number {
+  const accel = surface === 'ice' ? PHYSICS.iceAccel : surface === 'air' ? PHYSICS.airAccel : PHYSICS.groundAccel;
+  const decel = surface === 'ice' ? PHYSICS.iceDecel : surface === 'air' ? PHYSICS.airDecel : PHYSICS.groundDecel;
+  const target = dir * top;
+  // turning around counts as braking, which feels snappier
+  const braking = dir === 0 || Math.sign(target) !== Math.sign(vx);
+  const rate = (braking && vx !== 0 ? Math.max(accel, decel) : accel) * top * dt;
+  if (vx < target) return Math.min(target, vx + rate);
+  if (vx > target) return Math.max(target, vx - rate);
+  return vx;
+}
+
+export interface JumpState {
+  /** ms left in which a jump still counts after walking off a ledge */
+  coyote: number;
+  /** ms left in which an early jump press is remembered */
+  buffer: number;
+  /** true while rising from a jump the player started */
+  rising: boolean;
+}
+
+export function newJumpState(): JumpState {
+  return { coyote: 0, buffer: 0, rising: false };
+}
+
+export interface JumpResult {
+  /** start a jump this frame */
+  jump: boolean;
+  /** cut the jump short this frame (button released while rising) */
+  cut: boolean;
+}
+
+export function stepJump(
+  s: JumpState,
+  input: { pressed: boolean; held: boolean },
+  onGround: boolean,
+  vy: number,
+  dtMs: number,
+): JumpResult {
+  s.coyote = onGround ? PHYSICS.coyoteMs : Math.max(0, s.coyote - dtMs);
+  s.buffer = input.pressed ? PHYSICS.jumpBufferMs : Math.max(0, s.buffer - dtMs);
+  if (onGround && vy >= 0) s.rising = false;
+  let jump = false;
+  let cut = false;
+  if (s.buffer > 0 && s.coyote > 0) {
+    jump = true;
+    s.buffer = 0;
+    s.coyote = 0;
+    s.rising = true;
+  } else if (s.rising && !input.held && vy < 0) {
+    cut = true;
+    s.rising = false;
+  }
+  if (vy >= 0 && !onGround) s.rising = false;
+  return { jump, cut };
+}
+
+/** Peak height in pixels of a full jump. */
+export function jumpHeight(v = PHYSICS.jumpVelocity, g = PHYSICS.gravity): number {
+  return (v * v) / (2 * g);
+}
+
+/** Horizontal distance covered by a full jump landing at the same height. */
+export function jumpDistance(speed: number, v = PHYSICS.jumpVelocity, g = PHYSICS.gravity): number {
+  return speed * ((2 * v) / g);
+}
