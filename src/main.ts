@@ -34,11 +34,27 @@ const game = new Phaser.Game({
   scene: [BootScene, TitleScene, SelectScene, GameScene, HudScene, PauseScene, ResultScene],
 });
 
+// Sound starts on the first tap, click or key press (browsers require one).
+audio.installUnlockListeners();
+
 // Pause sound when the tab is hidden (phones, tab switches).
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) audio.suspend();
   else audio.resume();
 });
 
+// Phones report their new size late after going fullscreen or rotating, so
+// measure again a few times; otherwise the game can be sized for the old
+// screen and have its top cut off.
+const remeasure = () => {
+  for (const ms of [50, 250, 600, 1200]) window.setTimeout(() => game.scale.refresh(), ms);
+};
+document.addEventListener('fullscreenchange', remeasure);
+document.addEventListener('webkitfullscreenchange', remeasure);
+window.addEventListener('orientationchange', remeasure);
+window.addEventListener('resize', remeasure);
+window.visualViewport?.addEventListener('resize', remeasure);
+
 // Exposed for automated checks in a headless browser.
-(window as unknown as { __game: Phaser.Game }).__game = game;
+(window as unknown as { __game: Phaser.Game; __audio: typeof audio }).__game = game;
+(window as unknown as { __audio: typeof audio }).__audio = audio;

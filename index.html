@@ -16,7 +16,16 @@
     <title>The Five Heroes</title>
     <style>
       html, body { margin: 0; height: 100%; background: #05040c; overflow: hidden; touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-      #app { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #05040c; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+      #app { position: fixed; inset: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: #05040c; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+      /* Phones and tablets: keep a small margin so rounded corners, the camera
+         notch and status bars never cover the edges of the game. */
+      @media (pointer: coarse) {
+        #app {
+          padding: max(env(safe-area-inset-top), 3vh) max(env(safe-area-inset-right), 1.5vw)
+            max(env(safe-area-inset-bottom), 3vh) max(env(safe-area-inset-left), 1.5vw);
+        }
+      }
+      #app:fullscreen { width: 100vw; height: 100vh; }
       #game { width: 100%; height: 100%; }
       canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
       #rotate { display: none; position: fixed; inset: 0; z-index: 10; background: #0b0d26; color: #ffd86a; font: bold 20px monospace; align-items: center; justify-content: center; text-align: center; padding: 24px; }

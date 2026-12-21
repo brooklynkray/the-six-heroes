@@ -50,8 +50,54 @@ class AudioEngine {
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       this.applyVolumes();
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (this.ctx.state !== 'running') {
+      // Older iPads and iPhones only unlock sound if something actually plays
+      // inside the tap, so play one silent sample.
+      try {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.ctx.createBuffer(1, 1, 22050);
+        src.connect(this.ctx.destination);
+        src.start(0);
+      } catch {
+        /* ignore */
+      }
+      void this.ctx.resume().then(() => this.onRunning(), () => undefined);
+    } else this.onRunning();
+  }
+
+  /** True once the browser has let sound play. */
+  get running(): boolean {
+    return this.ctx?.state === 'running';
+  }
+
+  private onRunning(): void {
+    if (this.ctx?.state !== 'running') return;
     if (this.wanted && this.current !== this.wanted) this.playMusic(this.wanted);
+  }
+
+  /**
+   * Browsers only allow sound after the player interacts, and only for some
+   * events: a finger lifting (not touching down), a click or a key press.
+   * Listen for all of them, whenever sound is blocked.
+   */
+  installUnlockListeners(): void {
+    if (typeof window === 'undefined') return;
+    // iPhone/iPad: play like a music app, so the silent switch does not mute the game
+    const nav = navigator as Navigator & { audioSession?: { type: string } };
+    if (nav.audioSession) {
+      try {
+        nav.audioSession.type = 'playback';
+      } catch {
+        /* ignore */
+      }
+    }
+    const events = ['pointerup', 'touchend', 'click', 'keydown', 'mousedown'];
+    // kept for the whole session: phones can block sound again after the
+    // player switches apps, and the next tap has to unlock it again
+    const handler = () => {
+      if (!this.running) this.unlock();
+    };
+    for (const e of events) window.addEventListener(e, handler, { capture: true, passive: true });
   }
 
   applyVolumes(): void {
@@ -75,7 +121,7 @@ class AudioEngine {
   }
 
   resume(): void {
-    if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume();
+    if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().then(() => this.onRunning(), () => undefined);
   }
 
   // ------------------------------------------------------------- music
