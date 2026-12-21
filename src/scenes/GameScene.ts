@@ -94,6 +94,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private respawn = { x: 0, y: 0 };
   private exit: Phaser.Physics.Arcade.Sprite | null = null;
   private bossTriggerX = Infinity;
+  /** Invisible wall above the boss gate, so nobody can jump out of the arena. */
+  private arenaWall: Phaser.GameObjects.Zone | null = null;
   private lifts: Lift[] = [];
   private movers: Mover[] = [];
   private moverGroup!: Phaser.Physics.Arcade.Group;
@@ -138,6 +140,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.signs = [];
     this.exit = null;
     this.boss = null;
+    this.arenaWall = null;
     this.section = null;
     this.hitStopUntil = 0;
   }
@@ -1168,6 +1171,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
 
   private bossDefeated(): void {
     this.bossActive = false;
+    this.arenaWall?.destroy();
+    this.arenaWall = null;
     this.score += 2000;
     audio.playMusic(null);
     this.sfx('victory');
@@ -1206,6 +1211,15 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         this.sfx('gate');
       }
     }
+    // seal the arena: the gate is only three tiles tall, but some arenas are
+    // tall enough to double-jump over it, leaving the hero stuck off-screen
+    const top = floor + 3 * TILE - VIEW_H;
+    const wall = this.add.zone(arenaLeft - TILE / 2, (top + floor) / 2, TILE, floor - top + 2 * TILE);
+    this.physics.add.existing(wall, true);
+    this.physics.add.collider(this.player, wall);
+    this.physics.add.collider(this.enemies, wall);
+    this.physics.add.collider(this.balls, wall);
+    this.arenaWall = wall;
     // frame the arena so the floor sits near the bottom of the screen
     this.cameras.main.setBounds(arenaLeft - 2 * TILE, floor + 3 * TILE - VIEW_H, arenaRight - arenaLeft + 4 * TILE, VIEW_H);
     this.respawn = { x: arenaLeft + 3 * TILE, y: floor };
@@ -1265,6 +1279,10 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       this.checkSections();
       this.checkSecrets();
       if (!this.bossActive && p.x > this.bossTriggerX) this.startBossFight();
+      // safety net: never leave the hero stranded outside the arena mid-fight
+      if (this.bossActive && p.x < this.arena.left - 4) {
+        p.body.reset(this.arena.left + TILE, Math.min(p.y, this.arena.floor));
+      }
       if (p.y > this.level.height * TILE + 64) {
         p.die();
         this.playerDied();

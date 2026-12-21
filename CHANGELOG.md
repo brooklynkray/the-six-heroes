@@ -6,6 +6,14 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.8.1] - 2026-12-21: No more escaping the boss fight
+
+Found while playing as Mimi: in Vorlax's throne room you could double-jump right over the boss gate and out of the arena. The camera stays locked on the arena during the fight, so your hero vanished off-screen (footballs and all) and there was no way back in.
+
+- The boss arena is now sealed by an invisible wall the full height of the room, above the gate. Every hero is kept in, on both levels.
+- A safety net: if a hero ever ends up outside the arena mid-fight, they're put straight back in.
+- The wall goes away once the boss is beaten.
+
 ## [1.8.0] - 2026-12-21: Level 2 rebuilt, and a whole new Vorlax
 
 Level 2 kept its space look, but it was the same shape as level 1 and the boss fought the same way. Now
