@@ -23,7 +23,7 @@ export interface GameWorld {
   /** `aim`: turn towards an enemy roughly ahead (the normal attack, not the volley). */
   spawnArrow(x: number, y: number, vx: number, vy: number, damage: number, aim?: boolean): void;
   spawnBolt(x: number, y: number, dir: number, damage: number, range: number): void;
-  fx(kind: 'spark' | 'slash' | 'dust' | 'puff' | 'shockwave' | 'ring-lotus' | 'ring-frost' | 'snowburst' | 'heal', x: number, y: number, flip?: boolean): void;
+  fx(kind: 'spark' | 'slash' | 'dust' | 'puff' | 'shockwave' | 'ring-lotus' | 'ring-frost' | 'snowburst' | 'plasma' | 'heal', x: number, y: number, flip?: boolean): void;
   shake(intensity: number, ms: number): void;
   hitStop(ms: number): void;
   sfx(name: SfxName): void;

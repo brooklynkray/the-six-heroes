@@ -9,6 +9,7 @@ import { settings, saveSettings } from '../systems/settings';
 import { HEROES } from '../characters/definitions';
 import type { RunStats } from './GameScene';
 import { openSupport } from '../systems/support';
+import { levelDef, LEVELS } from '../levels';
 
 export function formatTime(ms: number): string {
   const s = Math.floor(ms / 1000);
@@ -31,8 +32,11 @@ export class ResultScene extends Phaser.Scene {
     const newBest = stats.score > best;
     if (newBest) saveSettings({ bestScore: stats.score });
     if (won && (settings().bestTimeMs === 0 || stats.timeMs < settings().bestTimeMs)) saveSettings({ bestTimeMs: stats.timeMs });
+    const theme = levelDef(stats.level).theme;
+    const next = won && !stats.lastLevel ? levelDef(stats.level + 1) : null;
+    if (next && settings().unlocked < next.n) saveSettings({ unlocked: next.n });
 
-    this.add.image(0, 0, won ? 'bg-sky' : 'bg-dungeon').setOrigin(0).setAlpha(won ? 1 : 0.7);
+    this.add.image(0, 0, won ? theme.sky : theme.inside).setOrigin(0).setAlpha(won ? 1 : 0.7);
     if (won) {
       this.add.particles(0, -10, 'dot-gold', {
         x: { min: 0, max: VIEW_W }, lifespan: 4000, speedY: { min: 40, max: 90 }, speedX: { min: -30, max: 30 },
@@ -41,7 +45,7 @@ export class ResultScene extends Phaser.Scene {
     }
     this.add.image(VIEW_W / 2, VIEW_H / 2, addPanel(this, 420, 300));
     text(this, VIEW_W / 2, 26, won ? 'VICTORY!' : 'GAME OVER', { font: won ? 'gold' : 'white', scale: 3, align: 'center' });
-    text(this, VIEW_W / 2, 56, won ? `${def.name} HAS SAVED THE FROZEN KINGDOM!` : `${def.name} WILL RISE AGAIN...`, { font: 'ice', align: 'center' });
+    text(this, VIEW_W / 2, 56, won ? `${def.name} ${theme.victory}` : `${def.name} WILL RISE AGAIN...`, { font: 'ice', align: 'center' });
 
     this.add.image(150, 132, `portrait-${def.id}`).setScale(1);
     const hero = this.add.sprite(150, 262, `hero-${def.id}`).setOrigin(0.5, 1).setScale(1.5);
@@ -67,11 +71,16 @@ export class ResultScene extends Phaser.Scene {
       this.tweens.add({ targets: nb, alpha: 0.3, yoyo: true, repeat: -1, duration: 300 });
     }
 
-    this.menu = new Menu(this, VIEW_W / 2, 252, [
-      { label: 'PLAY AGAIN', onSelect: () => this.scene.start('game', { hero: stats.hero }) },
+    const items = [
+      { label: 'PLAY AGAIN', onSelect: () => this.scene.start('game', { hero: stats.hero, level: stats.level }) },
       { label: 'CHOOSE ANOTHER HERO', onSelect: () => this.scene.start('select') },
       { label: 'TITLE SCREEN', onSelect: () => this.scene.start('title') },
-    ], { gap: 18 });
+    ];
+    if (next) items.unshift({ label: `NEXT LEVEL: ${next.name}`, onSelect: () => this.scene.start('game', { hero: stats.hero, level: next.n }) });
+    if (won && stats.lastLevel) {
+      text(this, VIEW_W / 2, 70, `ALL ${LEVELS.length} LEVELS BEATEN! MORE COMING SOON...`, { font: 'gold', align: 'center' });
+    }
+    this.menu = new Menu(this, VIEW_W / 2, next ? 244 : 252, items, { gap: next ? 15 : 18 });
     if (won) {
       // a small, optional thank-you link
       const sup = text(this, VIEW_W / 2, VIEW_H - 14, 'ENJOYED IT? BUY ME A COFFEE', { font: 'ice', align: 'center' }).setAlpha(0.85);

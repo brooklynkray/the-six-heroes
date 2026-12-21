@@ -11,13 +11,13 @@ describe('generated art', () => {
       expect(names.has(`hero-${id}`)).toBe(true);
       expect(names.has(`portrait-${id}`)).toBe(true);
     }
-    for (const n of ['snake', 'skeleton', 'bat', 'spider', 'boss', 'tiles', 'logo', 'ribbon', 'bg-castle']) expect(names.has(n)).toBe(true);
+    for (const n of ['snake', 'skeleton', 'bat', 'spider', 'boss', 'alien', 'tiles', 'tiles-space', 'logo', 'ribbon', 'bg-castle', 'bg-space', 'bg-station']) expect(names.has(n)).toBe(true);
   });
   it('draws something in every frame of every sheet', () => {
     for (const e of all) {
       const cols = Math.floor(e.pix.w / e.frameW);
       const rows = Math.floor(e.pix.h / e.frameH);
-      for (let f = e.name === "tiles" ? 1 : 0; f < cols * rows; f++) {
+      for (let f = e.name.startsWith('tiles') ? 1 : 0; f < cols * rows; f++) {
         const fx = (f % cols) * e.frameW;
         const fy = Math.floor(f / cols) * e.frameH;
         let n = 0;

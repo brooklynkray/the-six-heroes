@@ -6,6 +6,34 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.6.0] - 2026-12-21: Level 2, The Star Citadel, and Brooklyn the Knight
+
+**New level: The Star Citadel**
+- A castle floating in space: a ringed planet and purple nebula in the sky, moon-stone walls with glowing
+  crystal edges, star-crystal floors (slippery, like ice), and the vaults inside with round windows onto space.
+- The same enemies as level 1, glowing with star-light (green skeletons, violet bats), so you already know
+  how to beat them. There are more of them, and longer crossings.
+- Secret treasure up high that only a **double jump** reaches.
+- Five areas: The Moon Gate, The Crystal Ramparts, The Gravity Vaults, The Starlight Engine and Vorlax's Throne.
+- **New boss: Vorlax, the Star Devourer.** A giant three-eyed alien warlord in violet armour. He throws plasma,
+  calls down meteors, slams the ground and charges when he's angry. A bit faster and tougher than Grimfrost.
+- New space music for outside, inside and the boss fight.
+
+**Levels and progress**
+- Beating level 1 unlocks level 2. If you beat level 1 before this update, level 2 is already unlocked.
+- The victory screen has a **Next level** button, and a new **Choose your quest** screen lets you pick a level
+  once more than one is unlocked.
+
+**Brooklyn is now The Knight**
+- He was average at everything and the best at nothing. Now he has two moves nobody else has:
+  - **Shield block:** facing an enemy, and not swinging, his shield blocks hits from the front: skeleton swords,
+    snakes, bats, and the boss's thrown boulders and plasma. Enemies bounce off it. Shockwaves, spikes, things
+    falling from above and the boss's charge still get through.
+  - **Power slash:** every third quick swing in a row hits twice as hard, further, with a screen shake.
+- Tougher, faster and quicker with the sword: 6 hearts (was 5), faster running, faster and longer swings,
+  and his Shield Charge special recharges sooner.
+- In tests he now beats a skeleton without a scratch and is the fastest at beating both bosses.
+
 ## [1.5.0] - 2026-12-21: Double jump and easier aiming
 
 **Double jump**
@@ -104,6 +132,7 @@ Fighting should be about skill: a good player can beat every enemy without getti
 - All art drawn in code and all music and sound synthesised; no outside assets.
 - Automatic tests, and every update deploys to GitHub Pages.
 
+[1.6.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.6.0
 [1.5.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.5.0
 [1.4.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.4.0
 [1.3.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.3.0

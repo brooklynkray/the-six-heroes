@@ -12,6 +12,8 @@ export interface Settings {
   bestScore: number;
   bestTimeMs: number; // 0 = never finished
   touch: 'auto' | 'on' | 'off';
+  /** highest level the player may start (beating level n unlocks n + 1) */
+  unlocked: number;
 }
 
 const KEY = 'five-heroes-settings-v1';
@@ -24,6 +26,7 @@ export const DEFAULTS: Settings = {
   bestScore: 0,
   bestTimeMs: 0,
   touch: 'auto',
+  unlocked: 1,
 };
 
 const clamp01 = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : d);
@@ -47,6 +50,11 @@ export function parseSettings(raw: string | null): Settings {
     bestScore: nonNeg(o.bestScore, 0),
     bestTimeMs: nonNeg(o.bestTimeMs, 0),
     touch: o.touch === 'on' || o.touch === 'off' ? o.touch : 'auto',
+    // players who beat level 1 before progress was saved (they have a best
+    // time) get level 2 straight away
+    unlocked: typeof o.unlocked === 'number' && Number.isFinite(o.unlocked) && o.unlocked >= 1
+      ? Math.floor(o.unlocked)
+      : nonNeg(o.bestTimeMs, 0) > 0 ? 2 : 1,
   };
 }
 

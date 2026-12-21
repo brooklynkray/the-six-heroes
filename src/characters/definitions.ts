@@ -34,6 +34,13 @@ export interface HeroDef {
     description: string;
     cooldownMs: number;
   };
+  /** Hero-only abilities. */
+  perks?: {
+    /** facing an enemy and not swinging, the shield blocks hits from the front */
+    shield?: boolean;
+    /** every third swing in a quick combo is a power slash for double damage */
+    combo?: boolean;
+  };
   /** 1 to 5 bars for the select screen. */
   bars: { power: number; speed: number; health: number; range: number };
   /** Physics body size inside the 48x48 frame. */
@@ -44,25 +51,26 @@ export const HEROES: Record<HeroId, HeroDef> = {
   brooklyn: {
     id: 'brooklyn',
     name: 'Brooklyn',
-    title: 'The Balanced Warrior',
+    title: 'The Knight',
     homeland: 'uk',
     homelandName: 'United Kingdom',
     blurb: [
-      'A tattooed sword-and-shield',
-      'warrior from the misty isles.',
-      'Steady, brave and good at',
-      'everything. Best for beginners.',
+      'A tattooed knight from the',
+      'misty isles. His shield BLOCKS',
+      'hits from the front, and every',
+      'third swing is a POWER SLASH.',
     ],
-    maxHealth: 5,
-    speed: 150,
-    attack: { kind: 'melee', damage: 2, reach: 30, cooldownMs: 300, knockback: 140 },
+    maxHealth: 6,
+    speed: 160,
+    attack: { kind: 'melee', damage: 2, reach: 36, cooldownMs: 240, knockback: 170 },
     special: {
       kind: 'shieldBash',
       name: 'Shield Charge',
       description: 'Charge behind the shield. Blocks harm and bowls enemies over.',
-      cooldownMs: 3500,
+      cooldownMs: 2600,
     },
-    bars: { power: 3, speed: 3, health: 3, range: 2 },
+    perks: { shield: true, combo: true },
+    bars: { power: 4, speed: 4, health: 4, range: 2 },
     body: { w: 16, h: 36 },
   },
   floyd: {

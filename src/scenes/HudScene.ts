@@ -12,7 +12,6 @@ import { TouchControls, TOUCH_PAUSE } from '../ui/TouchControls';
 import { isTouchDevice } from '../systems/controls';
 import { settings } from '../systems/settings';
 import { audio } from '../audio/Audio';
-import { BOSS_HP } from '../enemies/Boss';
 import { toggleFullscreen, canFullscreen } from '../systems/fullscreen';
 import { fullscreenHelp, showGuide } from '../ui/fullscreenGuide';
 
@@ -67,9 +66,9 @@ export class HudScene extends Phaser.Scene {
     // boss bar
     this.bossBar = this.add.container(VIEW_W / 2, 40).setVisible(false);
     this.bossBar.add(this.add.rectangle(0, 0, 304, 12, 0x0b0d26, 0.85).setStrokeStyle(1, 0x9fe3ff));
-    this.bossFill = this.add.rectangle(-150, 0, 300, 8, 0x4ad6ff).setOrigin(0, 0.5);
+    this.bossFill = this.add.rectangle(-150, 0, 300, 8, g.theme.boss.barColor).setOrigin(0, 0.5);
     this.bossBar.add(this.bossFill);
-    this.bossBar.add(text(this, 0, 8, 'GRIMFROST, THE FROST TROLL KING', { align: 'center', font: 'ice' }));
+    this.bossBar.add(text(this, 0, 8, g.theme.boss.title, { align: 'center', font: 'ice' }));
 
     // touch controls
     const t = settings().touch;
@@ -163,7 +162,7 @@ export class HudScene extends Phaser.Scene {
     const ready = ch >= 1;
     this.powBar.setFillStyle(ready ? (Math.floor(this.time.now / 150) % 2 ? 0xffffff : 0xff8ac8) : 0x9a4a7a);
     this.powLabel.setFont(ready ? 'font-gold' : 'font');
-    if (g.boss && this.bossBar.visible) this.bossFill.width = 300 * Math.max(0, g.boss.hp / BOSS_HP);
+    if (g.boss && this.bossBar.visible) this.bossFill.width = 300 * Math.max(0, g.boss.hp / g.boss.cfg.hp);
     if (this.touch) {
       this.registry.set('powReady', ready);
       this.touch.setEnabled(!this.scene.isPaused('game') && !g.levelDone);

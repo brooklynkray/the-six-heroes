@@ -5,7 +5,8 @@
  */
 import Phaser from 'phaser';
 import { TILE, DEPTH, VIEW_W, VIEW_H, START_LIVES } from '../config';
-import { buildFrozenKingdom, SURFACE, DUNGEON_TOP } from '../levels/frozenKingdom';
+import { levelDef, LEVELS } from '../levels';
+import type { LevelTheme } from '../levels/themes';
 import type { EntityDef, LevelData, Section } from '../levels/types';
 import { TILE_IDS } from '../art/world';
 import { Player } from '../characters/Player';
@@ -21,6 +22,9 @@ import { hint } from '../ui/hints';
 
 export interface RunStats {
   hero: HeroId;
+  /** level played (1-based), and whether it is the last one */
+  level: number;
+  lastLevel: boolean;
   score: number;
   coins: number;
   gems: number;
@@ -79,6 +83,9 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
   private snow!: Phaser.GameObjects.Particles.ParticleEmitter;
   private motes!: Phaser.GameObjects.Particles.ParticleEmitter;
   private heroId: HeroId = 'brooklyn';
+  /** which level (1-based) and how it looks */
+  levelNo = 1;
+  theme!: LevelTheme;
   private hitStopUntil = 0;
   private stompGrace: { enemy: Enemy | null; until: number } = { enemy: null, until: 0 };
 
@@ -90,8 +97,9 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     return this;
   }
 
-  init(data: { hero?: HeroId }): void {
+  init(data: { hero?: HeroId; level?: number }): void {
     this.heroId = data.hero ?? 'brooklyn';
+    this.levelNo = levelDef(data.level ?? 1).n;
     this.lives = START_LIVES;
     this.coins = this.gems = this.score = this.kills = this.deaths = 0;
     this.hasKey = false;
@@ -111,13 +119,15 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
 
   // ===================================================================== build
   create(): void {
-    this.level = buildFrozenKingdom();
+    const def = levelDef(this.levelNo);
+    this.level = def.build();
+    this.theme = def.theme;
     const L = this.level;
     this.physics.world.setBounds(0, 0, L.width * TILE, L.height * TILE);
     this.physics.world.setBoundsCollision(true, true, true, false);
     this.cameras.main.setBounds(0, 0, L.width * TILE, L.height * TILE);
     this.cameras.main.setRoundPixels(true);
-    this.cameras.main.setBackgroundColor(0x0b0d26);
+    this.cameras.main.setBackgroundColor(this.theme.cameraColor);
 
     this.buildBackgrounds();
     this.buildTiles();
@@ -143,7 +153,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
 
     this.controls = new Controls(this);
     this.scene.launch('hud', { game: this });
-    audio.playMusic('outside');
+    audio.playMusic(this.theme.music.outside);
+    this.events.emit('toast', `LEVEL ${this.levelNo}: ${def.name}`);
     this.cameras.main.fadeIn(500, 0, 0, 0);
 
     this.events.on(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -153,12 +164,13 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
   }
 
   private buildBackgrounds(): void {
-    const sky = this.add.image(0, 0, 'bg-sky').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.sky);
-    const far = this.add.tileSprite(0, 0, VIEW_W, 200, 'bg-mountains-far').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.far);
-    const castle = this.add.tileSprite(0, 0, VIEW_W, 220, 'bg-castle').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.far + 1);
+    const th = this.theme;
+    const sky = this.add.image(0, 0, th.sky).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.sky);
+    const far = this.add.tileSprite(0, 0, VIEW_W, 200, th.far).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.far);
+    const castle = this.add.tileSprite(0, 0, VIEW_W, 220, 'bg-castle').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.far + 1).setTint(th.castleTint);
     const near = this.add.tileSprite(0, 0, VIEW_W, 180, 'bg-mountains-near').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.mid).setVisible(false);
-    const pines = this.add.tileSprite(0, 0, VIEW_W, 130, 'bg-pines').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.near);
-    const dungeon = this.add.tileSprite(0, 0, VIEW_W, VIEW_H, 'bg-dungeon').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.near + 1).setTint(0x7880a8);
+    const pines = this.add.tileSprite(0, 0, VIEW_W, 130, th.near).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.near);
+    const dungeon = this.add.tileSprite(0, 0, VIEW_W, VIEW_H, th.inside).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.near + 1).setTint(th.insideTint);
     this.bg = { sky, far, castle, near, pines, dungeon };
   }
 
@@ -167,7 +179,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     const sx = cam.scrollX;
     const sy = cam.scrollY;
     // where the surface horizon sits on screen
-    const horizon = SURFACE * TILE - sy;
+    const lay = this.level.layout;
+    const horizon = lay.surface * TILE - sy;
     const far = this.bg.far as Phaser.GameObjects.TileSprite;
     const castle = this.bg.castle as Phaser.GameObjects.TileSprite;
     const pines = this.bg.pines as Phaser.GameObjects.TileSprite;
@@ -182,21 +195,22 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     dungeon.tilePositionX = sx * 0.55;
     dungeon.tilePositionY = sy * 0.55;
     // blend to the dungeon as the camera goes underground or east of the shaft
-    const depthT = Phaser.Math.Clamp((sy + VIEW_H / 2 - (DUNGEON_TOP - 6) * TILE) / (6 * TILE), 0, 1);
-    const eastT = Phaser.Math.Clamp((sx + VIEW_W / 2 - 165 * TILE) / (4 * TILE), 0, 1);
+    const depthT = Phaser.Math.Clamp((sy + VIEW_H / 2 - (lay.dungeonTop - 6) * TILE) / (6 * TILE), 0, 1);
+    const eastT = Phaser.Math.Clamp((sx + VIEW_W / 2 - lay.undergroundX * TILE) / (4 * TILE), 0, 1);
     const t = Math.max(depthT, eastT);
     dungeon.setAlpha(t);
     for (const k of ['sky', 'far', 'castle', 'pines']) this.bg[k].setVisible(t < 1);
     this.snow.setAlpha(1 - t);
     this.motes.setAlpha(t);
-    const wantMusic = this.bossActive ? 'boss' : t > 0.5 ? 'dungeon' : 'outside';
+    const m = this.theme.music;
+    const wantMusic = this.bossActive ? m.boss : t > 0.5 ? m.inside : m.outside;
     if (!this.levelDone) audio.playMusic(wantMusic);
   }
 
   private buildTiles(): void {
     const L = this.level;
     const map = this.make.tilemap({ tileWidth: TILE, tileHeight: TILE, width: L.width, height: L.height });
-    const ts = map.addTilesetImage('tiles', 'tiles', TILE, TILE, 0, 0)!;
+    const ts = map.addTilesetImage('tiles', this.theme.tiles, TILE, TILE, 0, 0)!;
     this.layer = map.createBlankLayer('ground', ts)!.setDepth(DEPTH.tiles);
     this.fakeLayer = map.createBlankLayer('fake', ts)!.setDepth(DEPTH.decorFront);
     const at = (x: number, y: number) => (y < 0 ? '.' : y >= L.height || x < 0 || x >= L.width ? '#' : L.grid[y][x]);
@@ -228,6 +242,29 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
   }
 
   private buildWeather(): void {
+    if (this.theme.weather === 'stars') {
+      // space: tiny stars drifting past, twinkling
+      this.snow = this.add.particles(VIEW_W + 10, 0, 'dot-white', {
+        y: { min: 0, max: VIEW_H },
+        lifespan: 9000,
+        speedX: { min: -60, max: -20 },
+        speedY: { min: -3, max: 3 },
+        frequency: 120,
+        alpha: { start: 0.9, end: 0.1 },
+        scale: { min: 0.3, max: 0.9 },
+      }).setScrollFactor(0).setDepth(DEPTH.weather);
+      this.motes = this.add.particles(0, 0, this.theme.motes, {
+        x: { min: 0, max: VIEW_W },
+        y: { min: 0, max: VIEW_H },
+        lifespan: 4000,
+        speedY: { min: -6, max: -16 },
+        speedX: { min: -5, max: 5 },
+        frequency: 200,
+        alpha: { start: 0.0, end: 0.6, ease: 'Sine.easeInOut' },
+        scale: 0.5,
+      }).setScrollFactor(0).setDepth(DEPTH.weather).setAlpha(0);
+      return;
+    }
     this.snow = this.add.particles(0, -10, 'dot-snow', {
       x: { min: -40, max: VIEW_W + 40 },
       lifespan: 7000,
@@ -314,12 +351,12 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
         break;
       }
       case 'torch': {
-        this.add.image(x, y - 26, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.decorBack - 1);
-        this.add.sprite(x, y, 'torch').setOrigin(0.5, 1).setDepth(DEPTH.decorBack).play({ key: 'torch', startFrame: Math.floor(Math.random() * 4) });
+        this.add.image(x, y - 26, this.theme.torchGlow).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.decorBack - 1);
+        this.add.sprite(x, y, this.theme.torch).setOrigin(0.5, 1).setDepth(DEPTH.decorBack).play({ key: this.theme.torch, startFrame: Math.floor(Math.random() * 4) });
         break;
       }
       case 'banner':
-        this.add.sprite(x, y, 'banner').setOrigin(0.5, 0).setDepth(DEPTH.decorBack).play({ key: 'banner', startFrame: Math.floor(Math.random() * 3) });
+        this.add.sprite(x, y, 'banner').setOrigin(0.5, 0).setDepth(DEPTH.decorBack).setTint(this.theme.bannerTint).play({ key: 'banner', startFrame: Math.floor(Math.random() * 3) });
         break;
       case 'snowman':
         this.add.image(x, y, 'snowman').setOrigin(0.5, 1).setDepth(DEPTH.decorBack);
@@ -349,13 +386,13 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
         this.addEnemy(new Spider(this, x, (e.y + 1) * TILE + 6, e.range));
         break;
       case 'icicle': {
-        const s = this.physics.add.image(x, e.y * TILE, 'icicle').setOrigin(0.5, 0).setDepth(DEPTH.enemies);
+        const s = this.physics.add.image(x, e.y * TILE, this.theme.hanging).setOrigin(0.5, 0).setDepth(DEPTH.enemies);
         (s.body as Phaser.Physics.Arcade.Body).setAllowGravity(false).setSize(6, 20);
         this.icicles.push({ sprite: s, state: 'hang', until: 0 });
         break;
       }
       case 'boss': {
-        this.boss = new Boss(this, x, y);
+        this.boss = new Boss(this, x, y, this.theme.boss);
         this.addEnemy(this.boss);
         break;
       }
@@ -367,6 +404,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
 
   private addEnemy(e: Enemy): void {
     this.enemies.add(e);
+    const tint = this.theme.enemyTint[e.cfg.texture];
+    if (tint !== undefined) e.setBaseTint(tint);
   }
 
   private buildColliders(): void {
@@ -390,7 +429,10 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     });
     this.physics.add.overlap(this.player, this.hazards, (_p, h) => {
       const hz = h as Phaser.Physics.Arcade.Image;
-      if (this.player.hurt(1, hz.x)) this.onPlayerHurt();
+      const hb = hz.body as Phaser.Physics.Arcade.Body;
+      // shockwaves must be jumped and falling things dodged; thrown ones can be blocked
+      const unblockable = hz.texture.key === 'shockwave' || (hb.velocity.y > 0 && Math.abs(hb.velocity.y) > Math.abs(hb.velocity.x) * 1.5);
+      if (this.player.hurt(1, hz.x, unblockable)) this.onPlayerHurt();
       if (hz.getData('fragile')) this.shatter(hz);
     });
     this.physics.add.collider(this.hazards, this.layer, (h) => {
@@ -552,6 +594,10 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
         this.burst('dot-ice', x, y, 12, 120, 500, -60);
         this.burst('dot-white', x, y, 8, 90, 400, -40);
         break;
+      case 'plasma':
+        this.burst('dot-green', x, y, 12, 120, 500, -60);
+        this.burst('dot-white', x, y, 8, 90, 400, -40);
+        break;
       case 'heal':
         this.burst('dot-pink', x, y, 14, 60, 700, -80);
         break;
@@ -606,8 +652,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
   }
 
   // ===================================================================== EnemyHost / BossHost
-  hurtPlayer(amount: number, fromX: number): void {
-    if (this.player.hurt(amount, fromX)) this.onPlayerHurt();
+  hurtPlayer(amount: number, fromX: number, unblockable = false): void {
+    if (this.player.hurt(amount, fromX, unblockable)) this.onPlayerHurt();
   }
 
   onEnemyKilled(e: Enemy): void {
@@ -628,14 +674,14 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
   spawnBossShockwave(x: number, y: number, dir: number): void {
     const s = this.hazards.create(x, y - 8, 'shockwave') as Phaser.Physics.Arcade.Sprite;
     s.play({ key: 'shockwave', repeat: -1 });
-    s.setFlipX(dir < 0).setDepth(DEPTH.fx);
+    s.setFlipX(dir < 0).setDepth(DEPTH.fx).setTint(this.theme.shockwaveTint);
     const b = s.body as Phaser.Physics.Arcade.Body;
     b.setAllowGravity(false).setSize(26, 12).setVelocityX(dir * 170);
     s.setData({ born: this.time.now, life: 2600 });
   }
 
   spawnBoulder(x: number, y: number, vx: number, vy: number): void {
-    const s = this.hazards.create(x, y, 'boulder') as Phaser.Physics.Arcade.Image;
+    const s = this.hazards.create(x, y, this.theme.boss.projectile) as Phaser.Physics.Arcade.Image;
     s.setDepth(DEPTH.projectiles).setData({ fragile: true, born: this.time.now, life: 5000 });
     s.setVelocity(vx, vy);
     (s.body as Phaser.Physics.Arcade.Body).setCircle(8, 2, 2);
@@ -643,12 +689,12 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
   }
 
   spawnIcicleRain(x: number): void {
-    const top = (DUNGEON_TOP + 1) * TILE;
+    const top = (this.level.layout.dungeonTop + 1) * TILE;
     const shadow = this.add.image(x, this.arena.floor, 'shadow').setDepth(DEPTH.decorBack).setAlpha(0);
     this.tweens.add({ targets: shadow, alpha: 0.8, scaleX: { from: 0.4, to: 1 }, duration: 600 });
     this.time.delayedCall(650, () => {
       if (!this.scene.isActive()) return;
-      const s = this.hazards.create(x, top, 'icicle') as Phaser.Physics.Arcade.Image;
+      const s = this.hazards.create(x, top, this.theme.boss.rain) as Phaser.Physics.Arcade.Image;
       s.setOrigin(0.5, 0).setDepth(DEPTH.projectiles).setData({ fragile: true, born: this.time.now, life: 3000, shadow });
       (s.body as Phaser.Physics.Arcade.Body).setSize(6, 20).setVelocityY(120);
       this.sfx('icicle');
@@ -683,10 +729,12 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     if (e instanceof Boss) {
       // walking into the troll just stops you; only his charge hurts
       if (!e.dangerous) return;
-      this.hurtPlayer(2, e.x);
+      this.hurtPlayer(2, e.x, true);
       return;
     }
     this.hurtPlayer(e.cfg.contact, e.x);
+    // blocked by Brooklyn's shield: the enemy bounces off and is staggered
+    if (p.lastBlockAt === now) e.takeHit(0, Math.sign(e.x - p.x) || p.facing, 200, `block${now}`);
   }
 
   private projectileHit(proj: Phaser.Physics.Arcade.Image, e: Enemy): void {
@@ -705,7 +753,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
 
   private shatter(hz: Phaser.Physics.Arcade.Image): void {
     if (!hz.active) return;
-    this.fx('snowburst', hz.x, hz.y);
+    this.fx(this.theme.boss.burst, hz.x, hz.y);
     this.sfx('icicle');
     (hz.getData('shadow') as Phaser.GameObjects.Image | undefined)?.destroy();
     hz.destroy();
@@ -848,7 +896,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     this.score += 2000;
     audio.playMusic(null);
     this.sfx('victory');
-    this.events.emit('toast', 'GRIMFROST IS DEFEATED!');
+    this.events.emit('toast', this.theme.boss.defeated);
     for (const g of this.gates) {
       if (g.boss) {
         g.sprite.body!.enable = false;
@@ -867,9 +915,13 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
   private startBossFight(): void {
     if (this.bossActive || !this.boss || this.boss.dead) return;
     this.bossActive = true;
-    const arenaLeft = 387 * TILE;
-    const arenaRight = (this.level.width - 2) * TILE;
-    this.arena = { left: arenaLeft, right: arenaRight, floor: 44 * TILE };
+    const L = this.level;
+    // the arena runs from just past the boss gate to the right-hand wall
+    const gate = L.entities.find((e) => e.type === 'gate' && e.text === 'boss')!;
+    const arenaLeft = (gate.x + 1) * TILE;
+    const arenaRight = (L.width - 2) * TILE;
+    const floor = L.layout.floor * TILE;
+    this.arena = { left: arenaLeft, right: arenaRight, floor };
     for (const g of this.gates) {
       if (g.boss && g.open) {
         g.open = false;
@@ -880,12 +932,12 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
       }
     }
     // frame the arena so the floor sits near the bottom of the screen
-    this.cameras.main.setBounds(arenaLeft - 2 * TILE, 47 * TILE - VIEW_H, arenaRight - arenaLeft + 4 * TILE, VIEW_H);
-    this.respawn = { x: arenaLeft + 3 * TILE, y: 44 * TILE };
+    this.cameras.main.setBounds(arenaLeft - 2 * TILE, floor + 3 * TILE - VIEW_H, arenaRight - arenaLeft + 4 * TILE, VIEW_H);
+    this.respawn = { x: arenaLeft + 3 * TILE, y: floor };
     this.events.emit('boss', true);
-    this.events.emit('toast', 'GRIMFROST, THE FROST TROLL KING');
+    this.events.emit('toast', this.theme.boss.title);
     this.boss.wake();
-    audio.playMusic('boss');
+    audio.playMusic(this.theme.music.boss);
   }
 
   private finish(won: boolean): void {
@@ -893,6 +945,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     this.levelDone = true;
     const stats: RunStats = {
       hero: this.heroId,
+      level: this.levelNo,
+      lastLevel: this.levelNo >= LEVELS.length,
       score: this.score + (won ? Math.max(0, 3000 - Math.floor(this.elapsed / 1000) * 5) + this.lives * 500 : 0),
       coins: this.coins,
       gems: this.gems,
@@ -956,7 +1010,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     const pts: [number, number][] = [[b.left + 2, b.bottom + 1], [b.right - 2, b.bottom + 1], [b.center.x, b.bottom - 2], [b.left + 2, b.top + 4], [b.right - 2, b.top + 4]];
     for (const [x, y] of pts) {
       if (this.cellAt(x, y) === '^') {
-        if (this.player.hurt(1, this.player.x - this.player.facing * 4)) {
+        if (this.player.hurt(1, this.player.x - this.player.facing * 4, true)) {
           this.player.body.setVelocityY(-300);
           this.onPlayerHurt();
         }

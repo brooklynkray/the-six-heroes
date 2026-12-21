@@ -13,7 +13,7 @@ export interface EnemyHost {
   hurtPlayer(amount: number, fromX: number): void;
   onEnemyKilled(e: Enemy): void;
   sfx(name: import('../audio/Audio').SfxName): void;
-  fx(kind: 'spark' | 'snowburst' | 'dust', x: number, y: number): void;
+  fx(kind: 'spark' | 'snowburst' | 'plasma' | 'dust', x: number, y: number): void;
   /** Drop a heart pickup that heals the hero. */
   dropHeart(x: number, y: number): void;
 }
@@ -89,6 +89,19 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   protected alwaysAwake = false;
+  /** colour this enemy is tinted in the current level (white = none) */
+  baseTint = 0xffffff;
+
+  setBaseTint(c: number): void {
+    this.baseTint = c;
+    this.restoreTint();
+  }
+
+  /** Back to the level's tint after a flash. */
+  restoreTint(): void {
+    if (this.baseTint === 0xffffff) this.clearTint();
+    else this.setTint(this.baseTint);
+  }
 
   /** Returns true if this hit was new (not already applied for `tag`). */
   takeHit(damage: number, dir: number, knock: number, tag: string): boolean {
@@ -97,7 +110,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (this.hitTags.size > 40) this.hitTags.clear();
     this.hp -= damage;
     this.setTintFill(0xffffff);
-    this.scene.time.delayedCall(70, () => this.active && this.clearTint());
+    this.scene.time.delayedCall(70, () => this.active && this.restoreTint());
     const w = this.cfg.weight ?? 1;
     this.body.setVelocity(dir * knock * w, this.flying ? -40 : -120 * w);
     this.stunUntil = this.scene.time.now + 260;

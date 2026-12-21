@@ -32,7 +32,7 @@ const DUN = ramp(0x3e3f5c, 0x0d0b1c, 0xb8c4ff);
 const SNOW = [0x9fb6d8, 0xd2e2f4, 0xf4faff, 0xffffff];
 const ICE = ramp(0x7cc8ec, 0x1a3a6a, 0xffffff);
 
-function bricks(p: Pix, ox: number, ox2: number, pal: readonly Color[], seed: number, rowsTop = 0): void {
+export function bricks(p: Pix, ox: number, ox2: number, pal: readonly Color[], seed: number, rowsTop = 0): void {
   const R = rng(seed);
   for (let y = rowsTop; y < T; y++) {
     for (let x = 0; x < T; x++) {

@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { buildFrozenKingdom } from '../src/levels/frozenKingdom';
+import { LEVELS } from '../src/levels';
 import { reachable, isReachable, canStand } from '../src/levels/reach';
 import { SOLID } from '../src/levels/types';
 
-const level = buildFrozenKingdom();
-const start = level.entities.find((e) => e.type === 'start')!;
-const spots = reachable(level, start.x, start.y);
+const SECTIONS: Record<string, string[]> = {
+  'frozen-kingdom': ['The Castle Entrance', 'The Frozen Courtyard', 'The Snake Dungeon', 'The Underground Chambers', "Grimfrost's Throne"],
+  'star-citadel': ['The Moon Gate', 'The Crystal Ramparts', 'The Gravity Vaults', 'The Starlight Engine', "Vorlax's Throne"],
+};
 
-describe('The Frozen Kingdom', () => {
+describe.each(LEVELS.map((d) => [d.name, d] as const))('%s', (_name, def) => {
+  const level = def.build();
+  const start = level.entities.find((e) => e.type === 'start')!;
+  const spots = reachable(level, start.x, start.y);
+
   it('has a consistent grid', () => {
     expect(level.grid).toHaveLength(level.height);
     for (const row of level.grid) expect(row).toHaveLength(level.width);
@@ -47,7 +52,10 @@ describe('The Frozen Kingdom', () => {
   it('makes every coin collectable (standing or by jumping up to it)', () => {
     for (const c of level.entities.filter((e) => e.type === 'coin' || e.type === 'gem')) {
       let ok = false;
-      for (let dy = 0; dy <= 4 && !ok; dy++) for (let dx = -4; dx <= 4 && !ok; dx++) if (isReachable(spots, c.x + dx, c.y + dy)) ok = true;
+      // secret treasure may need a double jump: about 7 tiles high, so a
+      // ledge 6 up plus the hero's own height
+      const reachUp = c.secret ? 8 : 4;
+      for (let dy = 0; dy <= reachUp && !ok; dy++) for (let dx = -4; dx <= 4 && !ok; dx++) if (isReachable(spots, c.x + dx, c.y + dy)) ok = true;
       expect(ok, `coin at ${c.x},${c.y}`).toBe(true);
     }
   });
@@ -59,8 +67,13 @@ describe('The Frozen Kingdom', () => {
   });
 
   it('names five sections in order', () => {
-    expect(level.sections.map((s) => s.name)).toEqual([
-      'The Castle Entrance', 'The Frozen Courtyard', 'The Snake Dungeon', 'The Underground Chambers', "Grimfrost's Throne",
-    ]);
+    expect(level.sections.map((s) => s.name)).toEqual(SECTIONS[level.id]);
+  });
+
+  it('has a boss gate that marks the start of the arena, before the boss', () => {
+    const gate = level.entities.find((e) => e.type === 'gate' && e.text === 'boss')!;
+    const boss = level.entities.find((e) => e.type === 'boss')!;
+    expect(gate.x).toBeLessThan(boss.x);
+    expect(level.width - 2 - (gate.x + 1)).toBeGreaterThanOrEqual(36);
   });
 });

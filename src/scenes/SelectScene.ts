@@ -190,7 +190,7 @@ export class SelectScene extends Phaser.Scene {
     this.tweens.add({ targets: ready, scale: 3, duration: 300, ease: 'Back.easeOut' });
     this.time.delayedCall(1100, () => {
       this.cameras.main.fadeOut(400);
-      this.time.delayedCall(420, () => this.scene.start('game', { hero: id }));
+      this.time.delayedCall(420, () => (settings().unlocked >= 2 ? this.scene.start('levels', { hero: id }) : this.scene.start('game', { hero: id, level: 1 })));
     });
   }
 

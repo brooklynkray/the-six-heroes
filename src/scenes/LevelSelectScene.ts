@@ -1,0 +1,116 @@
+/**
+ * Choose a level: one card per level with a preview of its world. Levels
+ * unlock in order. Only shown once a second level is unlocked.
+ */
+import Phaser from 'phaser';
+import { VIEW_W, VIEW_H } from '../config';
+import { Controls } from '../systems/controls';
+import { text } from '../ui/text';
+import { addPanel } from '../art/textures';
+import { audio } from '../audio/Audio';
+import { settings } from '../systems/settings';
+import { LEVELS } from '../levels';
+import type { HeroId } from '../characters/definitions';
+
+const CARD_W = 236;
+const CARD_H = 196;
+
+export class LevelSelectScene extends Phaser.Scene {
+  private controls!: Controls;
+  private hero: HeroId = 'brooklyn';
+  private index = 0;
+  private frames: Phaser.GameObjects.Rectangle[] = [];
+  private locked = false;
+
+  constructor() {
+    super('levels');
+  }
+
+  init(data: { hero: HeroId }): void {
+    this.hero = data.hero;
+  }
+
+  create(): void {
+    this.frames = [];
+    this.locked = false;
+    const unlocked = settings().unlocked;
+    // start on the newest level the player can play
+    this.index = Math.min(unlocked, LEVELS.length) - 1;
+
+    this.add.image(0, 0, 'bg-space').setOrigin(0).setAlpha(0.9);
+    this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x05040c, 0.35).setOrigin(0);
+    const title = text(this, VIEW_W / 2, 14, 'CHOOSE YOUR QUEST', { font: 'gold', scale: 2, align: 'center' });
+    this.tweens.add({ targets: title, alpha: 0.75, yoyo: true, repeat: -1, duration: 900 });
+
+    LEVELS.forEach((lv, i) => {
+      const cx = VIEW_W / 2 + (i - (LEVELS.length - 1) / 2) * (CARD_W + 24);
+      const cy = 178;
+      const open = lv.n <= unlocked;
+      this.add.image(cx, cy, addPanel(this, CARD_W, CARD_H, 0x141633));
+      // a window onto the level's world
+      const view = this.add.container(cx, cy - 22);
+      const sky = this.add.image(0, 0, lv.theme.sky).setDisplaySize(CARD_W - 20, 112);
+      const castle = this.add.tileSprite(0, 6, CARD_W - 20, 100, 'bg-castle').setTint(lv.theme.castleTint).setTilePosition(140, 110);
+      const near = this.add.tileSprite(0, 34, CARD_W - 20, 44, lv.theme.near).setTilePosition(0, 86);
+      view.add([sky, castle, near]);
+      if (!open) {
+        view.each((o: Phaser.GameObjects.Components.Tint) => o.setTint(0x303040));
+      }
+      // its boss, small, in the corner
+      const boss = this.add.sprite(cx + CARD_W / 2 - 46, cy + 34, lv.theme.boss.texture, 0).setOrigin(0.5, 1).setScale(0.7);
+      if (open) boss.play(`${lv.theme.boss.texture}-idle`);
+      else boss.setTint(0x000000).setAlpha(0.8);
+      text(this, cx, cy + 46, `LEVEL ${lv.n}`, { font: 'ice', align: 'center' });
+      text(this, cx, cy + 60, lv.name, { font: open ? 'gold' : 'white', align: 'center' }).setAlpha(open ? 1 : 0.6);
+      text(this, cx, cy + 76, open ? lv.blurb : `BEAT LEVEL ${lv.n - 1} TO UNLOCK`, { align: 'center' }).setAlpha(open ? 0.85 : 0.6);
+      if (!open) text(this, cx, cy - 26, 'LOCKED', { font: 'white', scale: 2, align: 'center' });
+      const frame = this.add.rectangle(cx, cy, CARD_W + 6, CARD_H + 6).setStrokeStyle(2, 0xf4c542).setVisible(false);
+      this.frames.push(frame);
+      const hit = this.add.zone(cx, cy, CARD_W, CARD_H).setInteractive({ useHandCursor: open });
+      hit.on('pointerup', () => (this.index === i ? this.confirm() : this.choose(i)));
+    });
+
+    text(this, VIEW_W / 2, VIEW_H - 16, 'CHOOSE A LEVEL, THEN PRESS START', { align: 'center' }).setAlpha(0.8);
+    const back = text(this, 14, VIEW_H - 16, '< BACK', { font: 'ice' }).setInteractive({ useHandCursor: true });
+    back.on('pointerup', () => this.back());
+
+    this.choose(this.index, true);
+    this.controls = new Controls(this);
+    this.cameras.main.fadeIn(300);
+  }
+
+  private choose(i: number, quiet = false): void {
+    this.index = Math.max(0, Math.min(LEVELS.length - 1, i));
+    this.frames.forEach((f, k) => f.setVisible(k === this.index));
+    if (!quiet) audio.sfx('menuMove');
+  }
+
+  private confirm(): void {
+    if (this.locked) return;
+    const lv = LEVELS[this.index];
+    if (lv.n > settings().unlocked) {
+      audio.sfx('hurt');
+      this.cameras.main.shake(120, 0.004);
+      return;
+    }
+    this.locked = true;
+    audio.sfx('menuSelect');
+    this.cameras.main.fadeOut(400);
+    this.time.delayedCall(420, () => this.scene.start('game', { hero: this.hero, level: lv.n }));
+  }
+
+  private back(): void {
+    if (this.locked) return;
+    audio.sfx('menuMove');
+    this.scene.start('select');
+  }
+
+  update(): void {
+    this.controls.update();
+    const c = this.controls;
+    if (c.pressed('left')) this.choose(this.index - 1);
+    if (c.pressed('right')) this.choose(this.index + 1);
+    if (c.pressed('confirm')) this.confirm();
+    if (c.pressed('back')) this.back();
+  }
+}

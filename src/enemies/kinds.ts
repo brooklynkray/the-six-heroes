@@ -72,7 +72,7 @@ export class Skeleton extends Enemy {
   protected onHurt(): void {
     // a hit interrupts the swing and staggers it
     this.swingAt = 0;
-    this.clearTint();
+    this.restoreTint();
     this.busyUntil = this.scene.time.now + 450;
     this.nextAttack = this.scene.time.now + 700;
     super.onHurt();
@@ -89,12 +89,12 @@ export class Skeleton extends Enemy {
       this.body.setVelocityX(0);
       if (this.swingAt) {
         // wind-up tell: flash red until the sword comes down
-        this.setTint(Math.floor(now / 70) % 2 ? 0xff7070 : 0xffffff);
+        this.setTint(Math.floor(now / 70) % 2 ? 0xff7070 : this.baseTint);
         // sword raised during the wind-up, mid-swing just before it lands
         if (now >= this.swingAt - 110) this.setFrame(5);
         if (now >= this.swingAt) {
           this.swingAt = 0;
-          this.clearTint();
+          this.restoreTint();
           this.setFrame(6);
           this.host.sfx('sword');
           const reach = new Phaser.Geom.Rectangle(this.facing > 0 ? this.body.right : this.body.left - Skeleton.REACH, this.body.top + 6, Skeleton.REACH, this.body.height - 6);

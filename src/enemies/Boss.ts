@@ -1,5 +1,6 @@
 /**
- * Grimfrost, the Frost Troll King. A three-phase fight:
+ * The boss: Grimfrost, the Frost Troll King, in level 1 and Vorlax, the Star
+ * Devourer, in level 2. Same moves, different look (see BossTheme). A three-phase fight:
  *   1. (100-60%) stomps towards you; ground slam sends shockwaves along the
  *      floor (jump them) and he lobs ice boulders.
  *   2. (60-25%) adds icicle rain: shadows on the floor show where they fall.
@@ -14,6 +15,7 @@
 import Phaser from 'phaser';
 import { Enemy, type EnemyHost } from './Enemy';
 import { DEPTH } from '../config';
+import type { BossTheme } from '../levels/themes';
 
 export interface BossHost extends EnemyHost {
   spawnBossShockwave(x: number, y: number, dir: number): void;
@@ -25,7 +27,6 @@ export interface BossHost extends EnemyHost {
 
 type Move = 'walk' | 'slamWind' | 'slam' | 'throw' | 'roar' | 'chargeWind' | 'charge' | 'stunned' | 'rain';
 
-export const BOSS_HP = 60;
 
 export class Boss extends Enemy {
   declare host: BossHost;
@@ -39,20 +40,28 @@ export class Boss extends Enemy {
   awake = false;
   phase: 1 | 2 | 3 = 1;
 
-  constructor(host: BossHost, x: number, y: number) {
+  readonly look: BossTheme;
+
+  constructor(host: BossHost, x: number, y: number, look: BossTheme) {
     super(host, x, y, {
-      texture: 'boss',
-      hp: BOSS_HP,
+      texture: look.texture,
+      hp: look.hp,
       contact: 1,
       score: 5000,
       body: { w: 50, h: 76, ox: 21, oy: 19 },
       stompable: false,
       weight: 0.12,
     });
+    this.look = look;
     this.alwaysAwake = true;
     this.facing = -1;
-    this.play('boss-idle');
+    this.anim('idle');
     this.setDepth(DEPTH.enemies + 1);
+  }
+
+  /** Play one of the boss animations (`boss-walk`, `alien-walk`, ...). */
+  private anim(name: string, ignoreIfPlaying = false): void {
+    this.play(`${this.look.texture}-${name}`, ignoreIfPlaying);
   }
 
   get enraged(): boolean {
@@ -69,7 +78,7 @@ export class Boss extends Enemy {
     if (this.awake) return;
     this.awake = true;
     this.setMove('roar', 1400);
-    this.play('boss-roar');
+    this.anim('roar');
     this.host.sfx('roar');
     this.host.shake(0.01, 900);
     const now = this.scene.time.now;
@@ -96,22 +105,22 @@ export class Boss extends Enemy {
       if (this.recentHits.length >= 5 && (this.move === 'walk' || this.move === 'throw')) {
         this.recentHits = [];
         this.setMove('slamWind', 600);
-        this.play('boss-roar');
+        this.anim('roar');
         this.host.sfx('whoosh');
       }
-      const frac = this.hp / BOSS_HP;
+      const frac = this.hp / this.look.hp;
       if (this.phase === 1 && frac <= 0.6) {
         this.phase = 2;
         this.dropHearts(2);
         this.setMove('roar', 1100);
-        this.play('boss-roar');
+        this.anim('roar');
         this.host.sfx('roar');
         this.host.shake(0.01, 600);
       } else if (this.phase === 2 && frac <= 0.25) {
         this.phase = 3;
         this.dropHearts(2);
         this.setMove('roar', 1200);
-        this.play('boss-roar');
+        this.anim('roar');
         this.host.sfx('roar');
         this.host.shake(0.014, 800);
       }
@@ -140,8 +149,8 @@ export class Boss extends Enemy {
     const p = this.host.player;
     const dx = p.x - this.x;
     const busy = now < this.moveUntil;
-    const speed = this.phase === 1 ? 45 : this.phase === 2 ? 60 : 80;
-    const walkAnim = this.enraged ? 'boss-rage' : 'boss-walk';
+    const speed = (this.phase === 1 ? 45 : this.phase === 2 ? 60 : 80) * this.look.speed;
+    const walkAnim = this.enraged ? 'rage' : 'walk';
 
     switch (this.move) {
       case 'roar':
@@ -153,7 +162,7 @@ export class Boss extends Enemy {
         return;
       case 'stunned':
         this.body.setVelocityX(0);
-        this.setTint(Math.floor(now / 100) % 2 ? 0xffffff : 0xaaccff);
+        this.setTint(Math.floor(now / 100) % 2 ? 0xffffff : this.look.deathTint);
         if (!busy) {
           this.clearTint();
           this.setMove('walk', 0);
@@ -165,7 +174,7 @@ export class Boss extends Enemy {
         this.setTint(Math.floor(now / 80) % 2 ? 0xff6060 : 0xffffff);
         if (!busy) {
           this.clearTint();
-          this.play('boss-slam');
+          this.anim('slam');
           this.scene.time.delayedCall(170, () => {
             if (this.dead) return;
             this.host.sfx('slam');
@@ -182,7 +191,7 @@ export class Boss extends Enemy {
         this.x += Math.sin(now / 20) * 0.6;
         if (!busy) {
           this.setMove('charge', 2200);
-          this.play('boss-rage', true);
+          this.anim('rage', true);
         }
         return;
       case 'charge': {
@@ -193,7 +202,7 @@ export class Boss extends Enemy {
           this.host.shake(0.02, 500);
           for (let i = 0; i < 5; i++) this.host.spawnIcicleRain(this.host.arena.left + 40 + Math.random() * (this.host.arena.right - this.host.arena.left - 80));
           this.setMove('stunned', 1700);
-          this.play('boss-hurt');
+          this.anim('hurt');
         }
         return;
       }
@@ -206,21 +215,21 @@ export class Boss extends Enemy {
     if (this.phase === 3 && now > this.nextSlam && Math.abs(dx) > 120) {
       this.nextSlam = now + 3800;
       this.setMove('chargeWind', 700);
-      this.play('boss-roar');
+      this.anim('roar');
       this.host.sfx('roar');
       return;
     }
     if (now > this.nextSlam && Math.abs(dx) < 150) {
       this.nextSlam = now + (this.phase === 1 ? 2300 : 1900);
       this.setMove('slamWind', this.phase === 1 ? 850 : 650);
-      this.play('boss-roar');
+      this.anim('roar');
       this.host.sfx('whoosh');
       return;
     }
     if (now > this.nextThrow) {
       this.nextThrow = now + (this.phase === 1 ? 3200 : 2400);
       this.setMove('throw', 1000);
-      this.play('boss-throw');
+      this.anim('throw');
       this.scene.time.delayedCall(380, () => {
         if (this.dead) return;
         const t = 1.0;
@@ -233,7 +242,7 @@ export class Boss extends Enemy {
     if (this.phase >= 2 && now > this.nextRain) {
       this.nextRain = now + (this.phase === 2 ? 5000 : 4200);
       this.setMove('rain', 900);
-      this.play('boss-roar');
+      this.anim('roar');
       this.host.sfx('roar');
       this.host.shake(0.008, 600);
       const n = this.phase === 2 ? 4 : 6;
@@ -245,10 +254,10 @@ export class Boss extends Enemy {
     }
     if (Math.abs(dx) > 50) {
       this.body.setVelocityX(this.facing * speed);
-      this.play(walkAnim, true);
+      this.anim(walkAnim, true);
     } else {
       this.body.setVelocityX(0);
-      this.play('boss-idle', true);
+      this.anim('idle', true);
     }
   }
 
@@ -259,17 +268,17 @@ export class Boss extends Enemy {
     this.host.sfx('bossDown');
     this.host.shake(0.02, 1400);
     this.host.onEnemyKilled(this);
-    this.play('boss-hurt');
+    this.anim('hurt');
     // shatter: bursts of ice over a second, then fade
     for (let i = 0; i < 8; i++) {
-      this.scene.time.delayedCall(i * 140, () => this.host.fx('snowburst', this.x + (Math.random() - 0.5) * 60, this.y - Math.random() * 80));
+      this.scene.time.delayedCall(i * 140, () => this.host.fx(this.look.burst, this.x + (Math.random() - 0.5) * 60, this.y - Math.random() * 80));
     }
     this.scene.tweens.add({
       targets: this,
       alpha: 0,
       duration: 1400,
       delay: 300,
-      onUpdate: () => this.setTint(Math.floor(this.scene.time.now / 80) % 2 ? 0xffffff : 0x9fe3ff),
+      onUpdate: () => this.setTint(Math.floor(this.scene.time.now / 80) % 2 ? 0xffffff : this.look.deathTint),
       onComplete: () => this.destroy(),
     });
   }

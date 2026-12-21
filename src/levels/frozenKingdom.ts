@@ -187,5 +187,5 @@ export function buildFrozenKingdom(): LevelData {
   b.add('boss', 418, F);
   b.add('exit', 425, F);
 
-  return b.build('frozen-kingdom', 'The Frozen Kingdom');
+  return b.build('frozen-kingdom', 'The Frozen Kingdom', { surface: SURFACE, dungeonTop: DUNGEON_TOP, floor: FLOOR, undergroundX: 165 });
 }

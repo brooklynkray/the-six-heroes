@@ -12,7 +12,7 @@ export interface Theme {
   arp?: boolean;
 }
 
-export const THEMES: Record<'title' | 'outside' | 'dungeon' | 'boss', Theme> = {
+export const THEMES: Record<'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien', Theme> = {
   title: {
     bpm: 96,
     lead: 'G4 - - - D5 - - - C5 - B4 - A4 - - - | B4 - - - G4 - - - A4 - - - - - - - | G4 - - - D5 - - - E5 - D5 - C5 - B4 - | A4 - B4 - C5 - A4 - G4 - - - - - - -',
@@ -38,6 +38,27 @@ export const THEMES: Record<'title' | 'outside' | 'dungeon' | 'boss', Theme> = {
     lead: 'E5 E5 - E5 G5 - E5 - D5 - E5 - B4 - - - | E5 E5 - E5 G5 - A5 - B5 - A5 - G5 - F#5 - | C5 C5 - C5 E5 - C5 - B4 - C5 - D5 - - - | E5 - B4 - G4 - B4 - E5 - - - . . . .',
     bass: 'E2 E3 E2 E3 E2 E3 E2 E3 E2 E3 E2 E3 E2 E3 E2 E3 | E2 E3 E2 E3 E2 E3 E2 E3 D2 D3 D2 D3 D2 D3 D2 D3 | C2 C3 C2 C3 C2 C3 C2 C3 D2 D3 D2 D3 D2 D3 D2 D3 | E2 E3 E2 E3 B1 B2 B1 B2 E2 E3 E2 E3 E2 E3 E2 E3',
     drums: 'k h s h k k s h k h s h k k s s',
+  },
+  // ---- Level 2: The Star Citadel
+  space: {
+    bpm: 120,
+    lead: 'E5 - B4 - G5 - F#5 - E5 - - - B4 - D5 - | C5 - - - B4 - G4 - A4 - - - - - . . | E5 - B4 - G5 - A5 - B5 - - - A5 - G5 - | F#5 - E5 - D#5 - F#5 - E5 - - - - - . .',
+    bass: 'E2 - - - E3 - - - E2 - - - B2 - - - | C3 - - - C3 - - - D3 - - - D3 - - - | E2 - - - E3 - - - G2 - - - G3 - - - | B2 - - - B2 - - - E2 - - - E3 - - -',
+    drums: 'k . h h s . h . k . h k s . h h',
+    arp: true,
+  },
+  station: {
+    bpm: 92,
+    lead: 'B4 - F#4 - B4 - D5 - C#5 - - - A4 - - - | B4 - G4 - E4 - G4 - F#4 - - - - - . . | B4 - D5 - F#5 - - - E5 - D5 - C#5 - - - | D5 - C#5 - A#4 - C#5 - B4 - - - - - . .',
+    bass: 'B2 - - - - - - - G2 - - - - - - - | E2 - - - - - - - F#2 - - - - - - - | B2 - - - - - - - G2 - - - - - - - | F#2 - - - - - - - B2 - - - - - - -',
+    drums: 'k . . h h . . . s . . . h . h . | k . . . h . . . s . h k h . . .',
+    arp: true,
+  },
+  alien: {
+    bpm: 160,
+    lead: 'A4 A4 - C5 - A4 D#5 - E5 - - - G5 - E5 - | A4 A4 - C5 - A4 D#5 - E5 - D5 - C5 - B4 - | F5 F5 - E5 - D5 - C5 - D5 - E5 - - - - | A5 - G#5 - E5 - B4 - A4 - - - . . . .',
+    bass: 'A1 A2 A1 A2 A1 A2 A1 A2 A1 A2 A1 A2 A1 A2 A1 A2 | A1 A2 A1 A2 A1 A2 A1 A2 G1 G2 G1 G2 G1 G2 G1 G2 | F1 F2 F1 F2 F1 F2 F1 F2 G1 G2 G1 G2 G1 G2 G1 G2 | A1 A2 A1 A2 E1 E2 E1 E2 A1 A2 A1 A2 A1 A2 A1 A2',
+    drums: 'k h s h k k s h k h s k k k s s',
   },
 };
 

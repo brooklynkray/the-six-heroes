@@ -1,4 +1,4 @@
-import type { Cell, EntityDef, EntityType, LevelData, Section } from './types';
+import type { Cell, EntityDef, EntityType, LevelData, LevelLayout, Section } from './types';
 
 /**
  * A small helper for authoring levels in code. Coordinates are in tiles,
@@ -77,12 +77,13 @@ export class LevelBuilder {
     return this;
   }
 
-  build(id: string, name: string): LevelData {
+  build(id: string, name: string, layout: LevelLayout): LevelData {
     return {
       id,
       name,
       width: this.w,
       height: this.h,
+      layout,
       grid: this.rows.map((r) => r.join('')),
       entities: [...this.ents],
       sections: [...this.secs],

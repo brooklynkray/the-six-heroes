@@ -24,4 +24,13 @@ describe('settings', () => {
     expect(s.muted).toBe(true);
     expect(s.touch).toBe('on');
   });
+  it('unlocks level 2 for players who already beat level 1 (they have a best time)', () => {
+    expect(parseSettings(JSON.stringify({ bestTimeMs: 0 })).unlocked).toBe(1);
+    expect(parseSettings(JSON.stringify({ bestTimeMs: 250000 })).unlocked).toBe(2);
+  });
+  it('keeps a saved unlock and rejects nonsense', () => {
+    expect(parseSettings(JSON.stringify({ unlocked: 2 })).unlocked).toBe(2);
+    expect(parseSettings(JSON.stringify({ unlocked: -3 })).unlocked).toBe(1);
+    expect(parseSettings(JSON.stringify({ unlocked: 'x' })).unlocked).toBe(1);
+  });
 });

@@ -6,7 +6,8 @@
 </p>
 
 A medieval fantasy pixel-art platformer starring five friends.
-Pick your hero, battle through **The Frozen Kingdom** and defeat **Grimfrost, the Frost Troll King**.
+Pick your hero, battle through **The Frozen Kingdom** to defeat **Grimfrost, the Frost Troll King**, then travel to
+**The Star Citadel**, a castle floating in space, to face **Vorlax, the Star Devourer**.
 
 **▶ Play it in your browser:** https://brooklynkray.github.io/the-five-heroes/
 
@@ -18,12 +19,14 @@ Pick your hero, battle through **The Frozen Kingdom** and defeat **Grimfrost, th
 | Choose your hero | The Snake Dungeon |
 |---|---|
 | ![Select](docs/screenshots/select.png) | ![Dungeon](docs/screenshots/play-dungeon.png) |
+| **Level 2: The Star Citadel** | **Choose your quest** |
+| ![The Star Citadel](docs/screenshots/level2-moon-gate.png) | ![Level select](docs/screenshots/level-select.png) |
 
 ## The heroes
 
 | Hero | Homeland | Style | Special |
 |---|---|---|---|
-| **Brooklyn** | 🇬🇧 United Kingdom | Tattooed sword-and-shield warrior. Good at everything. | **Shield Charge**: barge through enemies behind the shield |
+| **Brooklyn** | 🇬🇧 United Kingdom | The Knight. His shield **blocks hits from the front**, and every third quick swing is a **power slash**. | **Shield Charge**: barge through enemies behind the shield |
 | **Floyd** | 🇿🇦 South Africa | The heavyweight. A mountain of muscle with a war hammer. | **Ground Smash**: a shockwave that flattens everything nearby |
 | **Alisha** | 🇿🇦 South Africa | Fast archer who fights from range. | **Arrow Storm**: five arrows at once |
 | **Sofia** | 🇹🇭 Thailand | Lotus mage whose magic bolts home in on enemies. | **Lotus Nova**: a blast of light that also heals her |
@@ -32,7 +35,7 @@ Pick your hero, battle through **The Frozen Kingdom** and defeat **Grimfrost, th
 Michael's look is inspired by **Jab Jab**, the J'ouvert carnival tradition of Grenada. The dark paint, horns and
 broken chains celebrate freedom and resistance to slavery. He is a hero, never a villain.
 
-## The Frozen Kingdom
+## Level 1: The Frozen Kingdom
 
 1. **The Castle Entrance**: learn to run, jump and fight
 2. **The Frozen Courtyard**: slippery ice, falling icicles, bats
@@ -40,7 +43,18 @@ broken chains celebrate freedom and resistance to slavery. He is a hero, never a
 4. **The Underground Chambers**: find the gate key; a secret room hides behind a cracked wall
 5. **Grimfrost's Throne**: a three-phase boss fight
 
-Collect coins (100 coins gives an extra life), gems and potions. Open chests and find the secrets.
+## Level 2: The Star Citadel
+
+Unlocked by beating level 1. A castle floating in space, with the same enemies glowing with star-light, so you
+already know how to beat them. It is a step harder, with treasure that only a double jump reaches.
+
+1. **The Moon Gate**: under a ringed planet, double jump up to the stars
+2. **The Crystal Ramparts**: slippery star crystal and falling crystals
+3. **The Gravity Vaults**: inside the citadel, past round windows onto space
+4. **The Starlight Engine**: find the key; another secret room
+5. **Vorlax's Throne**: a giant three-eyed alien who throws plasma and calls down meteors
+
+Collect coins (25 coins heal a heart, 100 give an extra life), gems and potions. Open chests and find the secrets.
 
 ## Controls
 
@@ -122,7 +136,7 @@ src/
   audio/       synthesised music and sound effects
   characters/  hero definitions, movement maths, the Player
   enemies/     snakes, skeletons, bats, spiders and the boss
-  levels/      level builder, The Frozen Kingdom, reachability checker
+  levels/      level builder, both levels, their themes, reachability checker
   scenes/      boot, title, select, game, HUD, pause, results
   systems/     controls (keyboard, gamepad, touch), settings, fullscreen
   ui/          bitmap text, menus, touch buttons

@@ -9,6 +9,7 @@ import { drawHeroFrames, HERO_FRAME } from './heroes';
 import { HERO_ORDER } from '../characters/definitions';
 import { snakeSheet, skeletonSheet, batSheet, spiderSheet, bossSheet, type SheetSpec } from './enemies';
 import * as W from './world';
+import * as SP from './space';
 import { drawPortrait, PORTRAIT_W, PORTRAIT_H } from './portraits';
 
 export interface CatalogEntry {
@@ -80,6 +81,19 @@ export function catalog(): CatalogEntry[] {
   out.push(frames('ribbon', [T.ribbon(300)]));
   out.push(frames('bg-pines', [W.pineLayer(960, 130)]));
   out.push(frames('bg-dungeon', [W.dungeonWall(512, 360)]));
+  // Level 2: The Star Citadel
+  out.push({ name: 'tiles-space', pix: SP.spaceTileset(), frameW: W.T, frameH: W.T });
+  out.push(spec('alien', SP.alienSheet()));
+  out.push(frames('torch-space', SP.spaceTorchFrames()));
+  out.push(frames('crystal', [SP.crystalFrame()]));
+  out.push(frames('meteor', [SP.meteorFrame()]));
+  out.push(frames('plasma', [SP.plasmaFrame()]));
+  out.push(frames('dot-cyan', [W.dot(0x6affe8)]));
+  out.push(frames('dot-green', [W.dot(0x8aff6a, 3)]));
+  out.push(frames('bg-space', [SP.spaceSky(640, 360)]));
+  out.push(frames('bg-moonscape', [SP.moonscape(960, 200)]));
+  out.push(frames('bg-crystals', [SP.crystalLayer(960, 130)]));
+  out.push(frames('bg-station', [SP.stationWall(512, 360)]));
   out.push(...portraitCatalog());
   return out;
 }

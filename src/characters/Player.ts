@@ -29,6 +29,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private dashTag = 0;
   private furyTick = 0;
   private attackSeq = 0;
+  /** sword combo: swings in a row, and when the last one started */
+  private combo = 0;
+  private lastSwingAt = 0;
+  /** time of the last shield block (GameScene knocks the attacker back) */
+  lastBlockAt = -1;
   /** Set while Floyd is slamming down from the air. */
   private slamming = false;
 
@@ -154,17 +159,33 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.anim('attack', false);
     const seq = ++this.attackSeq;
     const dir = this.facing;
+    // Brooklyn's combo: the third swing in quick succession is a power slash
+    let power = false;
+    if (this.def.perks?.combo) {
+      this.combo = now - this.lastSwingAt < 650 ? this.combo + 1 : 1;
+      this.lastSwingAt = now;
+      if (this.combo >= 3) {
+        power = true;
+        this.combo = 0;
+      }
+    }
     if (a.kind === 'melee') {
-      this.world.sfx(this.def.id === 'floyd' ? 'hammer' : this.def.id === 'michael' ? 'chain' : 'sword');
+      this.world.sfx(power ? 'smash' : this.def.id === 'floyd' ? 'hammer' : this.def.id === 'michael' ? 'chain' : 'sword');
       // the strike lands on the second frame
       this.scene.time.delayedCall(60, () => {
         if (!this.alive) return;
         const b = this.body;
         // tall enough to hit bats swooping at your head, and a little behind you too
-        const area = new Phaser.Geom.Rectangle(dir > 0 ? b.right - 8 : b.left - a.reach, b.top - 18, a.reach + 8, b.height + 22);
+        const reach = power ? a.reach + 14 : a.reach;
+        const area = new Phaser.Geom.Rectangle(dir > 0 ? b.right - 8 : b.left - reach, b.top - 18, reach + 8, b.height + 22);
         this.world.fx('slash', this.x + dir * 18, this.y - 20, dir < 0);
-        const r = this.world.hitEnemies(area, a.damage, a.knockback, dir, 'melee', `atk${seq}`);
-        if (r.hits > 0) this.world.hitStop(r.kills > 0 ? 70 : 45);
+        if (power) {
+          this.world.fx('slash', this.x + dir * 32, this.y - 24, dir < 0);
+          this.world.fx('spark', this.x + dir * 30, this.y - 22);
+        }
+        const r = this.world.hitEnemies(area, power ? a.damage * 2 : a.damage, power ? a.knockback * 1.6 : a.knockback, dir, 'melee', `atk${seq}`);
+        if (r.hits > 0) this.world.hitStop(power ? 110 : r.kills > 0 ? 70 : 45);
+        if (power && r.hits > 0) this.world.shake(0.008, 140);
       });
     } else if (a.kind === 'arrow') {
       this.scene.time.delayedCall(90, () => {
@@ -273,8 +294,32 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   // ----------------------------------------------------------- damage
   /** Returns true if the hit landed. */
-  hurt(amount: number, fromX: number): boolean {
+  /**
+   * Can the shield take this hit? Brooklyn only: standing or running (not
+   * mid-swing, hurt or using a special), facing where the hit comes from.
+   */
+  canBlock(fromX: number): boolean {
+    if (!this.def.perks?.shield || this.state !== 'normal' || !this.alive) return false;
+    const side = Math.sign(fromX - this.x);
+    return side === 0 || side === this.facing;
+  }
+
+  /**
+   * Take a hit. Returns true if it hurt. `unblockable` is for spikes,
+   * shockwaves, things falling from above and the boss's charge.
+   */
+  hurt(amount: number, fromX: number, unblockable = false): boolean {
     if (!this.alive || this.invulnerable) return false;
+    if (!unblockable && this.canBlock(fromX)) {
+      const now = this.scene.time.now;
+      this.lastBlockAt = now;
+      // a short grace so one attack is not blocked and then lands next frame
+      this.invulnUntil = now + 220;
+      this.body.setVelocityX((this.x < fromX ? -1 : 1) * 120);
+      this.world.sfx('shield');
+      this.world.fx('spark', this.x + this.facing * 12, this.y - 20);
+      return false;
+    }
     this.health = Math.max(0, this.health - amount);
     this.invulnUntil = this.scene.time.now + PHYSICS.invulnMs;
     const away = this.x < fromX ? -1 : 1;

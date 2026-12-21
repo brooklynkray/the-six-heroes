@@ -60,11 +60,28 @@ export interface Section {
   bg: 'outside' | 'dungeon';
 }
 
+/**
+ * The shape every level shares: an outside part on a surface, a shaft down,
+ * and an underground part with a floor and a ceiling. The game uses these to
+ * blend the backgrounds and music, and to frame the boss arena.
+ */
+export interface LevelLayout {
+  /** first solid row of the outside surface */
+  surface: number;
+  /** ceiling row of the underground part */
+  dungeonTop: number;
+  /** first solid row of the underground floor */
+  floor: number;
+  /** column where the outside ends and the underground begins (the shaft) */
+  undergroundX: number;
+}
+
 export interface LevelData {
   id: string;
   name: string;
   width: number;
   height: number;
+  layout: LevelLayout;
   grid: string[];
   entities: EntityDef[];
   sections: Section[];

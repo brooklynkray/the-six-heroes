@@ -19,9 +19,9 @@ export class BootScene extends Phaser.Scene {
     this.time.delayedCall(30, () => {
       registerAllArt(this);
       const params = new URLSearchParams(location.search);
-      // ?scene=select / ?play=michael make testing quick
+      // ?scene=select / ?play=michael / ?play=sofia&level=2 make testing quick
       const play = params.get('play');
-      if (play) this.scene.start('game', { hero: play });
+      if (play) this.scene.start('game', { hero: play, level: Number(params.get('level') ?? 1) });
       else if (params.get('scene') === 'select') this.scene.start('select');
       else this.scene.start('title');
     });

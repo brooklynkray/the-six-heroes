@@ -110,6 +110,7 @@ export function registerAllArt(scene: Phaser.Scene): void {
   const loop = (key: string, end: number, fps: number, start = 0) =>
     a.create({ key, frames: a.generateFrameNumbers(key, { start, end }), frameRate: fps, repeat: -1 });
   loop('torch', 3, 9);
+  loop('torch-space', 3, 9);
   loop('coin', 5, 10);
   loop('gem', 3, 6);
   loop('exit', 3, 6);
