@@ -6,6 +6,13 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.7.1] - 2026-12-21: Michael's back on the title screen
+
+- Fixed: Michael was missing from the title screen when the intro played. The heroes' entrance only knew about
+  five heroes, so the sixth never jumped in. Now all six do, from the middle outwards.
+- Fixed: opening the old link showed "The Five Heroes" for a moment before the game loaded. It now only says
+  The Six Heroes.
+
 ## [1.7.0] - 2026-12-21: Mimi joins, and the game becomes The Six Heroes
 
 **New hero: Mimi, The Top Baller**
@@ -152,6 +159,7 @@ Fighting should be about skill: a good player can beat every enemy without getti
 - All art drawn in code and all music and sound synthesised; no outside assets.
 - Automatic tests, and every update deploys to GitHub Pages.
 
+[1.7.1]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.7.1
 [1.7.0]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.7.0
 [1.6.0]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.6.0
 [1.5.0]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.5.0

@@ -194,8 +194,10 @@ export class TitleScene extends Phaser.Scene {
     this.tweens.add({ targets: this.ribbon, scaleX: 1, delay: 1450, duration: 380, ease: 'Back.easeOut', onStart: () => audio.sfx('whoosh') });
     this.tweens.add({ targets: this.subtitle, alpha: 1, delay: 1750, duration: 300 });
     // heroes leap in from the centre outwards
-    [2, 1, 3, 0, 4].forEach((idx, k) => this.leapIn(this.heroes[idx], 2000 + k * 260));
-    this.time.delayedCall(2000 + 5 * 260 + 400, () => this.toPress());
+    const mid = (this.heroes.length - 1) / 2;
+    const order = this.heroes.map((_, i) => i).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid) || a - b);
+    order.forEach((idx, k) => this.leapIn(this.heroes[idx], 2000 + k * 220));
+    this.time.delayedCall(2000 + order.length * 220 + 400, () => this.toPress());
   }
 
   private leapIn(h: HeroSlot, delay: number): void {
