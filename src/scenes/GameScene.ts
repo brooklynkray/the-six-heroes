@@ -105,6 +105,10 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   /** Invisible wall above the boss gate, so nobody can jump out of the arena. */
   private arenaWall: Phaser.GameObjects.Zone | null = null;
   private gateToastAt = 0;
+  /** Energy walls that turn the hero back (the Star Citadel roof). */
+  private barriers: Phaser.GameObjects.Zone[] = [];
+  /** The arena's ceiling: the boss fight only starts once the hero is below it, in the arena. */
+  private arenaCeiling = -Infinity;
   private lifts: Lift[] = [];
   private movers: Mover[] = [];
   private moverGroup!: Phaser.Physics.Arcade.Group;
@@ -151,6 +155,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.boss = null;
     this.arenaWall = null;
     this.gateToastAt = 0;
+    this.barriers = [];
+    this.arenaCeiling = -Infinity;
     this.section = null;
     this.hitStopUntil = 0;
   }
@@ -450,6 +456,12 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       }
       case 'bossTrigger':
         this.bossTriggerX = x;
+        {
+          // the fight starts in the arena, not on the roof above it
+          let ceil = (this.level.layout.floor - 1) * TILE;
+          while (ceil > 0 && !SOLID.has(this.cellAt(x, ceil - 1))) ceil -= TILE;
+          this.arenaCeiling = ceil;
+        }
         break;
       case 'core': {
         const s = this.pickups.create(x, y - 9, 'core', 0) as Pickup;
@@ -493,6 +505,19 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         this.lasers.push({ x, top, bottom, phase: e.phase ?? 0, beam, core });
         break;
       }
+      case 'barrier': {
+        const top = e.to! * TILE;
+        const bottom = (e.y + 1) * TILE;
+        const glow = this.add.rectangle(x, (top + bottom) / 2, 12, bottom - top, 0x4ad8ff).setDepth(DEPTH.fx - 1).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.35);
+        const core = this.add.rectangle(x, (top + bottom) / 2, 2, bottom - top, 0xd8f8ff).setDepth(DEPTH.fx - 1).setAlpha(0.8);
+        this.tweens.add({ targets: glow, alpha: 0.15, duration: 380, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        this.tweens.add({ targets: core, alpha: 0.4, duration: 90, yoyo: true, repeat: -1 });
+        this.add.rectangle(x, bottom - 2, 14, 4, 0x3a6a9a).setStrokeStyle(1, 0x0c1218).setDepth(DEPTH.tiles + 1);
+        const wall = this.add.zone(x, (top + bottom) / 2, TILE, bottom - top);
+        this.physics.add.existing(wall, true);
+        this.barriers.push(wall);
+        break;
+      }
       case 'pylon':
         this.pylonSpots.push({ x, y });
         break;
@@ -516,6 +541,10 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         this.physics.add.collider(this.player, g.wall, () => this.tryOpenGate(g));
         this.physics.add.collider(this.balls, g.wall);
       }
+    }
+    for (const w of this.barriers) {
+      this.physics.add.collider(this.player, w, () => this.barrierToast());
+      this.physics.add.collider(this.balls, w);
     }
     this.physics.add.collider(this.balls, this.layer);
     // floating platforms: stand on top, jump up through them from below
@@ -1150,6 +1179,16 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     item.destroy();
   }
 
+  private barrierToast(): void {
+    if (this.time.now < this.gateToastAt) return;
+    this.gateToastAt = this.time.now + 2500;
+    const msg = this.coresTotal > 0 && this.cores < this.coresTotal
+      ? `GO BACK! THE GATE NEEDS ${this.coresTotal} STAR CORES (YOU HAVE ${this.cores})`
+      : 'NO WAY THROUGH UP HERE. THE GATE IS DOWN BELOW!';
+    this.events.emit('toast', msg);
+    this.sfx('shield');
+  }
+
   private tryOpenGate(g: Gate): void {
     if (g.open || g.boss) return;
     const locked = this.coresTotal > 0 ? this.cores < this.coresTotal : !this.hasKey;
@@ -1307,7 +1346,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       this.checkCheckpoints();
       this.checkSections();
       this.checkSecrets();
-      if (!this.bossActive && p.x > this.bossTriggerX) this.startBossFight();
+      if (!this.bossActive && p.x > this.bossTriggerX && p.y > this.arenaCeiling) this.startBossFight();
       // safety net: never leave the hero stranded outside the arena mid-fight
       if (this.bossActive && p.x < this.arena.left - 4) {
         p.body.reset(this.arena.left + TILE, Math.min(p.y, this.arena.floor));

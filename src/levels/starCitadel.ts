@@ -232,6 +232,9 @@ export function buildStarCitadel(): LevelData {
   b.add('sign', 361, F, { text: 'THE ENGINE GATE NEEDS ALL 3 STAR CORES' });
   b.add('skeleton', 363, F);
   b.add('gate', 366, F);
+  // the citadel roof runs all the way to the end: an energy wall above the engine
+  // gate sends you back down, so nobody skips the cores or ends up over the throne room
+  b.add('barrier', 366, 13, { to: 0 });
   b.add('torch', 369, F - 2);
 
   // =================================================== 6. VORLAX'S THRONE

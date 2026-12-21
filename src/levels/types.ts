@@ -44,6 +44,7 @@ export type EntityType =
   | 'mover' // a floating platform `w` wide, top at row y, gliding (dx, dy) tiles and back
   | 'laser' // a beam in column x from row `to` down to row y, switching on and off
   | 'core' // a Star Core: collect them all to open the engine gate
+  | 'barrier' // an energy wall in column x from row `to` down to row y: turns you back (the roof above the engine gate)
   | 'pylon'; // a spot in the boss arena where a shield crystal can appear
 
 /** Entity position: tile column, and the tile row its feet stand in. */
