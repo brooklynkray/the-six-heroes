@@ -12,6 +12,15 @@ export const virtualPad: Record<Action, boolean> = {
   left: false, right: false, up: false, down: false, jump: false, attack: false, special: false, pause: false, confirm: false, back: false,
 };
 
+/**
+ * Buttons touched since the game last looked. A tap shorter than one frame
+ * would otherwise be missed entirely; this makes every tap count once.
+ */
+export const virtualTaps = new Set<Action>();
+
+export { inputMode, setInputMode, type InputMode } from './inputMode';
+import { setInputMode } from './inputMode';
+
 const KEYS: Record<Action, string[]> = {
   left: ['LEFT', 'A'],
   right: ['RIGHT', 'D'],
@@ -58,6 +67,8 @@ export class Controls {
   update(): void {
     this.prev = this.now;
     const next = { ...virtualPad };
+    for (const a of virtualTaps) next[a] = true;
+    virtualTaps.clear();
     for (const a of Object.keys(next) as Action[]) {
       if (this.keys[a]?.some((k) => k.isDown)) next[a] = true;
     }
@@ -69,9 +80,14 @@ export class Controls {
       if (ax > 0.4 || pad.right) next.right = true;
       if (ay < -0.5 || pad.up) next.up = true;
       if (ay > 0.5 || pad.down) next.down = true;
+      let any = Math.abs(ax) > 0.4 || Math.abs(ay) > 0.5;
       for (const [a, ids] of Object.entries(PAD_BUTTONS) as [Action, number[]][]) {
-        if (ids.some((i) => pad.buttons[i]?.pressed)) next[a] = true;
+        if (ids.some((i) => pad.buttons[i]?.pressed)) {
+          next[a] = true;
+          any = true;
+        }
       }
+      if (any) setInputMode('pad');
     }
     this.now = next;
   }
@@ -92,8 +108,7 @@ export class Controls {
 
 export function clearVirtualPad(): void {
   for (const k of Object.keys(virtualPad) as Action[]) virtualPad[k] = false;
+  virtualTaps.clear();
 }
 
-export function isTouchDevice(): boolean {
-  return typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
-}
+export { isTouchDevice } from './inputMode';

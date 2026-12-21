@@ -38,15 +38,15 @@ export function buildFrozenKingdom(): LevelData {
   b.add('start', 3, S);
   b.add('banner', 2, S - 3);
   b.add('torch', 5, S);
-  b.add('sign', 7, S, { text: 'MOVE WITH A / D OR THE ARROWS' });
-  b.add('sign', 12, S, { text: 'SPACE TO JUMP. HOLD IT TO JUMP HIGHER' });
+  b.add('sign', 7, S, { text: '@move' });
+  b.add('sign', 12, S, { text: '@jump' });
   b.block(15, 17, 4, 2);
   b.coins(15, 18, 15);
   b.add('torch', 21, S);
   b.add('sign', 20, S, { text: 'MIND THE SPIKES!' });
   b.air(23, SURFACE, 25, SURFACE + 1).spikes(23, 25, SURFACE + 2);
   b.coinArc(22, 16, 5, 2);
-  b.add('sign', 28, S, { text: 'J TO ATTACK. OR JUMP ON A SNAKE' });
+  b.add('sign', 28, S, { text: '@attack' });
   b.add('snake', 33, S);
   b.plank(36, 16, 4);
   b.plank(41, 13, 4);
@@ -57,7 +57,7 @@ export function buildFrozenKingdom(): LevelData {
   b.add('skeleton', 52, S);
   b.add('chest', 56, S);
   b.add('banner', 58, S - 3);
-  b.add('sign', 60, S, { text: 'K FOR YOUR SPECIAL POWER' });
+  b.add('sign', 60, S, { text: '@special' });
   b.add('checkpoint', 63, S);
   b.add('torch', 67, S);
 

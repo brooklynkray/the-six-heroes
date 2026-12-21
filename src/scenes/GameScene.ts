@@ -17,6 +17,7 @@ import { Snake, Skeleton, Bat, Spider } from '../enemies/kinds';
 import { Boss, type BossHost } from '../enemies/Boss';
 import { audio, type SfxName } from '../audio/Audio';
 import { text, wrap } from '../ui/text';
+import { hint } from '../ui/hints';
 
 export interface RunStats {
   hero: HeroId;
@@ -28,6 +29,15 @@ export interface RunStats {
   secretsTotal: number;
   deaths: number;
   timeMs: number;
+}
+
+interface SignView {
+  sprite: Phaser.GameObjects.Image;
+  text: Phaser.GameObjects.BitmapText;
+  bg: Phaser.GameObjects.Rectangle;
+  /** the sign's text, or an "@hint" name that depends on the controller */
+  raw: string;
+  shown: string;
 }
 
 type Pickup = Phaser.Physics.Arcade.Sprite & { kind: string; secret?: boolean };
@@ -61,7 +71,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
   private gates: { sprite: Phaser.Physics.Arcade.Image; boss: boolean; open: boolean }[] = [];
   private icicles: { sprite: Phaser.Physics.Arcade.Image; state: 'hang' | 'shake' | 'fall'; until: number }[] = [];
   private checkpoints: { sprite: Phaser.GameObjects.Sprite; x: number; y: number; on: boolean }[] = [];
-  private signs: { sprite: Phaser.GameObjects.Image; text: Phaser.GameObjects.BitmapText; bg: Phaser.GameObjects.Rectangle }[] = [];
+  private signs: SignView[] = [];
   private respawn = { x: 0, y: 0 };
   private exit: Phaser.Physics.Arcade.Sprite | null = null;
   private bossTriggerX = Infinity;
@@ -315,14 +325,13 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
         break;
       case 'sign': {
         const s = this.add.image(x, y, 'sign').setOrigin(0.5, 1).setDepth(DEPTH.decorBack);
-        const msg = wrap(e.text ?? '', 26);
-        const t = text(this, x, y - 52, msg, { align: 'center', depth: DEPTH.fx + 5, font: 'gold' });
-        const bg = this.add.rectangle(x, y - 54 + t.height / 2 + 2, t.width + 12, t.height + 8, 0x0b0d26, 0.8).setStrokeStyle(1, 0xf4c542, 0.8).setDepth(DEPTH.fx + 4);
-        t.setY(y - 52 - t.height / 2);
-        bg.setY(t.y + t.height / 2);
+        const t = text(this, x, y - 52, '', { align: 'center', depth: DEPTH.fx + 5, font: 'gold' });
+        const bg = this.add.rectangle(x, y - 52, 10, 10, 0x0b0d26, 0.8).setStrokeStyle(1, 0xf4c542, 0.8).setDepth(DEPTH.fx + 4);
         t.setAlpha(0);
         bg.setAlpha(0);
-        this.signs.push({ sprite: s, text: t, bg });
+        const sign = { sprite: s, text: t, bg, raw: e.text ?? '', shown: '' };
+        this.layoutSign(sign);
+        this.signs.push(sign);
         break;
       }
       case 'snake':
@@ -368,8 +377,16 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     }
     this.physics.add.collider(this.projectiles, this.layer, (proj) => this.killProjectile(proj as Phaser.Physics.Arcade.Image));
     this.physics.add.overlap(this.player, this.pickups, (_p, item) => this.collect(item as Pickup));
-    this.physics.add.overlap(this.player, this.enemies, (_p, en) => this.touchEnemy(en as Enemy));
-    this.physics.add.overlap(this.projectiles, this.enemies, (proj, en) => this.projectileHit(proj as Phaser.Physics.Arcade.Image, en as Enemy));
+    this.physics.add.overlap(this.player, this.enemies, (a, b) => {
+      const en = a instanceof Enemy ? a : b instanceof Enemy ? b : null;
+      if (en) this.touchEnemy(en);
+    });
+    // Phaser can hand these two over in either order, so work out which is which
+    this.physics.add.overlap(this.projectiles, this.enemies, (a, b) => {
+      const en = a instanceof Enemy ? a : b instanceof Enemy ? b : null;
+      if (!en) return;
+      this.projectileHit((en === a ? b : a) as Phaser.Physics.Arcade.Image, en);
+    });
     this.physics.add.overlap(this.player, this.hazards, (_p, h) => {
       const hz = h as Phaser.Physics.Arcade.Image;
       if (this.player.hurt(1, hz.x)) this.onPlayerHurt();
@@ -908,9 +925,22 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     }
   }
 
+  /** Fill in a sign's message for the current controller and size its backing box. */
+  private layoutSign(s: SignView): void {
+    const msg = wrap(hint(s.raw), 26);
+    if (msg === s.shown) return;
+    s.shown = msg;
+    const top = s.sprite.y - 52;
+    s.text.setText(msg);
+    s.text.setY(top - s.text.height / 2);
+    s.bg.setSize(s.text.width + 12, s.text.height + 8);
+    s.bg.setPosition(s.sprite.x, s.text.y + s.text.height / 2);
+  }
+
   private updateSigns(): void {
     for (const s of this.signs) {
       const near = Math.abs(this.player.x - s.sprite.x) < 60 && Math.abs(this.player.y - s.sprite.y) < 60;
+      if (near) this.layoutSign(s);
       const a = Phaser.Math.Linear(s.text.alpha, near ? 1 : 0, 0.15);
       s.text.setAlpha(a);
       s.bg.setAlpha(a);

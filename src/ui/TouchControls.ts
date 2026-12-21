@@ -1,99 +1,131 @@
 /**
- * On-screen controls for phones and tablets. Each frame we look at every
- * finger currently down and light up the buttons under them, so sliding a
- * thumb from left to right just works and several fingers can press at once.
- * Buttons sit in the bottom corners, away from the middle of the action.
+ * On-screen controls for phones and tablets.
+ *
+ * Touches are read straight from the browser (touchstart/move/end), not
+ * polled once a frame, so:
+ *  - a quick tap always counts, even if it starts and ends between frames;
+ *  - any number of fingers work at once (run right AND jump);
+ *  - the whole screen is used, including the black bars beside the game on
+ *    wide phones, which is where thumbs naturally rest.
+ *
+ * The left part of the screen is the move pad (left half / right half, and a
+ * thumb can rock or slide between them). The right part belongs to JUMP, HIT
+ * and POW: a touch goes to whichever button is nearest, so there are no dead
+ * gaps between them. The drawn buttons just show where things are.
  */
 import Phaser from 'phaser';
-import { virtualPad, type Action } from '../systems/controls';
+import { virtualPad, virtualTaps, type Action } from '../systems/controls';
 import { VIEW_W, VIEW_H, DEPTH } from '../config';
+
+const W = VIEW_W;
+const H = VIEW_H;
 import { text } from './text';
 
-interface Btn {
-  action: Action;
-  x: number;
-  y: number;
-  r: number;
-  label: string;
-  gfx: Phaser.GameObjects.Graphics;
-  tint: number;
-}
+import { BUTTONS, actionAt, TOUCH_PAUSE } from './touchZones';
+
+export { TOUCH_PAUSE };
 
 export class TouchControls {
   private scene: Phaser.Scene;
-  private buttons: Btn[] = [];
-  private visible = true;
+  private gfx: Phaser.GameObjects.Graphics;
+  private labels: Phaser.GameObjects.BitmapText[] = [];
+  /** finger id -> what it is pressing */
+  private fingers = new Map<number, Action | null>();
+  private enabled = true;
+  private canvas: HTMLCanvasElement;
+  private readonly onTouch = (e: TouchEvent) => this.handle(e);
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
-    scene.input.addPointer(4);
-    const H = VIEW_H;
-    const W = VIEW_W;
-    const defs: [Action, number, number, number, string, number][] = [
-      ['left', 52, H - 50, 32, '<', 0xffffff],
-      ['right', 130, H - 50, 32, '>', 0xffffff],
-      ['jump', W - 56, H - 62, 34, 'JUMP', 0x9fe3ff],
-      ['attack', W - 132, H - 40, 27, 'HIT', 0xffd86a],
-      ['special', W - 118, H - 112, 23, 'POW', 0xff8ac8],
-      ['pause', W - 26, 58, 16, 'II', 0xffffff],
-    ];
-    for (const [action, x, y, r, label, tint] of defs) {
-      const gfx = scene.add.graphics().setDepth(DEPTH.hud + 5).setScrollFactor(0);
-      const b: Btn = { action, x, y, r, label, gfx, tint };
-      this.buttons.push(b);
-      const t = text(scene, x, y - 4, label, { align: 'center', depth: DEPTH.hud + 6 });
-      t.setScrollFactor(0).setAlpha(0.85);
-      if (label.length > 2) t.setScale(1);
-      else t.setScale(2).setY(y - 8);
+    this.canvas = scene.game.canvas;
+    this.gfx = scene.add.graphics().setDepth(DEPTH.hud + 5).setScrollFactor(0);
+    for (const b of BUTTONS) {
+      if (!b.label) continue;
+      const t = text(scene, b.x, b.y - 4, b.label, { align: 'center', depth: DEPTH.hud + 6 });
+      t.setScrollFactor(0).setAlpha(0.9);
+      this.labels.push(t);
     }
-    this.draw(new Set());
+    const opts: AddEventListenerOptions = { passive: false };
+    for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.addEventListener(type, this.onTouch as EventListener, opts);
+    this.draw();
   }
 
-  setVisible(v: boolean): void {
-    this.visible = v;
-    for (const b of this.buttons) b.gfx.setVisible(v);
-    if (!v) this.release();
+  /** Turn off while a menu is open so taps there do not also move the hero. */
+  setEnabled(on: boolean): void {
+    if (on === this.enabled) return;
+    this.enabled = on;
+    this.fingers.clear();
+    this.apply();
+    this.gfx.setAlpha(on ? 1 : 0.3);
+    this.labels.forEach((l) => l.setAlpha(on ? 0.9 : 0.25));
   }
 
-  release(): void {
-    for (const b of this.buttons) virtualPad[b.action] = false;
+  private toGame(t: Touch): { x: number; y: number } {
+    const r = this.canvas.getBoundingClientRect();
+    return { x: ((t.clientX - r.left) / r.width) * W, y: ((t.clientY - r.top) / r.height) * H };
+  }
+
+  private handle(e: TouchEvent): void {
+    if (!this.enabled) return;
+    const ending = e.type === 'touchend' || e.type === 'touchcancel';
+    for (const t of Array.from(e.changedTouches)) {
+      if (ending) {
+        this.fingers.delete(t.identifier);
+        continue;
+      }
+      const p = this.toGame(t);
+      const a = actionAt(p.x, p.y);
+      const before = this.fingers.get(t.identifier);
+      this.fingers.set(t.identifier, a);
+      // a new press (finger down, or slid onto a different button) always counts
+      if (a && a !== before) virtualTaps.add(a);
+    }
+    // stop the page from scrolling, zooming or long-press selecting while playing
+    if (e.cancelable && e.type !== 'touchend') e.preventDefault();
+    this.apply();
+  }
+
+  private apply(): void {
+    const on = new Set(this.fingers.values());
+    for (const b of BUTTONS) virtualPad[b.action] = this.enabled && on.has(b.action);
   }
 
   update(): void {
-    if (!this.visible) return;
-    const active = new Set<Action>();
-    const pointers = this.scene.input.manager.pointers;
-    for (const p of pointers) {
-      if (!p.isDown) continue;
-      // The left/right pair works as one strip, so a thumb can rock between them.
-      const left = this.buttons[0];
-      const right = this.buttons[1];
-      if (p.y > left.y - 60 && p.x < right.x + 50) {
-        active.add(p.x < (left.x + right.x) / 2 ? 'left' : 'right');
-        continue;
-      }
-      for (const b of this.buttons) {
-        if (b.action === 'left' || b.action === 'right') continue;
-        if (Math.hypot(p.x - b.x, p.y - b.y) <= b.r + 10) active.add(b.action);
-      }
-    }
-    for (const b of this.buttons) virtualPad[b.action] = active.has(b.action);
-    this.draw(active);
+    this.draw();
   }
 
-  private draw(active: Set<Action>): void {
-    for (const b of this.buttons) {
-      const on = active.has(b.action);
-      b.gfx.clear();
-      b.gfx.fillStyle(on ? b.tint : 0x0b0d26, on ? 0.45 : 0.32);
-      b.gfx.fillCircle(b.x, b.y, b.r);
-      b.gfx.lineStyle(2, b.tint, on ? 0.95 : 0.55);
-      b.gfx.strokeCircle(b.x, b.y, b.r);
+  private draw(): void {
+    const g = this.gfx;
+    g.clear();
+    for (const b of BUTTONS) {
+      const on = virtualPad[b.action];
+      g.fillStyle(on ? b.tint : 0x0b0d26, on ? 0.5 : 0.38);
+      g.fillCircle(b.x, b.y, b.r);
+      g.lineStyle(2, b.tint, on ? 1 : 0.6);
+      g.strokeCircle(b.x, b.y, b.r);
+      g.fillStyle(0xffffff, on ? 1 : 0.85);
+      if (b.action === 'left') g.fillTriangle(b.x - 14, b.y, b.x + 9, b.y - 14, b.x + 9, b.y + 14);
+      if (b.action === 'right') g.fillTriangle(b.x + 14, b.y, b.x - 9, b.y - 14, b.x - 9, b.y + 14);
+      if (b.action === 'pause') {
+        g.fillRect(b.x - 5, b.y - 6, 3, 12);
+        g.fillRect(b.x + 2, b.y - 6, 3, 12);
+      }
+    }
+    // POW glows when the special is charged
+    const pow = BUTTONS[4];
+    const ready = this.scene.registry.get('powReady') as boolean | undefined;
+    if (ready) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.scene.time.now / 120);
+      g.lineStyle(3, 0xff8ac8, 0.5 + pulse * 0.5);
+      g.strokeCircle(pow.x, pow.y, pow.r + 3 + pulse * 2);
     }
   }
 
   destroy(): void {
-    this.release();
-    for (const b of this.buttons) b.gfx.destroy();
+    for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.removeEventListener(type, this.onTouch as EventListener);
+    this.fingers.clear();
+    for (const b of BUTTONS) virtualPad[b.action] = false;
+    this.gfx.destroy();
+    this.labels.forEach((l) => l.destroy());
   }
 }

@@ -1,0 +1,39 @@
+/**
+ * Tutorial hints that name the right buttons for the device being used:
+ * keys on a keyboard, the on-screen buttons on a phone or iPad, or the
+ * buttons on a gamepad. Signs in the level use "@name" to pick one.
+ */
+import { inputMode, type InputMode } from '../systems/inputMode';
+
+const HINTS: Record<string, Record<InputMode, string>> = {
+  move: {
+    keys: 'MOVE WITH A / D OR THE ARROW KEYS',
+    touch: 'MOVE WITH THE ARROW BUTTONS ON THE LEFT',
+    pad: 'MOVE WITH THE STICK OR D-PAD',
+  },
+  jump: {
+    keys: 'SPACE TO JUMP. HOLD IT TO JUMP HIGHER',
+    touch: 'TAP JUMP TO JUMP. HOLD IT TO JUMP HIGHER',
+    pad: 'PRESS A TO JUMP. HOLD IT TO JUMP HIGHER',
+  },
+  attack: {
+    keys: 'J TO ATTACK. OR JUMP ON A SNAKE',
+    touch: 'TAP HIT TO ATTACK. OR JUMP ON A SNAKE',
+    pad: 'PRESS X TO ATTACK. OR JUMP ON A SNAKE',
+  },
+  special: {
+    keys: 'WHEN THE POW BAR IS FULL, PRESS K FOR YOUR SPECIAL POWER',
+    touch: 'WHEN POW GLOWS, TAP IT FOR YOUR SPECIAL POWER',
+    pad: 'WHEN THE POW BAR IS FULL, PRESS Y FOR YOUR SPECIAL POWER',
+  },
+};
+
+/** Resolve "@jump" style hint names; any other text is returned unchanged. */
+export function hint(textOrName: string, mode: InputMode = inputMode()): string {
+  if (!textOrName.startsWith('@')) return textOrName;
+  return HINTS[textOrName.slice(1)]?.[mode] ?? textOrName;
+}
+
+export function hintNames(): string[] {
+  return Object.keys(HINTS);
+}

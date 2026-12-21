@@ -11,6 +11,7 @@ import { text, wrap } from '../ui/text';
 import { addPanel } from '../art/textures';
 import { audio } from '../audio/Audio';
 import { settings, saveSettings } from '../systems/settings';
+import { autoFullscreen } from '../systems/fullscreen';
 
 /** Backdrop colour behind each portrait, from their outfit and homeland. */
 const ACCENT: Record<HeroId, number> = { brooklyn: 0x2f4f8a, floyd: 0x1f6a46, alisha: 0x8a3768, sofia: 0x4e2a7e, michael: 0x7a1622 };
@@ -102,6 +103,7 @@ export class SelectScene extends Phaser.Scene {
     mkBtn(48, 316, 'BACK', () => this.back(), 60);
 
     this.controls = new Controls(this);
+    this.input.on('pointerup', () => autoFullscreen(this));
     this.show(true);
     this.cameras.main.fadeIn(400);
     audio.playMusic('title');

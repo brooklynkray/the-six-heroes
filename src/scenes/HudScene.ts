@@ -8,7 +8,7 @@ import Phaser from 'phaser';
 import { VIEW_W, DEPTH } from '../config';
 import type { GameScene } from './GameScene';
 import { text } from '../ui/text';
-import { TouchControls } from '../ui/TouchControls';
+import { TouchControls, TOUCH_PAUSE } from '../ui/TouchControls';
 import { isTouchDevice } from '../systems/controls';
 import { settings } from '../systems/settings';
 import { audio } from '../audio/Audio';
@@ -70,21 +70,35 @@ export class HudScene extends Phaser.Scene {
     this.bossBar.add(this.bossFill);
     this.bossBar.add(text(this, 0, 8, 'GRIMFROST, THE FROST TROLL KING', { align: 'center', font: 'ice' }));
 
-    // fullscreen button for mouse and touch
+    // touch controls
+    const t = settings().touch;
+    const touchOn = t === 'on' || (t === 'auto' && isTouchDevice());
+    if (touchOn) this.touch = new TouchControls(this);
+
+    // fullscreen button (next to the touch pause button on phones and tablets)
     if (canFullscreen(this)) {
-      const fs = this.add.rectangle(VIEW_W - 26, 42, 22, 16, 0x0b0d26, 0.5).setStrokeStyle(1, 0xffffff, 0.6).setInteractive({ useHandCursor: true });
-      text(this, VIEW_W - 26, 38, '[]', { align: 'center' });
+      const fx = touchOn ? TOUCH_PAUSE.x - 38 : VIEW_W - 26;
+      const fy = touchOn ? TOUCH_PAUSE.y : 42;
+      const w = touchOn ? 28 : 22;
+      const h = touchOn ? 24 : 16;
+      const fs = this.add.rectangle(fx, fy, w, h, 0x0b0d26, 0.5).setStrokeStyle(1, 0xffffff, 0.6).setInteractive({ useHandCursor: true });
+      // bigger invisible hit area for fingers
+      fs.input!.hitArea.setTo(-8, -8, w + 16, h + 16);
+      const icon = this.add.graphics();
+      icon.lineStyle(2, 0xffffff, 0.9);
+      const a = w / 2 - 5;
+      const b = h / 2 - 5;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        icon.beginPath();
+        icon.moveTo(fx + sx * a, fy + sy * b - sy * 4);
+        icon.lineTo(fx + sx * a, fy + sy * b);
+        icon.lineTo(fx + sx * a - sx * 4, fy + sy * b);
+        icon.strokePath();
+      }
       fs.on('pointerup', () => toggleFullscreen(this));
     }
     this.input.keyboard?.on('keydown-F', () => toggleFullscreen(this));
     this.input.keyboard?.on('keydown-M', () => audio.toggleMute());
-
-    // touch controls
-    const t = settings().touch;
-    if (t === 'on' || (t === 'auto' && isTouchDevice())) {
-      this.touch = new TouchControls(this);
-      // the touch pause button sits where the fullscreen button is; move fullscreen left
-    }
 
     g.events.on('toast', this.toast, this);
     g.events.on('section', this.sectionBanner, this);
@@ -141,10 +155,9 @@ export class HudScene extends Phaser.Scene {
     this.powLabel.setFont(ready ? 'font-gold' : 'font');
     if (g.boss && this.bossBar.visible) this.bossFill.width = 300 * Math.max(0, g.boss.hp / BOSS_HP);
     if (this.touch) {
+      this.registry.set('powReady', ready);
+      this.touch.setEnabled(!this.scene.isPaused('game') && !g.levelDone);
       this.touch.update();
-      if (this.input.manager.pointers.some((ptr) => ptr.isDown && Math.hypot(ptr.x - (VIEW_W - 26), ptr.y - 58) < 20) && !g.levelDone) {
-        g.openPause();
-      }
     }
   }
 }

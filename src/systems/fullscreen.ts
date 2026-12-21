@@ -30,3 +30,23 @@ export function fullscreenLabel(scene: Phaser.Scene): string {
   if (!canFullscreen(scene)) return 'FULLSCREEN: ADD TO HOME SCREEN';
   return scene.scale.isFullscreen ? 'FULLSCREEN: ON' : 'FULLSCREEN: OFF';
 }
+
+/**
+ * On phones and tablets, go fullscreen on a tap (browsers only allow it in
+ * response to a tap). Does nothing on computers, when already fullscreen,
+ * when installed as a home-screen app, or where fullscreen is unsupported.
+ * Call it from a 'pointerup' handler.
+ */
+export function autoFullscreen(scene: Phaser.Scene): void {
+  if (!isTouchScreen() || isStandalone() || !canFullscreen(scene) || scene.scale.isFullscreen) return;
+  toggleFullscreen(scene);
+}
+
+function isTouchScreen(): boolean {
+  return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+}
+
+/** iPhone Safari (and other browsers there) cannot go fullscreen; a home-screen app can. */
+export function needsHomeScreenTip(scene: Phaser.Scene): boolean {
+  return isTouchScreen() && !isStandalone() && !canFullscreen(scene);
+}

@@ -7,13 +7,13 @@
 import Phaser from 'phaser';
 import { VIEW_W, VIEW_H, DEPTH } from '../config';
 import { HEROES, type HeroId } from '../characters/definitions';
-import { Controls, isTouchDevice } from '../systems/controls';
+import { Controls, isTouchDevice, inputMode } from '../systems/controls';
 import { Menu } from '../ui/Menu';
 import { text } from '../ui/text';
 import { audio, type SfxName } from '../audio/Audio';
 import { settings, saveSettings } from '../systems/settings';
 import { addPanel } from '../art/textures';
-import { toggleFullscreen, fullscreenLabel } from '../systems/fullscreen';
+import { toggleFullscreen, fullscreenLabel, autoFullscreen, needsHomeScreenTip } from '../systems/fullscreen';
 import { openSupport } from '../systems/support';
 
 /** Couples stand together: Floyd & Alisha, Brooklyn & Sofia. */
@@ -67,6 +67,11 @@ export class TitleScene extends Phaser.Scene {
     this.fKey = this.input.keyboard?.addKey('F');
     this.input.keyboard?.on('keydown', () => this.onAnyPress());
     this.input.on('pointerdown', () => this.onAnyPress());
+    // phones and tablets: the first tap also switches to fullscreen
+    this.input.on('pointerup', () => autoFullscreen(this));
+    if (needsHomeScreenTip(this)) {
+      text(this, VIEW_W / 2, VIEW_H - 12, 'FULLSCREEN: TAP SHARE, THEN ADD TO HOME SCREEN', { font: 'ice', align: 'center', depth: 30 }).setAlpha(0.85);
+    }
 
     this.time.addEvent({ delay: 2600, loop: true, callback: () => this.randomShowOff() });
     this.time.addEvent({ delay: 380, loop: true, callback: () => this.twinkle() });
@@ -298,16 +303,28 @@ export class TitleScene extends Phaser.Scene {
     const c = this.add.container(0, 0).setDepth(50);
     c.add(this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x000000, 0.6).setOrigin(0).setInteractive());
     c.add(this.add.image(VIEW_W / 2, VIEW_H / 2, addPanel(this, 440, 270)));
-    const lines = [
-      ['MOVE', 'A / D  OR  ARROWS'],
-      ['JUMP', 'SPACE  (HOLD TO JUMP HIGHER)'],
-      ['ATTACK', 'J'],
-      ['SPECIAL', 'K  (WHEN THE POW METER IS FULL)'],
-      ['PAUSE', 'ESC'],
-      ['FULLSCREEN', 'F'],
-      ['GAMEPAD', 'A JUMP, X ATTACK, Y SPECIAL'],
-      ['TOUCH', 'BUTTONS ON SCREEN'],
-    ];
+    const touch = inputMode() === 'touch';
+    const lines = touch
+      ? [
+          ['MOVE', 'ARROW BUTTONS (LEFT SIDE)'],
+          ['JUMP', 'JUMP BUTTON (HOLD TO JUMP HIGHER)'],
+          ['ATTACK', 'HIT BUTTON'],
+          ['SPECIAL', 'POW BUTTON (WHEN IT GLOWS)'],
+          ['PAUSE', 'II BUTTON (TOP RIGHT)'],
+          ['FULLSCREEN', 'TOP RIGHT, NEXT TO PAUSE'],
+          ['TIP', 'USE A THUMB ON EACH SIDE'],
+          ['', 'TO RUN AND JUMP AT ONCE'],
+        ]
+      : [
+          ['MOVE', 'A / D  OR  ARROWS'],
+          ['JUMP', 'SPACE  (HOLD TO JUMP HIGHER)'],
+          ['ATTACK', 'J'],
+          ['SPECIAL', 'K  (WHEN THE POW METER IS FULL)'],
+          ['PAUSE', 'ESC'],
+          ['FULLSCREEN', 'F'],
+          ['GAMEPAD', 'A JUMP, X ATTACK, Y SPECIAL'],
+          ['TOUCH', 'BUTTONS ON SCREEN'],
+        ];
     c.add(text(this, VIEW_W / 2, 58, 'HOW TO PLAY', { font: 'gold', scale: 2, align: 'center' }));
     lines.forEach(([k, v], i) => {
       c.add(text(this, 130, 96 + i * 16, k, { font: 'gold' }));
@@ -315,7 +332,7 @@ export class TitleScene extends Phaser.Scene {
     });
     c.add(text(this, VIEW_W / 2, 240, 'STOMP ENEMIES, GRAB COINS, FIND THE KEY,', { font: 'ice', align: 'center' }));
     c.add(text(this, VIEW_W / 2, 252, 'AND DEFEAT THE FROST TROLL KING!', { font: 'ice', align: 'center' }));
-    c.add(text(this, VIEW_W / 2, 276, 'PRESS ANY BUTTON', { align: 'center' }));
+    c.add(text(this, VIEW_W / 2, 276, touch ? 'TAP TO CLOSE' : 'PRESS ANY BUTTON', { align: 'center' }));
     this.help = c;
     const close = () => {
       c.destroy();
