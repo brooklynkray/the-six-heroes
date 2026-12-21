@@ -27,7 +27,7 @@ export interface GameWorld {
   spawnBall(x: number, y: number, dir: number, damage: number, speed: number): void;
   /** Mimi's Hat-Trick: three blazing shots, each chasing a different enemy. */
   spawnHatTrick(x: number, y: number, dir: number, damage: number): void;
-  fx(kind: 'spark' | 'slash' | 'dust' | 'puff' | 'shockwave' | 'ring-lotus' | 'ring-frost' | 'snowburst' | 'plasma' | 'heal', x: number, y: number, flip?: boolean): void;
+  fx(kind: 'spark' | 'slash' | 'dust' | 'puff' | 'shockwave' | 'ring-lotus' | 'ring-frost' | 'snowburst' | 'plasma' | 'petals' | 'smoke' | 'heal', x: number, y: number, flip?: boolean): void;
   shake(intensity: number, ms: number): void;
   hitStop(ms: number): void;
   sfx(name: SfxName): void;

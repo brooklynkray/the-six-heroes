@@ -87,15 +87,31 @@ export class LevelBuilder {
     return this.add('laser', x, bottom, { to: top, phase });
   }
 
+  /** Stone slabs w wide, top at row y, that crumble a moment after you stand on them. */
+  crumble(x: number, y: number, w: number): this {
+    return this.add('crumble', x, y, { w });
+  }
+
+  /** A taiko drum standing in row y (feet row) that bounces you up to row `apex`. */
+  drum(x: number, y: number, apex: number): this {
+    return this.add('drum', x, y, { to: apex });
+  }
+
+  /** Gusts across columns x0..x1, rows top..bottom, blowing `dir` (+1 right, -1 left). */
+  wind(x0: number, x1: number, top: number, bottom: number, dir: number, phase = 0): this {
+    return this.add('wind', x0, bottom, { w: x1 - x0 + 1, to: top, dx: dir, phase });
+  }
+
   section(name: string, x0: number, x1: number, bg: Section['bg']): this {
     this.secs.push({ name, x0, x1, bg });
     return this;
   }
 
-  build(id: string, name: string, layout: LevelLayout): LevelData {
+  build(id: string, name: string, layout: LevelLayout, rules?: LevelData['rules']): LevelData {
     return {
       id,
       name,
+      rules,
       width: this.w,
       height: this.h,
       layout,

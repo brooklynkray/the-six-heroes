@@ -4,7 +4,7 @@
  * hero and enemies never reach into this class directly.
  */
 import Phaser from 'phaser';
-import { TILE, DEPTH, VIEW_W, VIEW_H, START_LIVES } from '../config';
+import { TILE, DEPTH, VIEW_W, VIEW_H, START_LIVES, PHYSICS } from '../config';
 import { levelDef, LEVELS } from '../levels';
 import type { LevelTheme } from '../levels/themes';
 import { SOLID, type EntityDef, type LevelData, type Section } from '../levels/types';
@@ -17,6 +17,8 @@ import { Enemy } from '../enemies/Enemy';
 import { Snake, Skeleton, Bat, Spider } from '../enemies/kinds';
 import { Boss, type BossHost } from '../enemies/Boss';
 import { Vorlax, type VorlaxHost } from '../enemies/Vorlax';
+import { Oni, type OniHost } from '../enemies/Oni';
+import { GhostSamurai, Ninja, LanternGhost, type JapanHost } from '../enemies/japan';
 import { audio, type SfxName } from '../audio/Audio';
 import { text, wrap } from '../ui/text';
 import { hint } from '../ui/hints';
@@ -50,6 +52,16 @@ type Pickup = Phaser.Physics.Arcade.Sprite & { kind: string; secret?: boolean };
 interface Lift { x0: number; x1: number; top: number; bottom: number; beam: Phaser.GameObjects.TileSprite }
 interface Mover { sprite: Phaser.Physics.Arcade.Image; ax: number; ay: number; bx: number; by: number; toB: boolean; waitUntil: number }
 interface Laser { x: number; top: number; bottom: number; phase: number; beam: Phaser.GameObjects.Rectangle; core: Phaser.GameObjects.Rectangle }
+/** A stone slab that drops a moment after you stand on it, and comes back. */
+interface Crumble { sprite: Phaser.Physics.Arcade.Image; x: number; y: number; state: 'solid' | 'shake' | 'gone'; until: number }
+interface Drum { sprite: Phaser.GameObjects.Sprite; x: number; top: number; apex: number; until: number }
+interface Wind { x0: number; x1: number; top: number; bottom: number; dir: number; phase: number; em: Phaser.GameObjects.Particles.ParticleEmitter; state: 'calm' | 'warn' | 'gust' }
+
+/** Wind timing: calm, petals start streaming (the warning), then the gust (fractions of one cycle). */
+const WIND_PERIOD = 5200;
+const WIND_WARN = 0.5;
+const WIND_GUST = 0.68;
+const WIND_PUSH = 105;
 
 /** Laser timing: off, a flickering warning, then on (fractions of one cycle). */
 const LASER_PERIOD = 2600;
@@ -64,7 +76,7 @@ interface Gate {
   open: boolean;
 }
 
-export class GameScene extends Phaser.Scene implements GameWorld, BossHost, VorlaxHost {
+export class GameScene extends Phaser.Scene implements GameWorld, BossHost, VorlaxHost, OniHost, JapanHost {
   player!: Player;
   level!: LevelData;
   controls!: Controls;
@@ -113,6 +125,13 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private movers: Mover[] = [];
   private moverGroup!: Phaser.Physics.Arcade.Group;
   private lasers: Laser[] = [];
+  private crumbles: Crumble[] = [];
+  private crumbleGroup!: Phaser.Physics.Arcade.StaticGroup;
+  private drums: Drum[] = [];
+  private drumLaunch = false;
+  private winds: Wind[] = [];
+  /** a climbing level: how far "inside" the backgrounds are (0-1), eased */
+  private insideT = 0;
   pylonSpots: { x: number; y: number }[] = [];
   private bg: Record<string, Phaser.GameObjects.TileSprite | Phaser.GameObjects.Image> = {};
   private snow!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -142,6 +161,11 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.lifts = [];
     this.movers = [];
     this.lasers = [];
+    this.crumbles = [];
+    this.drums = [];
+    this.drumLaunch = false;
+    this.winds = [];
+    this.insideT = 0;
     this.pylonSpots = [];
     this.secretsFound = new Set();
     this.bossActive = false;
@@ -182,6 +206,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.hazards = this.physics.add.group();
     this.pickups = this.physics.add.group({ allowGravity: false });
     this.moverGroup = this.physics.add.group({ allowGravity: false, immovable: true });
+    this.crumbleGroup = this.physics.add.staticGroup();
 
     const start = L.entities.find((e) => e.type === 'start')!;
     this.respawn = { x: start.x * TILE + 8, y: (start.y + 1) * TILE };
@@ -214,7 +239,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     const th = this.theme;
     const sky = this.add.image(0, 0, th.sky).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.sky);
     const far = this.add.tileSprite(0, 0, VIEW_W, 200, th.far).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.far);
-    const castle = this.add.tileSprite(0, 0, VIEW_W, 220, 'bg-castle').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.far + 1).setTint(th.castleTint);
+    const castle = this.add.tileSprite(0, 0, VIEW_W, 220, th.castle).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.far + 1).setTint(th.castleTint);
     const near = this.add.tileSprite(0, 0, VIEW_W, 180, 'bg-mountains-near').setOrigin(0).setScrollFactor(0).setDepth(DEPTH.mid).setVisible(false);
     const pines = this.add.tileSprite(0, 0, VIEW_W, 130, th.near).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.near);
     const dungeon = this.add.tileSprite(0, 0, VIEW_W, VIEW_H, th.inside).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.near + 1).setTint(th.insideTint);
@@ -227,13 +252,15 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     const sy = cam.scrollY;
     // where the surface horizon sits on screen
     const lay = this.level.layout;
-    const horizon = lay.surface * TILE - sy;
+    // a climbing level keeps its scenery in view: the horizon only sinks a little as you climb
+    const horizon = this.theme.climb ? 300 + (lay.surface * TILE - VIEW_H - sy) * 0.08 : lay.surface * TILE - sy;
     const far = this.bg.far as Phaser.GameObjects.TileSprite;
     const castle = this.bg.castle as Phaser.GameObjects.TileSprite;
     const pines = this.bg.pines as Phaser.GameObjects.TileSprite;
     const dungeon = this.bg.dungeon as Phaser.GameObjects.TileSprite;
     far.tilePositionX = sx * 0.1;
-    far.y = Math.round(horizon * 0.55 + 10);
+    // a climbing level: the great mountain stands tall behind everything
+    far.y = Math.round(this.theme.climb ? horizon * 0.3 + 10 : horizon * 0.55 + 10);
     castle.tilePositionX = sx * 0.25;
     castle.y = Math.round(horizon * 0.75 - 120);
     pines.tilePositionX = sx * 0.5;
@@ -244,7 +271,14 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     // blend to the dungeon as the camera goes underground or east of the shaft
     const depthT = Phaser.Math.Clamp((sy + VIEW_H / 2 - (lay.dungeonTop - 6) * TILE) / (6 * TILE), 0, 1);
     const eastT = Phaser.Math.Clamp((sx + VIEW_W / 2 - lay.undergroundX * TILE) / (4 * TILE), 0, 1);
-    const t = Math.max(depthT, eastT);
+    let t = Math.max(depthT, eastT);
+    if (this.theme.climb) {
+      // inside is wherever the current section says
+      const want = this.section?.bg === 'dungeon' ? 1 : 0;
+      this.insideT = Phaser.Math.Linear(this.insideT, want, 0.05);
+      if (Math.abs(this.insideT - want) < 0.01) this.insideT = want;
+      t = this.insideT;
+    }
     dungeon.setAlpha(t);
     for (const k of ['sky', 'far', 'castle', 'pines']) this.bg[k].setVisible(t < 1);
     this.snow.setAlpha(1 - t);
@@ -289,6 +323,30 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   }
 
   private buildWeather(): void {
+    if (this.theme.weather === 'petals') {
+      // cherry blossom petals drifting down and across, all the way up the mountain
+      this.snow = this.add.particles(0, -10, 'dot-petal', {
+        x: { min: -40, max: VIEW_W + 120 },
+        lifespan: 8000,
+        speedY: { min: 14, max: 34 },
+        speedX: { min: -38, max: -10 },
+        quantity: 1,
+        frequency: 110,
+        alpha: { start: 1, end: 0.4 },
+        scale: { min: 0.7, max: 1.4 },
+        rotate: { min: 0, max: 360 },
+      }).setScrollFactor(0).setDepth(DEPTH.weather);
+      this.motes = this.add.particles(0, VIEW_H + 4, this.theme.motes, {
+        x: { min: 0, max: VIEW_W },
+        lifespan: 5000,
+        speedY: { min: -12, max: -30 },
+        speedX: { min: -6, max: 6 },
+        frequency: 140,
+        alpha: { start: 0.9, end: 0 },
+        scale: { min: 0.4, max: 0.8 },
+      }).setScrollFactor(0).setDepth(DEPTH.weather).setAlpha(0);
+      return;
+    }
     if (this.theme.weather === 'stars') {
       // space: tiny stars drifting past, twinkling
       this.snow = this.add.particles(VIEW_W + 10, 0, 'dot-white', {
@@ -351,10 +409,11 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         break;
       case 'coin':
       case 'gem': {
-        const s = this.pickups.create(x, y - 8, e.type) as Pickup;
+        const tex = e.type === 'coin' ? this.theme.coin.texture : 'gem';
+        const s = this.pickups.create(x, y - 8, tex) as Pickup;
         s.kind = e.type;
         s.secret = e.secret;
-        s.play(e.type);
+        s.play(tex);
         s.setDepth(DEPTH.pickups);
         this.tweens.add({ targets: s, y: s.y - 2, yoyo: true, repeat: -1, duration: 700 + Math.random() * 300, ease: 'Sine.easeInOut' });
         break;
@@ -450,7 +509,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         break;
       }
       case 'boss': {
-        this.boss = this.theme.boss.fight === 'shield' ? new Vorlax(this, x, y, this.theme.boss) : new Boss(this, x, y, this.theme.boss);
+        const fight = this.theme.boss.fight;
+        this.boss = fight === 'shield' ? new Vorlax(this, x, y, this.theme.boss) : fight === 'oni' ? new Oni(this, x, y, this.theme.boss) : new Boss(this, x, y, this.theme.boss);
         this.addEnemy(this.boss);
         break;
       }
@@ -464,10 +524,11 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         }
         break;
       case 'core': {
-        const s = this.pickups.create(x, y - 9, 'core', 0) as Pickup;
+        const tex = this.theme.relic.texture;
+        const s = this.pickups.create(x, y - 9, tex, 0) as Pickup;
         s.kind = 'core';
-        s.setDepth(DEPTH.pickups).play('core-spin');
-        this.add.image(x, y - 9, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setScale(0.6).setTint(0xffe08a).setDepth(DEPTH.pickups - 1);
+        s.setDepth(DEPTH.pickups).play(`${tex}-spin`);
+        this.add.image(x, y - 9, tex === 'core' ? 'glow-torch' : 'glow-pink').setBlendMode(Phaser.BlendModes.ADD).setScale(0.6).setTint(tex === 'core' ? 0xffe08a : 0xffffff).setDepth(DEPTH.pickups - 1);
         this.tweens.add({ targets: s, y: s.y - 3, yoyo: true, repeat: -1, duration: 800, ease: 'Sine.easeInOut' });
         break;
       }
@@ -475,8 +536,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         const w = (e.w ?? 1) * TILE;
         const top = e.to! * TILE;
         const bottom = (e.y + 1) * TILE;
-        const beam = this.add.tileSprite(e.x * TILE, top, w, bottom - top, 'lift-beam').setOrigin(0).setDepth(DEPTH.decorBack).setAlpha(0.55).setBlendMode(Phaser.BlendModes.ADD);
-        for (let i = 0; i < (e.w ?? 1); i++) this.add.image(e.x * TILE + i * TILE + 8, bottom, 'lift-pad').setOrigin(0.5, 1).setDepth(DEPTH.decorBack + 1);
+        const beam = this.add.tileSprite(e.x * TILE, top, w, bottom - top, this.theme.liftBeam).setOrigin(0).setDepth(DEPTH.decorBack).setAlpha(0.55).setBlendMode(Phaser.BlendModes.ADD);
+        for (let i = 0; i < (e.w ?? 1); i++) this.add.image(e.x * TILE + i * TILE + 8, bottom, this.theme.liftPad).setOrigin(0.5, 1).setDepth(DEPTH.decorBack + 1);
         this.lifts.push({ x0: e.x * TILE, x1: e.x * TILE + w, top, bottom, beam });
         break;
       }
@@ -484,7 +545,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         const w = e.w ?? 3;
         const ax = e.x * TILE + (w * TILE) / 2;
         const ay = e.y * TILE;
-        const s = this.moverGroup.create(ax, ay, `mover-${w}`) as Phaser.Physics.Arcade.Image;
+        const s = this.moverGroup.create(ax, ay, `${this.theme.mover}-${w}`) as Phaser.Physics.Arcade.Image;
         s.setOrigin(0.5, 0).setDepth(DEPTH.tiles + 1);
         const b = s.body as Phaser.Physics.Arcade.Body;
         b.setSize(w * TILE, 6).setOffset(0, 0);
@@ -521,6 +582,59 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       case 'pylon':
         this.pylonSpots.push({ x, y });
         break;
+      case 'ghost':
+        this.addEnemy(new GhostSamurai(this, x, y));
+        break;
+      case 'ninja':
+        this.addEnemy(new Ninja(this, x, y));
+        break;
+      case 'lantern':
+        this.addEnemy(new LanternGhost(this, x, y, e.range));
+        break;
+      case 'crumble':
+        for (let i = 0; i < (e.w ?? 1); i++) {
+          const cx = (e.x + i) * TILE + 8;
+          const s = this.crumbleGroup.create(cx, e.y * TILE, 'crumble', 0) as Phaser.Physics.Arcade.Image;
+          s.setOrigin(0.5, 0).setDepth(DEPTH.tiles + 1);
+          const b = s.body as Phaser.Physics.Arcade.StaticBody;
+          b.setSize(TILE, 6).setOffset(0, 0);
+          b.checkCollision.down = b.checkCollision.left = b.checkCollision.right = false;
+          s.refreshBody();
+          b.setSize(TILE, 6);
+          b.position.set(cx - 8, e.y * TILE);
+          this.crumbles.push({ sprite: s, x: cx, y: e.y * TILE, state: 'solid', until: 0 });
+        }
+        break;
+      case 'drum': {
+        const s = this.add.sprite(x, y, 'drum', 0).setOrigin(0.5, 1).setDepth(DEPTH.decorBack + 1);
+        this.drums.push({ sprite: s, x, top: y - 14, apex: e.to! * TILE, until: 0 });
+        break;
+      }
+      case 'wind': {
+        const x0 = e.x * TILE;
+        const x1 = (e.x + (e.w ?? 1)) * TILE;
+        const top = e.to! * TILE;
+        const bottom = (e.y + 1) * TILE;
+        const dir = (e.dx ?? 1) >= 0 ? 1 : -1;
+        const em = this.add.particles(dir > 0 ? x0 : x1, top, 'dot-petal', {
+          y: { min: 0, max: bottom - top },
+          speedX: { min: dir * 220, max: dir * 380 },
+          speedY: { min: -15, max: 25 },
+          lifespan: ((x1 - x0) / 260) * 1000,
+          frequency: 200,
+          scale: { min: 1.4, max: 2.6 },
+          alpha: { start: 1, end: 0.3 },
+          emitting: false,
+        }).setDepth(DEPTH.fx);
+        this.winds.push({ x0, x1, top, bottom, dir, phase: e.phase ?? 0, em, state: 'calm' });
+        break;
+      }
+      case 'tree':
+        this.add.image(x, y, `sakura-${(e.variant ?? 0) % 3}`).setOrigin(0.5, 1).setDepth(DEPTH.decorBack - 2);
+        break;
+      case 'torii':
+        this.add.image(x, y, 'torii').setOrigin(0.5, 1).setDepth(DEPTH.decorBack - 1);
+        break;
     }
   }
 
@@ -554,6 +668,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       return pb.velocity.y >= mb.velocity.y - 1 && pb.prev.y + pb.height <= mb.prev.y + 6;
     });
     this.physics.add.collider(this.balls, this.moverGroup);
+    // crumbling slabs: one-way like planks
+    this.physics.add.collider(this.player, this.crumbleGroup, undefined, () => this.player.body.velocity.y >= 0);
     this.physics.add.overlap(this.balls, this.enemies, (a, b) => {
       const e = (a instanceof Enemy ? a : b) as Enemy;
       const ball = (a instanceof Enemy ? b : a) as Phaser.Physics.Arcade.Image;
@@ -591,7 +707,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     const tmp = new Phaser.Geom.Rectangle();
     for (const o of this.enemies.getChildren()) {
       const e = o as Enemy;
-      if (e.dead || !e.body) continue;
+      if (e.dead || !e.body || e.intangible) continue;
       tmp.setTo(e.body.x, e.body.y, e.body.width, e.body.height);
       if (!Phaser.Geom.Intersects.RectangleToRectangle(area, tmp)) continue;
       if (e.takeHit(damage, dir, knockback, tag)) {
@@ -636,7 +752,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     let bestD = Infinity;
     for (const o of this.enemies.getChildren()) {
       const e = o as Enemy;
-      if (e.dead || !e.body || !e.visible || (skip instanceof Set ? skip.has(e) : e === skip)) continue;
+      if (e.dead || !e.body || !e.visible || e.intangible || (skip instanceof Set ? skip.has(e) : e === skip)) continue;
       if (e instanceof Boss && (!e.awake || e.shielded)) continue;
       const tx = e.body.center.x - x;
       const ty = e.body.center.y - y;
@@ -849,7 +965,32 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       case 'heal':
         this.burst('dot-pink', x, y, 14, 60, 700, -80);
         break;
+      case 'petals':
+        this.burst('dot-petal', x, y, 14, 120, 700, -200);
+        this.burst('dot-petal-dark', x, y, 8, 90, 600, -180);
+        break;
+      case 'smoke': {
+        const em = this.add.particles(x, y, 'dot-dust', {
+          speed: { min: 20, max: 70 }, angle: { min: 0, max: 360 }, lifespan: 500, scale: { start: 2.2, end: 0.4 },
+          alpha: { start: 0.9, end: 0 }, tint: 0x6a6478, emitting: false,
+        }).setDepth(DEPTH.fx);
+        em.explode(16);
+        this.time.delayedCall(550, () => em.destroy());
+        break;
+      }
     }
+  }
+
+  fxAt(kind: 'smoke' | 'petals', x: number, y: number): void {
+    this.fx(kind, x, y);
+  }
+
+  spawnEnemyShot(x: number, y: number, vx: number, vy: number, texture: string): void {
+    const s = this.hazards.create(x, y, texture) as Phaser.Physics.Arcade.Image;
+    s.setDepth(DEPTH.projectiles).setData({ fragile: true, born: this.time.now, life: 3500 });
+    const b = s.body as Phaser.Physics.Arcade.Body;
+    b.setAllowGravity(false).setCircle(5, s.width / 2 - 5, s.height / 2 - 5).setVelocity(vx, vy);
+    if (texture === 'shuriken') this.tweens.add({ targets: s, angle: 360 * Math.sign(vx || 1), duration: 300, repeat: -1 });
   }
 
   private burst(tex: string, x: number, y: number, n: number, speed: number, life: number, gravityLift: number): void {
@@ -924,14 +1065,18 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     s.setDepth(DEPTH.projectiles).setScale(0.7).setData({ fragile: true, born: this.time.now, life: 4000 });
     const b = s.body as Phaser.Physics.Arcade.Body;
     b.setAllowGravity(false).setCircle(7, 3, 3).setVelocity(vx, vy);
+    if (this.theme.boss.projectile === 'shuriken') {
+      s.setScale(1);
+      this.tweens.add({ targets: s, angle: 360 * Math.sign(vx || 1), duration: 280, repeat: -1 });
+    }
   }
 
   addMinion(e: Enemy): void {
     this.addEnemy(e);
   }
 
-  toast(msg: string): void {
-    this.events.emit('toast', msg);
+  toast(msg: string, now = false): void {
+    this.events.emit(now ? 'toast-now' : 'toast', msg);
   }
 
   /** Lifts float the hero up, platforms glide, lasers cycle. */
@@ -986,6 +1131,97 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         if (p.alive && pb.right > l.x - 4 && pb.left < l.x + 4 && pb.bottom > l.top && pb.top < l.bottom) this.hurtPlayer(1, l.x - p.facing * 8, true);
       }
     }
+    this.updateCrumbles(now);
+    this.updateDrums(now);
+    this.updateWinds(now, dtMs);
+  }
+
+  /** Stand on a slab: it shakes, then drops away; it comes back a few seconds later. */
+  private updateCrumbles(now: number): void {
+    const p = this.player;
+    const pb = p.body;
+    for (const c of this.crumbles) {
+      const s = c.sprite;
+      if (c.state === 'solid') {
+        const on = p.alive && pb.bottom >= c.y - 2 && pb.bottom <= c.y + 3 && pb.right > c.x - 8 && pb.left < c.x + 8 && pb.velocity.y >= 0;
+        if (on) {
+          c.state = 'shake';
+          c.until = now + 480;
+          s.setFrame(1);
+          this.sfx('icicle');
+        }
+      } else if (c.state === 'shake') {
+        s.x = c.x + Math.sin(now / 18) * 1.2;
+        if (now > c.until) {
+          c.state = 'gone';
+          c.until = now + 3200;
+          (s.body as Phaser.Physics.Arcade.StaticBody).enable = false;
+          this.fx('dust', c.x, c.y + 4);
+          this.tweens.add({ targets: s, y: c.y + 40, alpha: 0, duration: 450, ease: 'Quad.easeIn' });
+        }
+      } else if (now > c.until) {
+        // only come back when nobody is standing where it goes
+        const inside = pb.right > c.x - 8 && pb.left < c.x + 8 && pb.bottom > c.y && pb.top < c.y + 6;
+        if (inside) continue;
+        c.state = 'solid';
+        s.setPosition(c.x, c.y).setFrame(0).setAlpha(0);
+        this.tweens.add({ targets: s, alpha: 1, duration: 250 });
+        (s.body as Phaser.Physics.Arcade.StaticBody).enable = true;
+      }
+    }
+  }
+
+  /** Land on a taiko drum and it throws you high (hold jump for a little extra). */
+  private updateDrums(now: number): void {
+    const p = this.player;
+    const pb = p.body;
+    if (this.drumLaunch && (pb.velocity.y >= 0 || !p.alive)) {
+      this.drumLaunch = false;
+      pb.setMaxVelocityY(PHYSICS.maxFallSpeed);
+    }
+    for (const d of this.drums) {
+      if (now < d.until) continue;
+      const over = pb.right > d.x - 11 && pb.left < d.x + 11;
+      if (p.alive && over && pb.velocity.y > 0 && pb.bottom >= d.top && pb.bottom <= d.top + 10) {
+        const h = Math.max(32, pb.bottom - d.apex);
+        p.bounce(false);
+        // the hero's speed cap would clip the launch: lift it until they start to fall
+        pb.setMaxVelocityY(2000);
+        this.drumLaunch = true;
+        pb.setVelocityY(-Math.sqrt(2 * PHYSICS.gravity * h) * (this.controls.held('jump') ? 1.06 : 1));
+        d.until = now + 200;
+        d.sprite.setFrame(1);
+        this.time.delayedCall(150, () => d.sprite.setFrame(0));
+        this.sfx('thud');
+        this.fx('dust', d.x, d.top + 2);
+      }
+    }
+  }
+
+  /** Mountain gusts: petals stream in first (the warning), then the wind shoves you along. */
+  private updateWinds(now: number, dtMs: number): void {
+    const p = this.player;
+    const pb = p.body;
+    const view = this.cameras.main.worldView;
+    for (const w of this.winds) {
+      const t = (now / WIND_PERIOD + w.phase) % 1;
+      const state = t < WIND_WARN ? 'calm' : t < WIND_GUST ? 'warn' : 'gust';
+      const near = w.x1 > view.x - 40 && w.x0 < view.right + 40 && w.bottom > view.y && w.top < view.bottom;
+      if (state !== w.state) {
+        w.state = state;
+        if (state === 'calm') w.em.stop();
+        else if (near) {
+          w.em.frequency = state === 'warn' ? 90 : 14;
+          w.em.start();
+          if (state === 'gust') this.sfx('whoosh');
+        }
+      }
+      if (state === 'gust' && p.alive && pb.center.x > w.x0 && pb.center.x < w.x1 && pb.bottom > w.top && pb.top < w.bottom) {
+        // heroes brace on the ground; in the air it carries you: time your jumps between the gusts
+        const push = WIND_PUSH * (p.onGround ? 0.25 : 0.9);
+        p.x += w.dir * push * (dtMs / 1000);
+      }
+    }
   }
 
   spawnBossShockwave(x: number, y: number, dir: number): void {
@@ -1006,7 +1242,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   }
 
   spawnIcicleRain(x: number): void {
-    const top = this.theme.boss.fight === 'shield' ? this.cameras.main.worldView.y - 8 : (this.level.layout.dungeonTop + 1) * TILE;
+    const top = this.theme.boss.fight === 'shield' || this.theme.boss.fight === 'oni' ? this.cameras.main.worldView.y - 8 : (this.level.layout.dungeonTop + 1) * TILE;
     const shadow = this.add.image(x, this.arena.floor, 'shadow').setDepth(DEPTH.decorBack).setAlpha(0);
     this.tweens.add({ targets: shadow, alpha: 0.8, scaleX: { from: 0.4, to: 1 }, duration: 600 });
     this.time.delayedCall(650, () => {
@@ -1021,7 +1257,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   // ===================================================================== interactions
   private touchEnemy(e: Enemy): void {
     const p = this.player;
-    if (!p.alive || e.dead) return;
+    if (!p.alive || e.dead || e.intangible) return;
     const now = this.time.now;
     // just bounced off this enemy: the overlap that follows is not a hit on you
     if (this.stompGrace.enemy === e && now < this.stompGrace.until) return;
@@ -1060,6 +1296,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     const dir = (proj.body as Phaser.Physics.Arcade.Body).velocity.x >= 0 ? 1 : -1;
     const hit = e.takeHit(proj.getData('damage'), dir, 90, proj.getData('tag'));
     if (hit && !proj.getData('pierce')) this.killProjectile(proj);
+    // the Oni's sword turns shots aside
+    else if (!hit && e instanceof Oni && e.blocks(dir)) this.killProjectile(proj);
   }
 
   private killProjectile(proj: Phaser.Physics.Arcade.Image): void {
@@ -1094,10 +1332,11 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   }
 
   private dropCoin(x: number, y: number): void {
-    const s = this.physics.add.sprite(x, y, 'coin') as unknown as Pickup;
+    const tex = this.theme.coin.texture;
+    const s = this.physics.add.sprite(x, y, tex) as unknown as Pickup;
     this.pickups.add(s);
     s.kind = 'coin';
-    s.play('coin');
+    s.play(tex);
     s.setDepth(DEPTH.pickups);
     const b = s.body as Phaser.Physics.Arcade.Body;
     b.setAllowGravity(true).setVelocity((Math.random() - 0.5) * 160, -200 - Math.random() * 100).setBounce(0.5).setDrag(40, 0);
@@ -1149,7 +1388,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         this.sfx('key');
         this.shake(0.004, 200);
         const left = this.coresTotal - this.cores;
-        this.events.emit('toast', left > 0 ? `STAR CORE! ${this.cores} OF ${this.coresTotal}` : 'ALL STAR CORES! THE ENGINE GATE WILL OPEN');
+        const r = this.theme.relic;
+        this.events.emit('toast', left > 0 ? `${r.name}! ${this.cores} OF ${this.coresTotal}` : `ALL ${r.plural}! THE ${r.gate} WILL OPEN`);
         break;
       }
       case 'key':
@@ -1183,7 +1423,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     if (this.time.now < this.gateToastAt) return;
     this.gateToastAt = this.time.now + 2500;
     const msg = this.coresTotal > 0 && this.cores < this.coresTotal
-      ? `GO BACK! THE GATE NEEDS ${this.coresTotal} STAR CORES (YOU HAVE ${this.cores})`
+      ? `GO BACK! THE GATE NEEDS ${this.coresTotal} ${this.theme.relic.plural} (YOU HAVE ${this.cores})`
       : 'NO WAY THROUGH UP HERE. THE GATE IS DOWN BELOW!';
     this.events.emit('toast', msg);
     this.sfx('shield');
@@ -1197,7 +1437,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.gateToastAt = this.time.now + 2500;
     if (this.coresTotal > 0) {
       if (this.cores < this.coresTotal) {
-        this.events.emit('toast', `THE GATE NEEDS ${this.coresTotal} STAR CORES (YOU HAVE ${this.cores})`);
+        this.events.emit('toast', `THE GATE NEEDS ${this.coresTotal} ${this.theme.relic.plural} (YOU HAVE ${this.cores})`);
         return;
       }
     } else if (!this.hasKey) {

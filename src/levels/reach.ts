@@ -7,6 +7,12 @@
  * 4.3 tiles high, 5.8 across for the slowest hero), so a level that passes
  * this check is comfortably completable by every hero.
  *
+ * Harder levels (LevelData.rules) allow longer jumps that need the double
+ * jump: still well inside it (about 7.5 tiles high, 9 across).
+ *
+ * Level 3: crumbling slabs count as planks, and a taiko drum throws you from
+ * beside or on top of it up to its apex, where you can still jump.
+ *
  * Level 2 machinery counts too: a gravity lift carries you from its foot to
  * its top (where you hover and can step sideways, but not jump again), and a
  * moving platform is something to stand on at either end of its trip, riding
@@ -26,6 +32,7 @@ function overlay(l: LevelData): Map<number, string> {
   if (!m) {
     m = new Map();
     for (const e of l.entities) {
+      if (e.type === 'crumble') for (let i = 0; i < (e.w ?? 1); i++) m.set(key(e.x + i, e.y), '=');
       if (e.type !== 'mover') continue;
       for (let i = 0; i < (e.w ?? 1); i++) {
         m.set(key(e.x + i, e.y), '=');
@@ -90,6 +97,8 @@ export function reachable(l: LevelData, sx: number, sy: number): Set<number> {
         ride(ax, ay, bx, by);
         ride(bx, by, ax, ay);
       }
+    } else if (e.type === 'drum') {
+      for (const dx of [-1, 0, 1]) ride(e.x + dx, e.y, e.x, e.to!);
     } else if (e.type === 'lift') {
       // anywhere in the beam floats you to the top
       for (let i = 0; i < w; i++) {
@@ -99,15 +108,17 @@ export function reachable(l: LevelData, sx: number, sy: number): Set<number> {
     }
   }
 
+  const MAX_U = l.rules?.maxUp ?? MAX_UP;
+  const MAX_A = l.rules?.maxAcross ?? MAX_ACROSS;
   if (canStand(l, sx, sy)) push(sx, sy);
   while (queue.length) {
     const [x, y] = queue.shift()!;
     for (const [tx, ty] of rides.get(key(x, y)) ?? []) push(tx, ty);
     // clear space above for a jump? (none when hovering at the top of a lift)
     let up = 0;
-    const maxUp = hover.has(key(x, y)) && !canStand(l, x, y) ? 1 : MAX_UP;
+    const maxUp = hover.has(key(x, y)) && !canStand(l, x, y) ? 1 : MAX_U;
     while (up < maxUp && free(l, x, y - up - 1)) up++;
-    for (let dx = -MAX_ACROSS; dx <= MAX_ACROSS; dx++) {
+    for (let dx = -MAX_A; dx <= MAX_A; dx++) {
       const nx = x + dx;
       if (nx < 0 || nx >= l.width) continue;
       // the column we fly through must be open at our height or above

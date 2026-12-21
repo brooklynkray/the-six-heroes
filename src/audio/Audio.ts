@@ -158,7 +158,12 @@ class AudioEngine {
     while (this.nextTime < this.ctx.currentTime + 0.12) {
       const s = this.step % total;
       const t = this.nextTime;
-      for (const e of c.lead.events) if (e.step === s) this.voice(this.musicBus, 'square', e.freq, t, e.len * stepDur * 0.92, 0.16, 0.25);
+      for (const e of c.lead.events) {
+        if (e.step !== s) continue;
+        const th = c.theme;
+        if (th.pluck) this.pluck(this.musicBus, th.wave ?? 'triangle', e.freq, t, e.len * stepDur, th.vibrato ?? 0);
+        else this.voice(this.musicBus, th.wave ?? 'square', e.freq, t, e.len * stepDur * 0.92, th.wave === 'triangle' ? 0.26 : 0.16, 0.25, undefined, th.vibrato ?? 0);
+      }
       for (const e of c.bass.events) if (e.step === s) this.voice(this.musicBus, 'triangle', e.freq, t, e.len * stepDur * 0.95, 0.42, 0);
       if (c.theme.arp) {
         // arpeggio from the most recent bass root: root, fifth, octave, fifth
@@ -192,12 +197,47 @@ class AudioEngine {
   }
 
   // ------------------------------------------------------------- building blocks
-  private voice(bus: AudioNode, type: OscillatorType, freq: number, t: number, dur: number, vol: number, duty: number, slideTo?: number): void {
+  /** A plucked string (koto-like): sharp attack, a bright double, then a long fade. */
+  private pluck(bus: AudioNode, type: OscillatorType, freq: number, t: number, dur: number, vibrato: number): void {
+    if (!this.ctx) return;
+    const ring = Math.min(1.2, Math.max(0.25, dur * 1.3));
+    for (const [mult, vol] of [[1, 0.3], [2, 0.08]] as const) {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = mult === 1 ? type : 'sine';
+      o.frequency.setValueAtTime(freq * mult, t);
+      // the bend you hear when a koto string is pressed
+      o.frequency.setValueAtTime(freq * mult * 1.012, t);
+      o.frequency.exponentialRampToValueAtTime(freq * mult, t + 0.06);
+      if (vibrato) this.wobble(o, t, ring, vibrato);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + ring);
+      o.connect(g).connect(bus);
+      o.start(t);
+      o.stop(t + ring + 0.02);
+    }
+  }
+
+  /** Slow vibrato on an oscillator, in cents. */
+  private wobble(o: OscillatorNode, t: number, dur: number, cents: number): void {
+    if (!this.ctx) return;
+    const lfo = this.ctx.createOscillator();
+    const depth = this.ctx.createGain();
+    lfo.frequency.value = 5.2;
+    depth.gain.value = cents;
+    lfo.connect(depth).connect(o.detune);
+    lfo.start(t);
+    lfo.stop(t + dur + 0.05);
+  }
+
+  private voice(bus: AudioNode, type: OscillatorType, freq: number, t: number, dur: number, vol: number, duty: number, slideTo?: number, vibrato = 0): void {
     if (!this.ctx) return;
     const o = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     o.type = type;
     o.frequency.setValueAtTime(freq, t);
+    if (vibrato) this.wobble(o, t, dur, vibrato);
     if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
     if (duty > 0) o.detune.setValueAtTime(duty * 4, t);
     g.gain.setValueAtTime(0.0001, t);

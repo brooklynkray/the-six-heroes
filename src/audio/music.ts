@@ -10,9 +10,15 @@ export interface Theme {
   drums: string;
   /** Optional arpeggio voice built from the bass roots. */
   arp?: boolean;
+  /** lead voice: 'square' (default) or a softer wave */
+  wave?: 'square' | 'triangle' | 'sine' | 'sawtooth';
+  /** plucked lead that fades away, like a koto, instead of a held tone */
+  pluck?: boolean;
+  /** a slow pitch wobble on the lead (cents), for an eerie feel */
+  vibrato?: number;
 }
 
-export const THEMES: Record<'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien', Theme> = {
+export const THEMES: Record<'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien' | 'sakura' | 'cave' | 'oni', Theme> = {
   title: {
     bpm: 96,
     lead: 'G4 - - - D5 - - - C5 - B4 - A4 - - - | B4 - - - G4 - - - A4 - - - - - - - | G4 - - - D5 - - - E5 - D5 - C5 - B4 - | A4 - B4 - C5 - A4 - G4 - - - - - - -',
@@ -39,26 +45,55 @@ export const THEMES: Record<'title' | 'outside' | 'dungeon' | 'boss' | 'space' |
     bass: 'E2 E3 E2 E3 E2 E3 E2 E3 E2 E3 E2 E3 E2 E3 E2 E3 | E2 E3 E2 E3 E2 E3 E2 E3 D2 D3 D2 D3 D2 D3 D2 D3 | C2 C3 C2 C3 C2 C3 C2 C3 D2 D3 D2 D3 D2 D3 D2 D3 | E2 E3 E2 E3 B1 B2 B1 B2 E2 E3 E2 E3 E2 E3 E2 E3',
     drums: 'k h s h k k s h k h s h k k s s',
   },
-  // ---- Level 2: The Star Citadel
+  // ---- Level 2: The Star Citadel (slow and eerie: something is watching)
   space: {
-    bpm: 120,
-    lead: 'E5 - B4 - G5 - F#5 - E5 - - - B4 - D5 - | C5 - - - B4 - G4 - A4 - - - - - . . | E5 - B4 - G5 - A5 - B5 - - - A5 - G5 - | F#5 - E5 - D#5 - F#5 - E5 - - - - - . .',
-    bass: 'E2 - - - E3 - - - E2 - - - B2 - - - | C3 - - - C3 - - - D3 - - - D3 - - - | E2 - - - E3 - - - G2 - - - G3 - - - | B2 - - - B2 - - - E2 - - - E3 - - -',
-    drums: 'k . h h s . h . k . h k s . h h',
+    bpm: 92,
+    lead: 'E5 - - - F5 - - - E5 - B4 - Bb4 - - - | A4 - - - G4 - F4 - E4 - - - - - . . | E5 - - - G5 - F5 - E5 - - - Bb4 - - - | C5 - B4 - Bb4 - B4 - E4 - - - - - . .',
+    bass: 'E2 - - - - - - - F2 - - - - - - - | E2 - - - - - - - Bb1 - - - - - - - | E2 - - - - - - - G2 - - - - - - - | F2 - - - - - - - E2 - - - - - - -',
+    drums: 'k . . . . . h . s . . . . . h . | k . . . . . h . s . . h . . . .',
     arp: true,
+    wave: 'triangle',
+    vibrato: 18,
   },
   station: {
-    bpm: 92,
-    lead: 'B4 - F#4 - B4 - D5 - C#5 - - - A4 - - - | B4 - G4 - E4 - G4 - F#4 - - - - - . . | B4 - D5 - F#5 - - - E5 - D5 - C#5 - - - | D5 - C#5 - A#4 - C#5 - B4 - - - - - . .',
-    bass: 'B2 - - - - - - - G2 - - - - - - - | E2 - - - - - - - F#2 - - - - - - - | B2 - - - - - - - G2 - - - - - - - | F#2 - - - - - - - B2 - - - - - - -',
-    drums: 'k . . h h . . . s . . . h . h . | k . . . h . . . s . h k h . . .',
+    bpm: 70,
+    lead: 'B4 - - - - - C5 - B4 - - - F4 - - - | . . . . G4 - F#4 - F4 - - - - - . . | D5 - - - C#5 - - - C5 - - - B4 - - - | F4 - - - - - - - B3 - - - - - . .',
+    bass: 'B1 - - - - - - - C2 - - - - - - - | B1 - - - - - - - F2 - - - - - - - | B1 - - - - - - - C2 - - - - - - - | F1 - - - - - - - B1 - - - - - - -',
+    drums: 'k . . . . . . . s . . . . . . . | k . . . . . k . s . . . . . h .',
     arp: true,
+    vibrato: 25,
   },
   alien: {
-    bpm: 160,
+    bpm: 144,
     lead: 'A4 A4 - C5 - A4 D#5 - E5 - - - G5 - E5 - | A4 A4 - C5 - A4 D#5 - E5 - D5 - C5 - B4 - | F5 F5 - E5 - D5 - C5 - D5 - E5 - - - - | A5 - G#5 - E5 - B4 - A4 - - - . . . .',
     bass: 'A1 A2 A1 A2 A1 A2 A1 A2 A1 A2 A1 A2 A1 A2 A1 A2 | A1 A2 A1 A2 A1 A2 A1 A2 G1 G2 G1 G2 G1 G2 G1 G2 | F1 F2 F1 F2 F1 F2 F1 F2 G1 G2 G1 G2 G1 G2 G1 G2 | A1 A2 A1 A2 E1 E2 E1 E2 A1 A2 A1 A2 A1 A2 A1 A2',
     drums: 'k h s h k k s h k h s k k k s s',
+    vibrato: 12,
+  },
+  // ---- Level 3: Mount Fuji (the "in" scale: D Eb G A Bb, a plucked koto lead)
+  sakura: {
+    bpm: 100,
+    lead: 'A4 - D5 - Eb5 - D5 - A4 - - - G4 - A4 - | Bb4 - A4 - G4 - D4 - Eb4 - - - D4 - - - | A4 - D5 - Eb5 - G5 - A5 - G5 - Eb5 - D5 - | Bb4 - A4 - G4 - A4 - D4 - - - - - . .',
+    bass: 'D2 - - - A2 - - - D2 - - - G2 - - - | Bb1 - - - F2 - - - D2 - - - A1 - - - | D2 - - - A2 - - - G2 - - - D3 - - - | Eb2 - - - Bb1 - - - D2 - - - D2 - - -',
+    drums: 'k . . h . . h . s . . h . . h . | k . . h . . h . s . h h . s . . .',
+    wave: 'triangle',
+    pluck: true,
+  },
+  cave: {
+    bpm: 80,
+    lead: 'D4 - - - Eb4 - - - - - A4 - G4 - - - | Eb4 - - - D4 - - - - - - - . . . . | A4 - - - Bb4 - - - A4 - Eb4 - D4 - - - | G3 - - - A3 - - - D4 - - - - - . .',
+    bass: 'D2 - - - - - - - Eb2 - - - - - - - | D2 - - - - - - - A1 - - - - - - - | D2 - - - - - - - Bb1 - - - - - - - | G1 - - - A1 - - - D2 - - - - - - -',
+    drums: 'k . . . . . . . s . . . . . . . | k . . . . . k . s . . . . . h .',
+    arp: true,
+    wave: 'triangle',
+    pluck: true,
+    vibrato: 15,
+  },
+  oni: {
+    bpm: 150,
+    lead: 'E5 - F5 - E5 - B4 - C5 - B4 - A4 - - - | E5 - F5 - A5 - B5 - C6 - B5 - A5 - F5 - | E5 E5 - F5 - E5 - C5 - B4 - A4 - B4 - - | C5 - B4 - F4 - B4 - E4 - - - . . . .',
+    bass: 'E2 E3 E2 E3 E2 E3 E2 E3 F2 F3 F2 F3 F2 F3 F2 F3 | E2 E3 E2 E3 E2 E3 E2 E3 A1 A2 A1 A2 B1 B2 B1 B2 | C2 C3 C2 C3 C2 C3 C2 C3 B1 B2 B1 B2 B1 B2 B1 B2 | A1 A2 A1 A2 F1 F2 F1 F2 E2 E3 E2 E3 E2 E3 E2 E3',
+    drums: 'k . k . s . k k k . k . s s k .',
   },
 };
 

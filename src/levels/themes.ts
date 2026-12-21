@@ -3,11 +3,11 @@
  * a theme only swaps textures, tints, weather, music and the boss. Kept free
  * of Phaser so tests can load it.
  */
-export type MusicName = 'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien';
+export type MusicName = 'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien' | 'sakura' | 'cave' | 'oni';
 
 export interface BossTheme {
-  /** how the fight plays: the troll's stomp-and-charge, or Vorlax's shield */
-  fight?: 'troll' | 'shield';
+  /** how the fight plays: the troll's stomp-and-charge, Vorlax's shield, or the Oni's sword duel */
+  fight?: 'troll' | 'shield' | 'oni';
   /** sprite sheet; animations are `${texture}-idle`, `-walk`, ... */
   texture: string;
   /** shown on the health bar and as a toast when the fight starts */
@@ -22,7 +22,7 @@ export interface BossTheme {
   /** colour of the health bar */
   barColor: number;
   /** particle burst when he dies and when his hazards break */
-  burst: 'snowburst' | 'plasma';
+  burst: 'snowburst' | 'plasma' | 'petals';
   deathTint: number;
 }
 
@@ -30,12 +30,28 @@ export interface LevelTheme {
   tiles: string;
   sky: string;
   far: string;
+  /** the middle background layer (a castle skyline, pagodas, ...) */
+  castle: string;
   castleTint: number;
   near: string;
   inside: string;
   insideTint: number;
   cameraColor: number;
-  weather: 'snow' | 'stars';
+  weather: 'snow' | 'stars' | 'petals';
+  /**
+   * A climbing level: the backgrounds stay in view as you go up (rather than
+   * sinking away below a fixed horizon), and a section's own `bg` decides
+   * when you are inside.
+   */
+  climb?: boolean;
+  /** what you collect instead of coins, and what it is called */
+  coin: { texture: string; name: string };
+  /** what opens the locked gate when the level has no key (Star Cores, sakura trees) */
+  relic: { texture: string; name: string; plural: string; gate: string };
+  /** textures for the floating platforms (`${mover}-3`) and the lifts */
+  mover: string;
+  liftBeam: string;
+  liftPad: string;
   /** particles drifting in the underground part */
   motes: string;
   torch: string;
@@ -56,12 +72,18 @@ export const FROZEN: LevelTheme = {
   tiles: 'tiles',
   sky: 'bg-sky',
   far: 'bg-mountains-far',
+  castle: 'bg-castle',
   castleTint: 0xffffff,
   near: 'bg-pines',
   inside: 'bg-dungeon',
   insideTint: 0x7880a8,
   cameraColor: 0x0b0d26,
   weather: 'snow',
+  coin: { texture: 'coin', name: 'COINS' },
+  relic: { texture: 'core', name: 'STAR CORE', plural: 'STAR CORES', gate: 'GATE' },
+  mover: 'mover',
+  liftBeam: 'lift-beam',
+  liftPad: 'lift-pad',
   motes: 'dot-gold',
   torch: 'torch',
   torchGlow: 'glow-torch',
@@ -89,12 +111,18 @@ export const SPACE: LevelTheme = {
   tiles: 'tiles-space',
   sky: 'bg-space',
   far: 'bg-moonscape',
+  castle: 'bg-castle',
   castleTint: 0xb39cff,
   near: 'bg-crystals',
   inside: 'bg-station',
   insideTint: 0xffffff,
   cameraColor: 0x07041a,
   weather: 'stars',
+  coin: { texture: 'coin', name: 'COINS' },
+  relic: { texture: 'core', name: 'STAR CORE', plural: 'STAR CORES', gate: 'ENGINE GATE' },
+  mover: 'mover',
+  liftBeam: 'lift-beam',
+  liftPad: 'lift-pad',
   motes: 'dot-cyan',
   torch: 'torch-space',
   torchGlow: 'glow-ice',
@@ -117,5 +145,47 @@ export const SPACE: LevelTheme = {
     barColor: 0x8aff6a,
     burst: 'plasma',
     deathTint: 0xb8ff9a,
+  },
+};
+
+export const SAKURA: LevelTheme = {
+  tiles: 'tiles-sakura',
+  sky: 'bg-dusk',
+  far: 'bg-fuji',
+  castle: 'bg-pagodas',
+  castleTint: 0xffffff,
+  near: 'bg-blossoms',
+  inside: 'bg-volcano',
+  insideTint: 0xffffff,
+  cameraColor: 0x1a0a20,
+  weather: 'petals',
+  climb: true,
+  coin: { texture: 'ramen', name: 'RAMEN' },
+  relic: { texture: 'sapling', name: 'SAKURA TREE', plural: 'SAKURA TREES', gate: 'SUMMIT GATE' },
+  mover: 'cloud',
+  liftBeam: 'updraft',
+  liftPad: 'vent',
+  motes: 'dot-ember',
+  torch: 'toro',
+  torchGlow: 'glow-torch',
+  bannerTint: 0xffffff,
+  hanging: 'rock',
+  // the old foes, dressed for the mountain
+  enemyTint: { snake: 0x9aff9a, 'snake-frost': 0xffb0d0, bat: 0xffa0c8, spider: 0xff9a7a, skeleton: 0xffd0d0 },
+  shockwaveTint: 0xff9ac8,
+  music: { outside: 'sakura', inside: 'cave', boss: 'oni' },
+  victory: 'HAS CONQUERED MOUNT FUJI!',
+  boss: {
+    texture: 'oni',
+    fight: 'oni',
+    title: 'KAGEMARU, THE ONI SHOGUN',
+    defeated: 'KAGEMARU IS DEFEATED!',
+    hp: 66,
+    speed: 1,
+    projectile: 'shuriken',
+    rain: 'lightning',
+    barColor: 0xff5a7a,
+    burst: 'petals',
+    deathTint: 0xff9ac8,
   },
 };

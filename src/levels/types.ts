@@ -45,7 +45,16 @@ export type EntityType =
   | 'laser' // a beam in column x from row `to` down to row y, switching on and off
   | 'core' // a Star Core: collect them all to open the engine gate
   | 'barrier' // an energy wall in column x from row `to` down to row y: turns you back (the roof above the engine gate)
-  | 'pylon'; // a spot in the boss arena where a shield crystal can appear
+  | 'pylon' // a spot in the boss arena where a shield crystal can appear
+  // Level 3: Mount Fuji
+  | 'ghost' // a samurai ghost
+  | 'ninja' // a shadow ninja
+  | 'lantern' // a lantern ghost (flies; `range` is its drift in tiles)
+  | 'crumble' // stone slabs `w` wide with their top at row y: stand on them and they fall (and come back)
+  | 'drum' // a taiko drum standing in row y: land on it and it bounces you up to row `to`
+  | 'wind' // gusts across columns x..x+w-1, rows `to`..y, blowing in direction `dx` (+1 right, -1 left)
+  | 'tree' // a big sakura tree (decoration); `variant` 0-2
+  | 'torii'; // a torii gate (decoration)
 
 /** Entity position: tile column, and the tile row its feet stand in. */
 export interface EntityDef {
@@ -64,8 +73,10 @@ export interface EntityDef {
   /** mover: distance travelled in tiles */
   dx?: number;
   dy?: number;
-  /** laser: where in its cycle it starts, 0-1 */
+  /** laser and wind: where in its cycle it starts, 0-1 */
   phase?: number;
+  /** tree: which of the drawings */
+  variant?: number;
 }
 
 export interface Section {
@@ -95,6 +106,11 @@ export interface LevelLayout {
 export interface LevelData {
   id: string;
   name: string;
+  /**
+   * How far a required jump may be (tiles up, tiles across). Levels 1 and 2
+   * stay inside a single jump; harder levels ask for the double jump.
+   */
+  rules?: { maxUp: number; maxAcross: number };
   width: number;
   height: number;
   layout: LevelLayout;

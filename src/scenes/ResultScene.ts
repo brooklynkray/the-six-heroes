@@ -54,7 +54,7 @@ export class ResultScene extends Phaser.Scene {
 
     const rows: [string, string][] = [
       ['SCORE', `${stats.score}`],
-      ['COINS', `${stats.coins}`],
+      [theme.coin.name, `${stats.coins}`],
       ['GEMS', `${stats.gems}`],
       ['ENEMIES', `${stats.kills}`],
       ['SECRETS', `${stats.secrets} / ${stats.secretsTotal}`],

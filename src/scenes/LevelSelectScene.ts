@@ -12,7 +12,9 @@ import { settings } from '../systems/settings';
 import { LEVELS } from '../levels';
 import type { HeroId } from '../characters/definitions';
 
-const CARD_W = 236;
+const GAP = 14;
+/** cards share the width: two big ones, or three a little narrower */
+const CARD_W = Math.min(236, Math.floor((VIEW_W - GAP * (LEVELS.length + 1)) / LEVELS.length));
 const CARD_H = 196;
 
 export class LevelSelectScene extends Phaser.Scene {
@@ -43,14 +45,14 @@ export class LevelSelectScene extends Phaser.Scene {
     this.tweens.add({ targets: title, alpha: 0.75, yoyo: true, repeat: -1, duration: 900 });
 
     LEVELS.forEach((lv, i) => {
-      const cx = VIEW_W / 2 + (i - (LEVELS.length - 1) / 2) * (CARD_W + 24);
+      const cx = VIEW_W / 2 + (i - (LEVELS.length - 1) / 2) * (CARD_W + GAP);
       const cy = 178;
       const open = lv.n <= unlocked;
       this.add.image(cx, cy, addPanel(this, CARD_W, CARD_H, 0x141633));
       // a window onto the level's world
       const view = this.add.container(cx, cy - 22);
       const sky = this.add.image(0, 0, lv.theme.sky).setDisplaySize(CARD_W - 20, 112);
-      const castle = this.add.tileSprite(0, 6, CARD_W - 20, 100, 'bg-castle').setTint(lv.theme.castleTint).setTilePosition(140, 110);
+      const castle = this.add.tileSprite(0, 6, CARD_W - 20, 100, lv.theme.castle).setTint(lv.theme.castleTint).setTilePosition(140, 110);
       const near = this.add.tileSprite(0, 34, CARD_W - 20, 44, lv.theme.near).setTilePosition(0, 86);
       view.add([sky, castle, near]);
       if (!open) {

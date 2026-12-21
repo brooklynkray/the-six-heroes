@@ -6,6 +6,41 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.9.0] - 2026-12-21: Level 3, Mount Fuji
+
+Level 3 is here: **Mount Fuji**. Climb from a cherry-blossom village at the foot of the mountain all the way up to the crater at the top, where an Oni shogun is waiting. It's the hardest level so far, with more timing, more jumping and a boss you have to outthink.
+
+### The climb, in six parts
+- **The Sakura Village**: torii gates, paper lanterns and sakura trees everywhere. Bounce off a **taiko drum** to reach the high roofs.
+- **The Bamboo Steps**: big double-jumps up the mountainside, and **crumbling stone slabs** that fall a moment after you land (they come back).
+- **The Windy Ridge**: pillars in the open air and **gusts of wind** that blow petals across the screen. Watch for the warning, then jump between the gusts.
+- **The Lava Caves**: inside the volcano. Ride the hot-air vents up past the lava falls.
+- **The Cloud Path**: jump across drifting clouds and windy pillars, high above everything.
+- **Kagemaru's Crater**: the boss.
+
+**Collect ramen pots, not coins.** And the summit gate won't open until you've found all **5 small sakura trees** hidden on the way up.
+
+### New enemies
+- **Samurai ghosts**: they fade into spirits you can't hit, then come back for a sword slash. Hit them while they're solid.
+- **Shadow ninjas**: they throw shurikens, backflip away, and vanish in smoke to appear behind you (watch for the smoke marker).
+- **Lantern ghosts**: flying paper lanterns that spit ghost fire.
+
+### Boss: Kagemaru, the Oni Shogun
+- **His sword guards his front.** Get behind him, or jump on his head.
+- **Dash attack**: he charges across the crater, then his sword gets stuck in the ground. That's your chance to land double damage.
+- **The shell game** (phase 2): he splits into three, shuffles them around, and you have to hit the real one. Get it right and he's stunned. Get it wrong and he charges.
+- **Eruptions**: the crater floor glows, then lava rises. Get up on a ledge.
+- **The storm** (phase 3): lightning strikes and wind gusts push you about while he double-dashes.
+- A heart drops at every new phase.
+
+### Music
+- Level 3 has its own Japanese-style music, plus spookier tunes for the caves and the boss.
+- Level 2's music is now slower and creepier.
+
+### Also
+- The boss's warnings show straight away, instead of waiting behind other messages.
+- The level select fits three levels.
+
 ## [1.8.3] - 2026-12-21: No sneaking over the roof to Vorlax
 
 Found by Brooklyn and Mimi: on Level 2 you could run along the citadel roof, right past the Engine Gate, all the way to the end without the third Star Core. Up there the boss fight started anyway, the camera dropped down to the throne room, and your hero was left on the roof, off-screen.

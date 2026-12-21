@@ -13,7 +13,7 @@ export interface EnemyHost {
   hurtPlayer(amount: number, fromX: number): void;
   onEnemyKilled(e: Enemy): void;
   sfx(name: import('../audio/Audio').SfxName): void;
-  fx(kind: 'spark' | 'snowburst' | 'plasma' | 'dust', x: number, y: number): void;
+  fx(kind: 'spark' | 'snowburst' | 'plasma' | 'petals' | 'dust', x: number, y: number): void;
   /** Drop a heart pickup that heals the hero. */
   dropHeart(x: number, y: number): void;
 }
@@ -67,6 +67,11 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   get stompable(): boolean {
     return this.cfg.stompable !== false;
+  }
+
+  /** Passing through, like a ghost: it can't be touched or hit right now. */
+  get intangible(): boolean {
+    return false;
   }
 
   get stunned(): boolean {

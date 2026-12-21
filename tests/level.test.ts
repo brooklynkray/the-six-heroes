@@ -6,6 +6,7 @@ import { SOLID } from '../src/levels/types';
 const SECTIONS: Record<string, string[]> = {
   'frozen-kingdom': ['The Castle Entrance', 'The Frozen Courtyard', 'The Snake Dungeon', 'The Underground Chambers', "Grimfrost's Throne"],
   'star-citadel': ['The Launch Bay', 'The Moon Spire', 'The Sky Bridges', 'The Gravity Vaults', 'The Starlight Engine', "Vorlax's Throne"],
+  'mount-fuji': ['The Sakura Village', 'The Bamboo Steps', 'The Windy Ridge', 'The Lava Caves', 'The Cloud Path', "Kagemaru's Crater"],
 };
 
 describe.each(LEVELS.map((d) => [d.name, d] as const))('%s', (_name, def) => {
@@ -35,7 +36,7 @@ describe.each(LEVELS.map((d) => [d.name, d] as const))('%s', (_name, def) => {
   });
 
   it('puts walkers, chests and checkpoints on solid footing', () => {
-    const grounded = ['start', 'checkpoint', 'chest', 'snake', 'frostSnake', 'skeleton', 'exit', 'gate', 'boss'];
+    const grounded = ['start', 'checkpoint', 'chest', 'snake', 'frostSnake', 'skeleton', 'ghost', 'ninja', 'drum', 'exit', 'gate', 'boss'];
     for (const e of level.entities.filter((e) => grounded.includes(e.type))) {
       expect(canStand(level, e.x, e.y) || e.type === 'gate', `${e.type} at ${e.x},${e.y}`).toBe(true);
     }

@@ -60,11 +60,11 @@ export class HudScene extends Phaser.Scene {
 
     // top-right: score and coins
     this.scoreText = text(this, VIEW_W - 8, 6, '', { align: 'right', font: 'gold' });
-    this.add.image(VIEW_W - 60, 23, 'coin', 0).setOrigin(0.5);
+    this.add.image(VIEW_W - 60, 23, g.theme.coin.texture, 0).setOrigin(0.5);
     this.coinText = text(this, VIEW_W - 8, 20, '', { align: 'right' });
     this.keyIcon = this.add.image(VIEW_W - 96, 23, 'key').setVisible(false);
     this.coreIcons = [];
-    for (let i = 0; i < g.coresTotal; i++) this.coreIcons.push(this.add.image(VIEW_W - 84 - (g.coresTotal - 1 - i) * 16, 23, 'core', 0).setAlpha(0.3).setTint(0x4a4a6a));
+    for (let i = 0; i < g.coresTotal; i++) this.coreIcons.push(this.add.image(VIEW_W - 84 - (g.coresTotal - 1 - i) * 16, 23, g.theme.relic.texture, 0).setAlpha(0.3).setTint(0x4a4a6a));
     text(this, VIEW_W / 2, 6, g.level.name, { align: 'center', font: 'ice' }).setAlpha(0.8);
 
     // boss bar
@@ -114,10 +114,12 @@ export class HudScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-M', () => audio.toggleMute());
 
     g.events.on('toast', this.toast, this);
+    g.events.on('toast-now', this.toastNow, this);
     g.events.on('section', this.sectionBanner, this);
     g.events.on('boss', (on: boolean) => this.bossBar.setVisible(on));
     this.events.on(Phaser.Scenes.Events.SHUTDOWN, () => {
       g.events.off('toast', this.toast, this);
+      g.events.off('toast-now', this.toastNow, this);
       g.events.off('section', this.sectionBanner, this);
       g.events.off('boss');
       this.touch?.destroy();
@@ -129,14 +131,30 @@ export class HudScene extends Phaser.Scene {
     this.nextToast();
   }
 
+  /** Something to read right now (a boss's tell): skip whatever is waiting. */
+  private toastNow(msg: string): void {
+    this.toastQueue = [msg];
+    if (this.toastText) {
+      this.tweens.killTweensOf(this.toastText);
+      this.toastText.destroy();
+      this.toastText = null;
+    }
+    this.toastBusy = false;
+    this.nextToast();
+  }
+
+  private toastText: Phaser.GameObjects.BitmapText | null = null;
+
   private nextToast(): void {
     if (this.toastBusy || !this.toastQueue.length) return;
     this.toastBusy = true;
     const msg = this.toastQueue.shift()!;
     const t = text(this, VIEW_W / 2, 92, msg, { align: 'center', font: 'gold', scale: 2 }).setAlpha(0).setDepth(DEPTH.hud);
+    this.toastText = t;
     this.tweens.add({
       targets: t, alpha: 1, y: 84, duration: 200, hold: 1300, yoyo: true,
       onComplete: () => {
+        if (this.toastText === t) this.toastText = null;
         t.destroy();
         this.toastBusy = false;
         this.nextToast();

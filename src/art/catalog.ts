@@ -10,6 +10,7 @@ import { HERO_ORDER } from '../characters/definitions';
 import { snakeSheet, skeletonSheet, batSheet, spiderSheet, bossSheet, type SheetSpec } from './enemies';
 import * as W from './world';
 import * as SP from './space';
+import * as SK from './sakura';
 import { drawPortrait, PORTRAIT_W, PORTRAIT_H } from './portraits';
 
 export interface CatalogEntry {
@@ -101,6 +102,34 @@ export function catalog(): CatalogEntry[] {
   out.push(frames('bg-moonscape', [SP.moonscape(960, 200)]));
   out.push(frames('bg-crystals', [SP.crystalLayer(960, 130)]));
   out.push(frames('bg-station', [SP.stationWall(512, 360)]));
+  // Level 3: Mount Fuji
+  out.push({ name: 'tiles-sakura', pix: SK.sakuraTileset(), frameW: W.T, frameH: W.T });
+  out.push(spec('oni', SK.oniSheet()));
+  out.push(spec('ghost', SK.ghostSheet()));
+  out.push(spec('ninja', SK.ninjaSheet()));
+  out.push(spec('lantern', SK.lanternSheet()));
+  out.push(frames('toro', SK.toroFrames()));
+  out.push(frames('ramen', SK.ramenFrames()));
+  out.push(frames('sapling', SK.saplingFrames(), { spin: { start: 0, count: 4, fps: 5, repeat: -1 } }));
+  out.push(frames('torii', [SK.toriiFrame()]));
+  for (const [i, seed] of [11, 29, 47].entries()) out.push(frames(`sakura-${i}`, [SK.treeFrame(seed)]));
+  for (const w of [3]) out.push(frames(`cloud-${w}`, [SK.cloudFrame(w)]));
+  out.push(frames('updraft', [SK.updraftFrame()]));
+  out.push(frames('vent', [SK.ventFrame()]));
+  out.push(frames('crumble', SK.crumbleFrames()));
+  out.push(frames('drum', SK.drumFrames()));
+  out.push(frames('rock', [SK.rockFrame()]));
+  out.push(frames('shuriken', [SK.shurikenFrame()]));
+  out.push(frames('lightning', [SK.lightningFrame()]));
+  out.push(frames('onibi', [SK.onibiFrame()]));
+  out.push(frames('dot-petal', [W.dot(0xffa8c8, 2)]));
+  out.push(frames('dot-petal-dark', [W.dot(0xe8719a, 2)]));
+  out.push(frames('dot-ember', [W.dot(0xffa030)]));
+  out.push(frames('bg-dusk', [SK.duskSky(640, 360)]));
+  out.push(frames('bg-fuji', [SK.fujiLayer(960, 200)]));
+  out.push(frames('bg-pagodas', [SK.pagodaLayer(960, 220)]));
+  out.push(frames('bg-blossoms', [SK.blossomLayer(960, 130)]));
+  out.push(frames('bg-volcano', [SK.volcanoWall(512, 360)]));
   out.push(...portraitCatalog());
   return out;
 }
