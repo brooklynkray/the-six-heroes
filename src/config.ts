@@ -12,10 +12,10 @@ export const TILE = 16;
 /** Arcade physics. Units are pixels and seconds. */
 export const PHYSICS = {
   gravity: 1000,
-  /** Upward speed at the start of a full jump (about 4.3 tiles high). */
-  jumpVelocity: 370,
+  /** Upward speed at the start of a full jump (about 4.5 tiles high). */
+  jumpVelocity: 380,
   /** the second jump in the air is a little lower than a normal jump */
-  doubleJumpVelocity: 330,
+  doubleJumpVelocity: 340,
   /** extra jumps allowed in the air (1 = double jump) */
   airJumps: 1,
   /** Releasing jump early multiplies upward speed by this (variable height). */

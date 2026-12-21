@@ -6,6 +6,13 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.9.1] - 2026-12-21: Higher jumps and a licence
+
+Two small updates.
+
+- **Jumps are a little higher.** A full jump now reaches about 4.5 tiles instead of 4.3, and the double jump gets a matching boost. Mimi was finding Mount Fuji's big steps tricky, so there's now a bit more room on the hard jumps without changing how the game feels. Every gate and boss arena was re-tested to make sure the extra height doesn't open any shortcuts.
+- **The game now has a licence.** The Six Heroes is free to play, but all rights are reserved. Nobody may copy, re-host, sell, modify or reuse the game or its art, characters, music or code without permission. See the LICENSE file.
+
 ## [1.9.0] - 2026-12-21: Level 3, Mount Fuji
 
 Level 3 is here: **Mount Fuji**. Climb from a cherry-blossom village at the foot of the mountain all the way up to the crater at the top, where an Oni shogun is waiting. It's the hardest level so far, with more timing, more jumping and a boss you have to outthink.

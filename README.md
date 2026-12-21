@@ -156,3 +156,7 @@ tests/         Vitest unit tests
 
 Private reference photos used to design the characters live in `references/`. That folder is in
 `.gitignore` and is never committed.
+
+## Licence
+
+Copyright (c) 2026 Brooklyn Kray. **All rights reserved.** You're welcome to play the game for free, but you may not copy, re-host, sell, modify or reuse the game or any of its art, characters, music or code. See [LICENSE](LICENSE).
