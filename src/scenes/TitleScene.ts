@@ -63,7 +63,7 @@ export class TitleScene extends Phaser.Scene {
 
     const best = settings().bestScore;
     if (best > 0) text(this, 6, VIEW_H - 12, `BEST ${best}`, { font: 'gold', depth: 30 }).setAlpha(0.8);
-    text(this, VIEW_W - 6, VIEW_H - 12, 'V1.0', { align: 'right', depth: 30 }).setAlpha(0.5);
+    text(this, VIEW_W - 6, VIEW_H - 12, `V${__APP_VERSION__}`, { align: 'right', depth: 30 }).setAlpha(0.5);
 
     this.controls = new Controls(this);
     this.fKey = this.input.keyboard?.addKey('F');

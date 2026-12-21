@@ -67,6 +67,11 @@ Collect coins (100 coins gives an extra life), gems and potions. Open chests and
   you can slide between ◀ and ▶. Anywhere on the right goes to the nearest of JUMP, HIT and POW, so you
   can run and jump at the same time. POW glows when your special power is ready.
 
+## What's new
+
+See the [changelog](CHANGELOG.md) for every update, or the [releases](https://github.com/brooklynkray/the-five-heroes/releases) page.
+The version number shows at the bottom right of the title screen.
+
 ## Support
 
 If you've enjoyed it and you'd like to say thanks, you can [buy me a coffee](https://buymeacoffee.com/brooklynkrm). ☕ It's never expected, and it mostly just covers the costs behind the scenes. Either way, thank you for playing.

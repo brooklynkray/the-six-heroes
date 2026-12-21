@@ -1,0 +1,97 @@
+# Changelog
+
+Every update to The Five Heroes, newest first. Each version is tagged in git and has a
+[release on GitHub](https://github.com/brooklynkray/the-five-heroes/releases). The version number shows
+at the bottom right of the title screen.
+
+Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
+
+## [1.4.0] - 2026-12-21: Fairer, more skilful combat
+
+Fighting should be about skill: a good player can beat every enemy without getting hurt.
+
+**Stomping**
+- Jumping on a skeleton's head no longer hurts you. Before, bouncing off its head counted as walking
+  into it on the very next frame.
+- Stomping now works the same for every enemy, even after a fast fall. Two stomps finish a skeleton.
+- You can bounce off the boss's head for a hit too.
+
+**Skeletons**
+- They warn you before they swing: the sword goes up and they flash red for half a second.
+- Hitting one during its wind-up cancels the swing and staggers it, so striking first wins.
+- Their swords are shorter than the heroes' weapons, and they stand still for a moment after swinging.
+
+**The boss, Grimfrost**
+- Walking into him no longer hurts. Only his charge does, so you can get close enough to hit him.
+- Every ground slam is telegraphed by a red flash and a roar, with a longer wind-up. Jump the shockwaves!
+- He stands still for a moment after each attack: that's your chance.
+- Standing still and spamming attacks gets punished: after five hits in a row he shrugs it off with a quick slam.
+- His health went from 46 to 60 to make up for all this, so it's still a proper boss fight.
+- He drops two hearts each time he changes phase.
+
+**Getting health back**
+- Checkpoints now restore all your hearts, not just one.
+- Enemies drop hearts, skeletons more often, and more often when you're low on health.
+- Every 25 coins also heals a heart (100 coins still gives an extra life).
+
+**Attacking**
+- Sword, hammer and chain attacks now reach above your head, so you can hit a bat as it swoops at you.
+
+**Other**
+- The real version number now shows on the title screen.
+
+## [1.3.0] - 2026-12-21: Help getting to fullscreen on phones
+
+- Opened from Instagram, Facebook, TikTok, Snapchat or another app? Those apps' built-in browsers
+  can't go fullscreen, so the game shows one big **Open in Safari** / **Open in browser** button, plus
+  *Copy link* and *Play here anyway*.
+- On iPhone, where Apple doesn't let web pages go fullscreen, a simple illustrated
+  *Add to Home Screen* guide shows once, with a *Play now* button.
+- The FULLSCREEN option in the menus opens the right guide on those devices.
+- Android phones and iPads are unchanged: the first tap goes fullscreen.
+
+## [1.2.1] - 2026-12-21: Sound on phones, nothing cut off
+
+- **Fixed: no sound on phones.** Phones only allow sound to start when a finger lifts off the screen,
+  but the game was asking when the finger touched down. Sound now starts on the first tap.
+- iPhones and iPads play sound even with the silent switch on, and sound comes back after switching apps.
+- **Fixed: the top of the screen was cut off in fullscreen on phones.** There's now a small safe border
+  for rounded corners and notches, and the game re-measures the screen after going fullscreen or rotating.
+
+## [1.2.0] - 2026-12-21: Better touch controls
+
+- **Fixed: jump sometimes didn't work while running.** Quick taps could be missed between frames; now
+  every tap counts, and you can run and jump with two thumbs at once.
+- Bigger buttons with no dead gaps: the left side of the screen moves (slide between ◀ and ▶), and the
+  right side goes to the nearest of JUMP, HIT and POW. The black bars on wide phones count too.
+- POW glows when your special power is ready.
+- Phones and tablets go fullscreen on the first tap.
+- Signs and How To Play name the right buttons for touch, keyboard or gamepad, so phone players are
+  never told to "press K".
+- The pause and fullscreen buttons no longer overlap.
+- Fixed a crash when an arrow or magic bolt hit an enemy.
+
+## [1.1.0] - 2026-12-21: Support the game
+
+- Added a Buy Me a Coffee option to the title menu, a thank-you link after you win, a Sponsor button on
+  GitHub, and a Support section in the README.
+
+## [1.0.0] - 2026-12-21: First playable version
+
+- Five heroes based on real friends, each with their own weapon and special move: Brooklyn (UK),
+  Floyd (South Africa), Alisha (South Africa), Sofia (Thailand) and Michael (Grenada).
+- Title screen intro, hero select with big portraits, flags, stats and specials.
+- **The Frozen Kingdom**: five areas (Castle Entrance, Frozen Courtyard, Snake Dungeon, Underground
+  Chambers, Grimfrost's Throne) with snakes, skeletons, bats, spiders, icicles, ice and a secret room.
+- Boss fight against Grimfrost, the Frost Troll King, in three phases.
+- Coins, gems, potions, chests, a gate key, checkpoints, lives and scores.
+- Keyboard, gamepad and touch controls; pause menu with volume and fullscreen.
+- All art drawn in code and all music and sound synthesised; no outside assets.
+- Automatic tests, and every update deploys to GitHub Pages.
+
+[1.4.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.4.0
+[1.3.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.3.0
+[1.2.1]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.2.1
+[1.2.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.2.0
+[1.1.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.1.0
+[1.0.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.0.0

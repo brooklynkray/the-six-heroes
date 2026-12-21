@@ -154,7 +154,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.scene.time.delayedCall(60, () => {
         if (!this.alive) return;
         const b = this.body;
-        const area = new Phaser.Geom.Rectangle(dir > 0 ? b.right - 4 : b.left - a.reach + 4, b.top - 4, a.reach, b.height + 8);
+        // tall enough to hit bats swooping at your head, and a little behind you too
+        const area = new Phaser.Geom.Rectangle(dir > 0 ? b.right - 8 : b.left - a.reach, b.top - 18, a.reach + 8, b.height + 22);
         this.world.fx('slash', this.x + dir * 18, this.y - 20, dir < 0);
         const r = this.world.hitEnemies(area, a.damage, a.knockback, dir, 'melee', `atk${seq}`);
         if (r.hits > 0) this.world.hitStop(r.kills > 0 ? 70 : 45);

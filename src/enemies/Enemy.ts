@@ -14,6 +14,8 @@ export interface EnemyHost {
   onEnemyKilled(e: Enemy): void;
   sfx(name: import('../audio/Audio').SfxName): void;
   fx(kind: 'spark' | 'snowburst' | 'dust', x: number, y: number): void;
+  /** Drop a heart pickup that heals the hero. */
+  dropHeart(x: number, y: number): void;
 }
 
 export interface EnemyConfig {

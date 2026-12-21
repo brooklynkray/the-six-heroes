@@ -80,6 +80,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
   private motes!: Phaser.GameObjects.Particles.ParticleEmitter;
   private heroId: HeroId = 'brooklyn';
   private hitStopUntil = 0;
+  private stompGrace: { enemy: Enemy | null; until: number } = { enemy: null, until: 0 };
 
   constructor() {
     super('game');
@@ -547,9 +548,14 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     this.score += e.cfg.score;
     if (e instanceof Boss) {
       this.time.delayedCall(1600, () => this.bossDefeated());
-    } else if (Math.random() < 0.35) {
-      this.dropCoin(e.x, e.y - 10);
+      return;
     }
+    // enemies sometimes drop a heart (skeletons more often), otherwise a coin;
+    // the more hurt you are, the more likely a heart
+    const hurt = 1 - this.player.health / this.player.def.maxHealth;
+    const heartChance = (e instanceof Skeleton ? 0.45 : 0.2) + hurt * 0.25;
+    if (this.player.health < this.player.def.maxHealth && Math.random() < heartChance) this.dropHeart(e.x, e.y - 14);
+    else if (Math.random() < 0.4) this.dropCoin(e.x, e.y - 10);
   }
 
   spawnBossShockwave(x: number, y: number, dir: number): void {
@@ -586,19 +592,34 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
   private touchEnemy(e: Enemy): void {
     const p = this.player;
     if (!p.alive || e.dead) return;
+    const now = this.time.now;
+    // just bounced off this enemy: the overlap that follows is not a hit on you
+    if (this.stompGrace.enemy === e && now < this.stompGrace.until) return;
     const pb = p.body;
-    const falling = pb.velocity.y > 40;
-    const above = pb.bottom <= e.body.top + Math.max(10, pb.velocity.y * 0.04);
-    if (falling && above && e.stompable) {
-      e.takeHit(2, p.facing, 60, `stomp${this.time.now}`);
-      p.bounce(this.controls.held('jump'));
-      this.sfx('stomp');
-      this.fx('dust', p.x, p.y);
-      return;
+    // A stomp: coming down onto it, and the hero's feet were above its head
+    // last frame (checking last frame means fast falls and the frame after the
+    // bounce are handled properly).
+    const wasAbove = pb.prev.y + pb.height <= e.body.prev.y + 8 || pb.bottom <= e.body.top + 6;
+    const goingDown = pb.velocity.y > 0 || pb.y > pb.prev.y;
+    if (wasAbove && goingDown) {
+      const boss = e instanceof Boss;
+      if (e.stompable || boss) {
+        e.takeHit(boss ? 1 : 2, p.facing, boss ? 0 : 60, `stomp${now}`);
+        p.bounce(this.controls.held('jump') || boss);
+        this.stompGrace = { enemy: e, until: now + 300 };
+        this.sfx('stomp');
+        this.fx('dust', p.x, p.y);
+        return;
+      }
     }
     if (p.state === 'special' && (p.def.special.kind === 'shieldBash' || p.def.special.kind === 'jabJabFury')) return;
-    const dmg = e instanceof Boss && e.enraged ? 2 : e.cfg.contact;
-    this.hurtPlayer(dmg, e.x);
+    if (e instanceof Boss) {
+      // walking into the troll just stops you; only his charge hurts
+      if (!e.dangerous) return;
+      this.hurtPlayer(2, e.x);
+      return;
+    }
+    this.hurtPlayer(e.cfg.contact, e.x);
   }
 
   private projectileHit(proj: Phaser.Physics.Arcade.Image, e: Enemy): void {
@@ -621,6 +642,22 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     this.sfx('icicle');
     (hz.getData('shadow') as Phaser.GameObjects.Image | undefined)?.destroy();
     hz.destroy();
+  }
+
+  dropHeart(x: number, y: number): void {
+    const s = this.physics.add.sprite(x, y, 'heart', 0) as unknown as Pickup;
+    this.pickups.add(s);
+    s.kind = 'heart';
+    s.setDepth(DEPTH.pickups).setScale(1.5);
+    const b = s.body as Phaser.Physics.Arcade.Body;
+    b.setAllowGravity(true).setVelocity((Math.random() - 0.5) * 60, -220).setBounce(0.3).setDrag(60, 0);
+    this.physics.add.collider(s, this.layer);
+    this.tweens.add({ targets: s, scale: 1.8, yoyo: true, repeat: -1, duration: 400, ease: 'Sine.easeInOut' });
+    // fades away after a while if not picked up
+    this.time.delayedCall(9000, () => {
+      if (!s.active) return;
+      this.tweens.add({ targets: s, alpha: 0, duration: 1000, onComplete: () => s.destroy() });
+    });
   }
 
   private dropCoin(x: number, y: number): void {
@@ -647,6 +684,20 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
         if (this.coins % 100 === 0) {
           this.lives++;
           this.sfx('checkpoint');
+          this.events.emit('toast', 'EXTRA LIFE!');
+        } else if (this.coins % 25 === 0 && p.health < p.def.maxHealth) {
+          // every 25 coins also heals a heart
+          this.heal(1);
+          this.sfx('potion');
+        }
+        break;
+      case 'heart':
+        if (p.health < p.def.maxHealth) {
+          this.heal(1);
+          this.sfx('potion');
+        } else {
+          this.score += 50;
+          this.sfx('coin');
         }
         break;
       case 'gem':
@@ -855,8 +906,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
         c.sprite.play('checkpoint-wave');
         this.respawn = { x: c.x, y: c.y };
         this.sfx('checkpoint');
-        this.heal(1);
-        this.events.emit('toast', 'CHECKPOINT!');
+        this.heal(this.player.def.maxHealth);
+        this.events.emit('toast', 'CHECKPOINT! HEALTH RESTORED');
       }
     }
   }

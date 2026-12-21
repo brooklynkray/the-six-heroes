@@ -5,6 +5,11 @@
  *   2. (60-25%) adds icicle rain: shadows on the floor show where they fall.
  *   3. (under 25%) enraged: charges across the arena, slams into the wall
  *      and is stunned for a moment. That is your opening.
+ *
+ * Fair by design: walking into him does not hurt (only his charge does),
+ * every slam is telegraphed by a red flash and a roar, he stands still for a
+ * moment after each attack, you can bounce off his head for a hit, and he
+ * drops hearts each time he changes phase.
  */
 import Phaser from 'phaser';
 import { Enemy, type EnemyHost } from './Enemy';
@@ -20,7 +25,7 @@ export interface BossHost extends EnemyHost {
 
 type Move = 'walk' | 'slamWind' | 'slam' | 'throw' | 'roar' | 'chargeWind' | 'charge' | 'stunned' | 'rain';
 
-export const BOSS_HP = 46;
+export const BOSS_HP = 60;
 
 export class Boss extends Enemy {
   declare host: BossHost;
@@ -29,6 +34,8 @@ export class Boss extends Enemy {
   private nextThrow = 0;
   private nextRain = 0;
   private nextSlam = 0;
+  /** times of recent hits, to punish standing still and spamming attacks */
+  private recentHits: number[] = [];
   awake = false;
   phase: 1 | 2 | 3 = 1;
 
@@ -50,6 +57,11 @@ export class Boss extends Enemy {
 
   get enraged(): boolean {
     return this.phase === 3;
+  }
+
+  /** Only the charge hurts on contact; touching him otherwise just pushes you off. */
+  get dangerous(): boolean {
+    return this.move === 'charge';
   }
 
   /** Start the fight (called by the arena trigger). */
@@ -77,15 +89,27 @@ export class Boss extends Enemy {
     const dmg = this.move === 'stunned' ? damage * 2 : damage;
     const hit = super.takeHit(dmg, dir, knock, tag);
     if (hit && !this.dead) {
+      // five hits in a row: he shrugs it off with a quick (but telegraphed) slam
+      const now = this.scene.time.now;
+      this.recentHits = this.recentHits.filter((t) => now - t < 2500);
+      this.recentHits.push(now);
+      if (this.recentHits.length >= 5 && (this.move === 'walk' || this.move === 'throw')) {
+        this.recentHits = [];
+        this.setMove('slamWind', 600);
+        this.play('boss-roar');
+        this.host.sfx('whoosh');
+      }
       const frac = this.hp / BOSS_HP;
       if (this.phase === 1 && frac <= 0.6) {
         this.phase = 2;
+        this.dropHearts(2);
         this.setMove('roar', 1100);
         this.play('boss-roar');
         this.host.sfx('roar');
         this.host.shake(0.01, 600);
       } else if (this.phase === 2 && frac <= 0.25) {
         this.phase = 3;
+        this.dropHearts(2);
         this.setMove('roar', 1200);
         this.play('boss-roar');
         this.host.sfx('roar');
@@ -93,6 +117,14 @@ export class Boss extends Enemy {
       }
     }
     return hit;
+  }
+
+  private dropHearts(n: number): void {
+    const { left, right } = this.host.arena;
+    for (let i = 0; i < n; i++) {
+      const x = Phaser.Math.Clamp(this.x + (i % 2 ? 1 : -1) * (60 + i * 30), left + 24, right - 24);
+      this.host.dropHeart(x, this.y - 70);
+    }
   }
 
   protected onHurt(): void {
@@ -129,7 +161,10 @@ export class Boss extends Enemy {
         return;
       case 'slamWind':
         this.body.setVelocityX(0);
+        // the tell: he flashes red while winding up. Jump when he slams!
+        this.setTint(Math.floor(now / 80) % 2 ? 0xff6060 : 0xffffff);
         if (!busy) {
+          this.clearTint();
           this.play('boss-slam');
           this.scene.time.delayedCall(170, () => {
             if (this.dead) return;
@@ -138,7 +173,8 @@ export class Boss extends Enemy {
             this.host.spawnBossShockwave(this.x + 30, this.y, 1);
             this.host.spawnBossShockwave(this.x - 30, this.y, -1);
           });
-          this.setMove('slam', 700);
+          // stands still after the slam: a safe moment to hit him
+          this.setMove('slam', this.phase === 1 ? 1000 : 800);
         }
         return;
       case 'chargeWind':
@@ -175,14 +211,15 @@ export class Boss extends Enemy {
       return;
     }
     if (now > this.nextSlam && Math.abs(dx) < 150) {
-      this.nextSlam = now + (this.phase === 1 ? 2600 : 2000);
-      this.setMove('slamWind', this.phase === 1 ? 650 : 480);
+      this.nextSlam = now + (this.phase === 1 ? 2300 : 1900);
+      this.setMove('slamWind', this.phase === 1 ? 850 : 650);
       this.play('boss-roar');
+      this.host.sfx('whoosh');
       return;
     }
     if (now > this.nextThrow) {
       this.nextThrow = now + (this.phase === 1 ? 3200 : 2400);
-      this.setMove('throw', 800);
+      this.setMove('throw', 1000);
       this.play('boss-throw');
       this.scene.time.delayedCall(380, () => {
         if (this.dead) return;

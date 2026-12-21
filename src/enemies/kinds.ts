@@ -43,20 +43,39 @@ export class Snake extends Enemy {
   }
 }
 
+/**
+ * Skeleton swordsman. Fair to fight: it winds up for half a second (flashing
+ * red and rattling) before it swings, its sword is shorter than the heroes'
+ * weapons, a hit (or a stomp) interrupts the swing, and it stands still for a
+ * moment after swinging. Strike first, or stomp it, and you take no damage.
+ */
 export class Skeleton extends Enemy {
   private swingAt = 0;
   private busyUntil = 0;
   private nextRattle = 0;
+  private nextAttack = 0;
+
+  static readonly WINDUP_MS = 520;
+  static readonly REACH = 22;
 
   constructor(host: EnemyHost, x: number, y: number) {
     super(host, x, y, {
       texture: 'skeleton',
-      hp: 5,
+      hp: 4,
       contact: 1,
       score: 100,
       body: { w: 16, h: 36, ox: 15, oy: 11 },
-      weight: 0.7,
+      weight: 0.8,
     });
+  }
+
+  protected onHurt(): void {
+    // a hit interrupts the swing and staggers it
+    this.swingAt = 0;
+    this.clearTint();
+    this.busyUntil = this.scene.time.now + 450;
+    this.nextAttack = this.scene.time.now + 700;
+    super.onHurt();
   }
 
   protected think(): void {
@@ -68,27 +87,41 @@ export class Skeleton extends Enemy {
     }
     if (now < this.busyUntil) {
       this.body.setVelocityX(0);
-      // the sword lands mid-animation
-      if (this.swingAt && now >= this.swingAt) {
-        this.swingAt = 0;
-        const reach = new Phaser.Geom.Rectangle(this.facing > 0 ? this.body.right : this.body.left - 30, this.body.top, 30, this.body.height);
-        const p = this.host.player;
-        if (p.alive && Phaser.Geom.Intersects.RectangleToRectangle(reach, new Phaser.Geom.Rectangle(p.body.x, p.body.y, p.body.width, p.body.height))) {
-          this.host.hurtPlayer(1, this.x);
+      if (this.swingAt) {
+        // wind-up tell: flash red until the sword comes down
+        this.setTint(Math.floor(now / 70) % 2 ? 0xff7070 : 0xffffff);
+        // sword raised during the wind-up, mid-swing just before it lands
+        if (now >= this.swingAt - 110) this.setFrame(5);
+        if (now >= this.swingAt) {
+          this.swingAt = 0;
+          this.clearTint();
+          this.setFrame(6);
+          this.host.sfx('sword');
+          const reach = new Phaser.Geom.Rectangle(this.facing > 0 ? this.body.right : this.body.left - Skeleton.REACH, this.body.top + 6, Skeleton.REACH, this.body.height - 6);
+          const p = this.host.player;
+          if (p.alive && Phaser.Geom.Intersects.RectangleToRectangle(reach, new Phaser.Geom.Rectangle(p.body.x, p.body.y, p.body.width, p.body.height))) {
+            this.host.hurtPlayer(1, this.x);
+          }
         }
       }
       return;
     }
-    if (Math.abs(dx) < 46 && Math.abs(dy) < 40 && this.host.player.alive) {
+    if (Math.abs(dx) < 42 && Math.abs(dy) < 30 && this.host.player.alive && now > this.nextAttack) {
       this.facing = dx > 0 ? 1 : -1;
-      this.busyUntil = now + 900;
-      this.swingAt = now + 330;
-      this.play('skeleton-attack', true);
-      this.scene.time.delayedCall(900, () => !this.dead && this.play('skeleton-move', true));
+      this.swingAt = now + Skeleton.WINDUP_MS;
+      // wind-up, swing, then a moment standing still (your chance to hit it)
+      this.busyUntil = this.swingAt + 520;
+      this.nextAttack = this.busyUntil + 400;
+      this.anims.stop();
+      this.setFrame(4);
+      this.host.sfx('skeleton');
+      this.scene.time.delayedCall(this.busyUntil - now, () => !this.dead && this.play('skeleton-move', true));
       return;
     }
     if (Math.abs(dx) < 180 && Math.abs(dy) < 40) this.facing = dx > 0 ? 1 : -1;
-    this.patrol(Math.abs(dx) < 180 ? 55 : 32);
+    // keep a little distance rather than walking into the hero
+    if (Math.abs(dx) < 30 && Math.abs(dy) < 30) this.body.setVelocityX(0);
+    else this.patrol(Math.abs(dx) < 180 ? 50 : 32);
   }
 }
 
