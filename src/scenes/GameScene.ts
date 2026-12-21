@@ -7,7 +7,7 @@ import Phaser from 'phaser';
 import { TILE, DEPTH, VIEW_W, VIEW_H, START_LIVES } from '../config';
 import { levelDef, LEVELS } from '../levels';
 import type { LevelTheme } from '../levels/themes';
-import type { EntityDef, LevelData, Section } from '../levels/types';
+import { SOLID, type EntityDef, type LevelData, type Section } from '../levels/types';
 import { TILE_IDS } from '../art/world';
 import { Player } from '../characters/Player';
 import type { HeroId } from '../characters/definitions';
@@ -56,6 +56,14 @@ const LASER_PERIOD = 2600;
 const LASER_WARN = 0.5;
 const LASER_ON = 0.7;
 
+/** A gate, and the invisible wall above it that reaches the ceiling, so it can't be jumped over. */
+interface Gate {
+  sprite: Phaser.Physics.Arcade.Image;
+  wall: Phaser.GameObjects.Zone | null;
+  boss: boolean;
+  open: boolean;
+}
+
 export class GameScene extends Phaser.Scene implements GameWorld, BossHost, VorlaxHost {
   player!: Player;
   level!: LevelData;
@@ -87,7 +95,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private balls!: Phaser.Physics.Arcade.Group;
   private hazards!: Phaser.Physics.Arcade.Group;
   private pickups!: Phaser.Physics.Arcade.Group;
-  private gates: { sprite: Phaser.Physics.Arcade.Image; boss: boolean; open: boolean }[] = [];
+  private gates: Gate[] = [];
   private icicles: { sprite: Phaser.Physics.Arcade.Image; state: 'hang' | 'shake' | 'fall'; until: number }[] = [];
   private checkpoints: { sprite: Phaser.GameObjects.Sprite; x: number; y: number; on: boolean }[] = [];
   private signs: SignView[] = [];
@@ -96,6 +104,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private bossTriggerX = Infinity;
   /** Invisible wall above the boss gate, so nobody can jump out of the arena. */
   private arenaWall: Phaser.GameObjects.Zone | null = null;
+  private gateToastAt = 0;
   private lifts: Lift[] = [];
   private movers: Mover[] = [];
   private moverGroup!: Phaser.Physics.Arcade.Group;
@@ -141,6 +150,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.exit = null;
     this.boss = null;
     this.arenaWall = null;
+    this.gateToastAt = 0;
     this.section = null;
     this.hitStopUntil = 0;
   }
@@ -369,7 +379,18 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         const boss = e.text === 'boss';
         const g = this.physics.add.staticImage(x, y - 24, 'gate', boss ? 1 : 0).setDepth(DEPTH.tiles + 1);
         if (boss) g.body.enable = false;
-        this.gates.push({ sprite: g as unknown as Phaser.Physics.Arcade.Image, boss, open: boss });
+        // locked gates are only three tiles tall: wall off the gap above them up to the ceiling
+        let wall: Phaser.GameObjects.Zone | null = null;
+        if (!boss) {
+          const gateTop = y - 48;
+          let top = gateTop;
+          while (top > 0 && !SOLID.has(this.cellAt(x, top - 1))) top -= TILE;
+          if (top < gateTop) {
+            wall = this.add.zone(x, (top + gateTop) / 2, TILE, gateTop - top);
+            this.physics.add.existing(wall, true);
+          }
+        }
+        this.gates.push({ sprite: g as unknown as Phaser.Physics.Arcade.Image, wall, boss, open: boss });
         break;
       }
       case 'exit': {
@@ -491,6 +512,10 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       this.physics.add.collider(this.player, g.sprite, () => this.tryOpenGate(g));
       this.physics.add.collider(this.enemies, g.sprite);
       this.physics.add.collider(this.balls, g.sprite);
+      if (g.wall) {
+        this.physics.add.collider(this.player, g.wall, () => this.tryOpenGate(g));
+        this.physics.add.collider(this.balls, g.wall);
+      }
     }
     this.physics.add.collider(this.balls, this.layer);
     // floating platforms: stand on top, jump up through them from below
@@ -1125,8 +1150,12 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     item.destroy();
   }
 
-  private tryOpenGate(g: { sprite: Phaser.Physics.Arcade.Image; boss: boolean; open: boolean }): void {
+  private tryOpenGate(g: Gate): void {
     if (g.open || g.boss) return;
+    const locked = this.coresTotal > 0 ? this.cores < this.coresTotal : !this.hasKey;
+    // pressing against a locked gate says so once, not every frame
+    if (locked && this.time.now < this.gateToastAt) return;
+    this.gateToastAt = this.time.now + 2500;
     if (this.coresTotal > 0) {
       if (this.cores < this.coresTotal) {
         this.events.emit('toast', `THE GATE NEEDS ${this.coresTotal} STAR CORES (YOU HAVE ${this.cores})`);
@@ -1141,6 +1170,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.sfx('gate');
     this.shake(0.004, 500);
     g.sprite.body!.enable = false;
+    if (g.wall) (g.wall.body as Phaser.Physics.Arcade.StaticBody).enable = false;
     this.tweens.add({ targets: g.sprite, y: g.sprite.y - 40, duration: 900, ease: 'Sine.easeOut' });
   }
 
@@ -1171,8 +1201,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
 
   private bossDefeated(): void {
     this.bossActive = false;
-    this.arenaWall?.destroy();
-    this.arenaWall = null;
+    if (this.arenaWall) (this.arenaWall.body as Phaser.Physics.Arcade.StaticBody).enable = false;
     this.score += 2000;
     audio.playMusic(null);
     this.sfx('victory');

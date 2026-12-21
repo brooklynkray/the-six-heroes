@@ -6,6 +6,14 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.8.2] - 2026-12-21: No more jumping over locked gates
+
+The same trick as v1.8.1, on the locked gates: in the tall Frozen Kingdom dungeon you could double-jump right over the locked gate and get to the boss without ever finding the key.
+
+- Every locked gate now has an invisible wall above it, all the way up to the ceiling. No key (or no Star Cores) means no way through.
+- Once you have the key or all 3 cores, the gate opens and the wall goes with it.
+- Pressing against a locked gate now shows its message once, instead of over and over.
+
 ## [1.8.1] - 2026-12-21: No more escaping the boss fight
 
 Found while playing as Mimi: in Vorlax's throne room you could double-jump right over the boss gate and out of the arena. The camera stays locked on the arena during the fight, so your hero vanished off-screen (footballs and all) and there was no way back in.
