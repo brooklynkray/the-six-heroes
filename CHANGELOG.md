@@ -6,6 +6,13 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.8.3] - 2026-12-21: No sneaking over the roof to Vorlax
+
+Found by Brooklyn and Mimi: on Level 2 you could run along the citadel roof, right past the Engine Gate, all the way to the end without the third Star Core. Up there the boss fight started anyway, the camera dropped down to the throne room, and your hero was left on the roof, off-screen.
+
+- **An energy wall on the roof**, right above the Engine Gate. Run into it and it tells you to go back: "THE GATE NEEDS 3 STAR CORES (YOU HAVE 2)". The only way to the throne is through the gate.
+- **The boss fight only starts when you're actually in the throne room**, not walking on the roof above it.
+
 ## [1.8.2] - 2026-12-21: No more jumping over locked gates
 
 The same trick as v1.8.1, on the locked gates: in the tall Frozen Kingdom dungeon you could double-jump right over the locked gate and get to the boss without ever finding the key.
