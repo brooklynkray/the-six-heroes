@@ -14,6 +14,7 @@ import { audio, type SfxName } from '../audio/Audio';
 import { settings, saveSettings } from '../systems/settings';
 import { addPanel } from '../art/textures';
 import { toggleFullscreen, fullscreenLabel } from '../systems/fullscreen';
+import { openSupport } from '../systems/support';
 
 /** Couples stand together: Floyd & Alisha, Brooklyn & Sofia. */
 const LINEUP: HeroId[] = ['floyd', 'alisha', 'brooklyn', 'sofia', 'michael'];
@@ -245,20 +246,28 @@ export class TitleScene extends Phaser.Scene {
   private showMenu(animate: boolean): void {
     this.phase = 'menu';
     if (!animate) audio.playMusic('title');
-    const back = this.add.rectangle(VIEW_W / 2, 172, 214, 96, 0x0b0d26, 0.62).setStrokeStyle(1, 0xf4c542, 0.7).setDepth(28);
+    const back = this.add.rectangle(VIEW_W / 2, 176, 214, 106, 0x0b0d26, 0.62).setStrokeStyle(1, 0xf4c542, 0.7).setDepth(28);
     this.menu = new Menu(this, VIEW_W / 2, 132, [
       { label: 'START ADVENTURE', onSelect: () => this.go('select') },
       { label: 'HOW TO PLAY', onSelect: () => this.showHelp() },
       { label: () => `MUSIC  < ${Math.round(settings().music * 10)} >`, onAdjust: (d) => this.adjust('music', d) },
       { label: () => `SOUND  < ${Math.round(settings().sfx * 10)} >`, onAdjust: (d) => this.adjust('sfx', d) },
       { label: () => fullscreenLabel(this), onSelect: () => { toggleFullscreen(this); this.time.delayedCall(300, () => this.menu?.refresh()); } },
-    ], { gap: 17, depth: 29 });
+      { label: 'BUY ME A COFFEE', onSelect: () => this.support() },
+    ], { gap: 16, depth: 29 });
     this.menu.enabled = false;
     this.time.delayedCall(250, () => this.menu && (this.menu.enabled = true));
     if (animate) {
       back.setScale(1, 0);
       this.tweens.add({ targets: back, scaleY: 1, duration: 220, ease: 'Back.easeOut' });
     }
+  }
+
+  private support(): void {
+    if (openSupport()) return;
+    // pop-up blocked (some browsers block it from a key press): show the address instead
+    const t = text(this, VIEW_W / 2, 222, 'BUYMEACOFFEE.COM/BROOKLYNKRM', { font: 'gold', align: 'center', depth: 31 });
+    this.time.delayedCall(4000, () => t.destroy());
   }
 
   private adjust(key: 'music' | 'sfx', d: -1 | 1): void {

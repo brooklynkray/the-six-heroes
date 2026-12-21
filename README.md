@@ -1,9 +1,17 @@
 # The Five Heroes
 
+<p align="center">
+  <a href="https://brooklynkray.github.io/the-five-heroes/"><img src="https://img.shields.io/badge/%E2%96%B6-play%20in%20your%20browser-2ea44f" alt="play in your browser"></a>
+  <a href="https://buymeacoffee.com/brooklynkrm"><img src="https://img.shields.io/badge/%E2%98%95-buy%20me%20a%20coffee-ffdd00" alt="buy me a coffee"></a>
+</p>
+
 A medieval fantasy pixel-art platformer starring five friends.
 Pick your hero, battle through **The Frozen Kingdom** and defeat **Grimfrost, the Frost Troll King**.
 
 **▶ Play it in your browser:** https://brooklynkray.github.io/the-five-heroes/
+
+<p align="center"><sub>Free to play, no sign-up, works on phones, tablets and computers ·
+  <a href="https://buymeacoffee.com/brooklynkrm">support the project ☕</a></sub></p>
 
 ![Title screen](docs/screenshots/title.png)
 
@@ -48,6 +56,10 @@ Collect coins (100 coins gives an extra life), gems and potions. Open chests and
 
 **Fullscreen on phones and iPad:** on Android and iPad, use *Fullscreen* in the menu. On iPhone, tap
 *Share → Add to Home Screen*. The game then opens fullscreen like an app.
+
+## Support
+
+If you've enjoyed it and you'd like to say thanks, you can [buy me a coffee](https://buymeacoffee.com/brooklynkrm). ☕ It's never expected, and it mostly just covers the costs behind the scenes. Either way, thank you for playing.
 
 ## Development
 

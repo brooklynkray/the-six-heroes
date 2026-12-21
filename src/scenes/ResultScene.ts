@@ -8,6 +8,7 @@ import { audio } from '../audio/Audio';
 import { settings, saveSettings } from '../systems/settings';
 import { HEROES } from '../characters/definitions';
 import type { RunStats } from './GameScene';
+import { openSupport } from '../systems/support';
 
 export function formatTime(ms: number): string {
   const s = Math.floor(ms / 1000);
@@ -71,6 +72,14 @@ export class ResultScene extends Phaser.Scene {
       { label: 'CHOOSE ANOTHER HERO', onSelect: () => this.scene.start('select') },
       { label: 'TITLE SCREEN', onSelect: () => this.scene.start('title') },
     ], { gap: 18 });
+    if (won) {
+      // a small, optional thank-you link
+      const sup = text(this, VIEW_W / 2, VIEW_H - 14, 'ENJOYED IT? BUY ME A COFFEE', { font: 'ice', align: 'center' }).setAlpha(0.85);
+      sup.setInteractive({ useHandCursor: true });
+      sup.on('pointerover', () => sup.setFont('font-gold'));
+      sup.on('pointerout', () => sup.setFont('font-ice'));
+      sup.on('pointerup', () => openSupport());
+    }
     this.controls = new Controls(this);
     this.cameras.main.fadeIn(500);
     audio.playMusic(won ? 'title' : null);
