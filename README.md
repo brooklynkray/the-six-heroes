@@ -58,8 +58,11 @@ Collect coins (100 coins gives an extra life), gems and potions. Open chests and
 
 - **Turn the device sideways.** The first tap on the title screen switches to fullscreen (Android and iPad).
   If you leave fullscreen, tap the ⛶ button at the top right, next to pause.
-- **iPhone:** Safari can't make web pages fullscreen, so tap *Share → Add to Home Screen*. The game then
-  opens fullscreen like an app.
+- **iPhone:** Apple doesn't let web pages go fullscreen, so the game shows a short illustrated guide
+  the first time: tap *Share → Add to Home Screen*, then open it from the home screen and it plays
+  fullscreen like an app.
+- **Opened from Instagram, Facebook, TikTok or another app?** Those apps' built-in browsers can't do
+  fullscreen, so the game offers a one-tap **Open in Safari / Open in browser** button (plus Copy link).
 - **Use a thumb on each side.** Anywhere on the left of the screen (even the black bar) moves you, and
   you can slide between ◀ and ▶. Anywhere on the right goes to the nearest of JUMP, HIT and POW, so you
   can run and jump at the same time. POW glows when your special power is ready.

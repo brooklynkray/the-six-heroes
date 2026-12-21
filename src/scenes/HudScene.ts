@@ -14,6 +14,7 @@ import { settings } from '../systems/settings';
 import { audio } from '../audio/Audio';
 import { BOSS_HP } from '../enemies/Boss';
 import { toggleFullscreen, canFullscreen } from '../systems/fullscreen';
+import { fullscreenHelp, showGuide } from '../ui/fullscreenGuide';
 
 export class HudScene extends Phaser.Scene {
   private gs!: GameScene;
@@ -76,7 +77,8 @@ export class HudScene extends Phaser.Scene {
     if (touchOn) this.touch = new TouchControls(this);
 
     // fullscreen button (next to the touch pause button on phones and tablets)
-    if (canFullscreen(this)) {
+    const help = fullscreenHelp();
+    if (canFullscreen(this) || help) {
       const fx = touchOn ? TOUCH_PAUSE.x - 38 : VIEW_W - 26;
       const fy = touchOn ? TOUCH_PAUSE.y : 42;
       const w = touchOn ? 28 : 22;
@@ -95,7 +97,15 @@ export class HudScene extends Phaser.Scene {
         icon.lineTo(fx + sx * a - sx * 4, fy + sy * b);
         icon.strokePath();
       }
-      fs.on('pointerup', () => toggleFullscreen(this));
+      fs.on('pointerup', () => {
+        if (!help) {
+          toggleFullscreen(this);
+          return;
+        }
+        // iPhone / in-app browser: pause the game and show how to go fullscreen
+        if (!g.levelDone && !this.scene.isPaused('game')) g.openPause();
+        showGuide(help);
+      });
     }
     this.input.keyboard?.on('keydown-F', () => toggleFullscreen(this));
     this.input.keyboard?.on('keydown-M', () => audio.toggleMute());

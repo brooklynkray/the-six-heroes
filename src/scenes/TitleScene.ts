@@ -13,7 +13,8 @@ import { text } from '../ui/text';
 import { audio, type SfxName } from '../audio/Audio';
 import { settings, saveSettings } from '../systems/settings';
 import { addPanel } from '../art/textures';
-import { toggleFullscreen, fullscreenLabel, autoFullscreen, needsHomeScreenTip } from '../systems/fullscreen';
+import { toggleFullscreen, fullscreenLabel, fullscreenAction, autoFullscreen, fullscreenTip } from '../systems/fullscreen';
+import { guideNeeded, guideOpen, showGuide, whenGuideClosed } from '../ui/fullscreenGuide';
 import { openSupport } from '../systems/support';
 
 /** Couples stand together: Floyd & Alisha, Brooklyn & Sofia. */
@@ -40,6 +41,7 @@ export class TitleScene extends Phaser.Scene {
   private ribbon!: Phaser.GameObjects.Image;
   private subtitle!: Phaser.GameObjects.BitmapText;
   private pressStart!: Phaser.GameObjects.BitmapText;
+  private tip: Phaser.GameObjects.BitmapText | null = null;
   private phase: 'intro' | 'press' | 'menu' | 'leaving' = 'intro';
   private fKey?: Phaser.Input.Keyboard.Key;
 
@@ -69,9 +71,9 @@ export class TitleScene extends Phaser.Scene {
     this.input.on('pointerdown', () => this.onAnyPress());
     // phones and tablets: the first tap also switches to fullscreen
     this.input.on('pointerup', () => autoFullscreen(this));
-    if (needsHomeScreenTip(this)) {
-      text(this, VIEW_W / 2, VIEW_H - 12, 'FULLSCREEN: TAP SHARE, THEN ADD TO HOME SCREEN', { font: 'ice', align: 'center', depth: 30 }).setAlpha(0.85);
-    }
+    // shown under TAP TO START on iPhones and in apps' built-in browsers
+    const tip = fullscreenTip(this);
+    this.tip = tip ? text(this, VIEW_W / 2, 190, tip, { font: 'ice', align: 'center', depth: 30 }).setVisible(false) : null;
 
     this.time.addEvent({ delay: 2600, loop: true, callback: () => this.randomShowOff() });
     this.time.addEvent({ delay: 380, loop: true, callback: () => this.twinkle() });
@@ -81,7 +83,18 @@ export class TitleScene extends Phaser.Scene {
       this.setFinal();
       this.showMenu(false);
     } else {
-      this.playIntro();
+      // iPhone or an app's built-in browser: first show how to play fullscreen,
+      // and hold the intro back until the player closes that
+      const guide = guideNeeded();
+      if (guide) showGuide(guide);
+      if (guideOpen()) {
+        this.cameras.main.setAlpha(0);
+        void whenGuideClosed().then(() => {
+          if (!this.scene.isActive()) return;
+          this.cameras.main.setAlpha(1);
+          this.playIntro();
+        });
+      } else this.playIntro();
     }
   }
 
@@ -220,15 +233,18 @@ export class TitleScene extends Phaser.Scene {
     if (this.phase !== 'intro') return;
     this.phase = 'press';
     this.pressStart.setVisible(true);
+    this.tip?.setVisible(true);
   }
 
   private onAnyPress(): void {
+    if (guideOpen()) return;
     audio.unlock();
     if (this.phase === 'intro') {
       // skip the intro; a short pause so the same press does not also start
       this.phase = 'leaving';
       this.setFinal();
       this.pressStart.setVisible(true);
+      this.tip?.setVisible(true);
       this.time.delayedCall(200, () => (this.phase = 'press'));
       return;
     }
@@ -239,6 +255,7 @@ export class TitleScene extends Phaser.Scene {
     this.phase = 'leaving';
     TitleScene.introPlayed = true;
     this.pressStart.setVisible(false);
+    this.tip?.setVisible(false);
     audio.sfx('sting');
     this.cameras.main.flash(300, 255, 240, 200);
     this.cameras.main.shake(200, 0.006);
@@ -257,7 +274,7 @@ export class TitleScene extends Phaser.Scene {
       { label: 'HOW TO PLAY', onSelect: () => this.showHelp() },
       { label: () => `MUSIC  < ${Math.round(settings().music * 10)} >`, onAdjust: (d) => this.adjust('music', d) },
       { label: () => `SOUND  < ${Math.round(settings().sfx * 10)} >`, onAdjust: (d) => this.adjust('sfx', d) },
-      { label: () => fullscreenLabel(this), onSelect: () => { toggleFullscreen(this); this.time.delayedCall(300, () => this.menu?.refresh()); } },
+      { label: () => fullscreenLabel(this), onSelect: () => { fullscreenAction(this); this.time.delayedCall(300, () => this.menu?.refresh()); } },
       { label: 'BUY ME A COFFEE', onSelect: () => this.support() },
     ], { gap: 16, depth: 29 });
     this.menu.enabled = false;

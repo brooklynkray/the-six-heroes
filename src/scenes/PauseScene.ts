@@ -6,7 +6,7 @@ import { text } from '../ui/text';
 import { addPanel } from '../art/textures';
 import { audio } from '../audio/Audio';
 import { settings, saveSettings } from '../systems/settings';
-import { toggleFullscreen, fullscreenLabel } from '../systems/fullscreen';
+import { fullscreenAction, fullscreenLabel } from '../systems/fullscreen';
 
 /** Pause menu: resume, volume, fullscreen, restart or quit. */
 export class PauseScene extends Phaser.Scene {
@@ -33,7 +33,7 @@ export class PauseScene extends Phaser.Scene {
       { label: () => `MUSIC < ${Math.round(settings().music * 10)} >`, onAdjust: (d) => vol('music', d) },
       { label: () => `SOUND < ${Math.round(settings().sfx * 10)} >`, onAdjust: (d) => vol('sfx', d) },
       { label: () => (settings().muted ? 'UNMUTE' : 'MUTE ALL'), onSelect: () => { audio.toggleMute(); this.menu.refresh(); } },
-      { label: () => fullscreenLabel(this), onSelect: () => { toggleFullscreen(this); this.time.delayedCall(300, () => this.menu.refresh()); } },
+      { label: () => fullscreenLabel(this), onSelect: () => { fullscreenAction(this); this.time.delayedCall(300, () => this.menu.refresh()); } },
       { label: 'RESTART LEVEL', onSelect: () => this.restart() },
       { label: 'QUIT TO TITLE', onSelect: () => this.quit() },
     ], { gap: 18 });
