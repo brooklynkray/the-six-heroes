@@ -23,6 +23,10 @@ export interface GameWorld {
   /** `aim`: turn towards an enemy roughly ahead (the normal attack, not the volley). */
   spawnArrow(x: number, y: number, vx: number, vy: number, damage: number, aim?: boolean): void;
   spawnBolt(x: number, y: number, dir: number, damage: number, range: number): void;
+  /** Mimi's football: kicked towards an enemy ahead, bounces, rebounds off whoever it hits. */
+  spawnBall(x: number, y: number, dir: number, damage: number, speed: number): void;
+  /** Mimi's Hat-Trick: three blazing shots, each chasing a different enemy. */
+  spawnHatTrick(x: number, y: number, dir: number, damage: number): void;
   fx(kind: 'spark' | 'slash' | 'dust' | 'puff' | 'shockwave' | 'ring-lotus' | 'ring-frost' | 'snowburst' | 'plasma' | 'heal', x: number, y: number, flip?: boolean): void;
   shake(intensity: number, ms: number): void;
   hitStop(ms: number): void;

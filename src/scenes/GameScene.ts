@@ -70,6 +70,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
   private fakeLayer!: Phaser.Tilemaps.TilemapLayer;
   private enemies!: Phaser.GameObjects.Group;
   private projectiles!: Phaser.Physics.Arcade.Group;
+  /** Mimi's footballs */
+  private balls!: Phaser.Physics.Arcade.Group;
   private hazards!: Phaser.Physics.Arcade.Group;
   private pickups!: Phaser.Physics.Arcade.Group;
   private gates: { sprite: Phaser.Physics.Arcade.Image; boss: boolean; open: boolean }[] = [];
@@ -134,6 +136,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
 
     this.enemies = this.add.group();
     this.projectiles = this.physics.add.group({ allowGravity: false });
+    this.balls = this.physics.add.group();
     this.hazards = this.physics.add.group();
     this.pickups = this.physics.add.group({ allowGravity: false });
 
@@ -414,7 +417,14 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     for (const g of this.gates) {
       this.physics.add.collider(this.player, g.sprite, () => this.tryOpenGate(g));
       this.physics.add.collider(this.enemies, g.sprite);
+      this.physics.add.collider(this.balls, g.sprite);
     }
+    this.physics.add.collider(this.balls, this.layer);
+    this.physics.add.overlap(this.balls, this.enemies, (a, b) => {
+      const e = (a instanceof Enemy ? a : b) as Enemy;
+      const ball = (a instanceof Enemy ? b : a) as Phaser.Physics.Arcade.Image;
+      this.ballHit(ball, e);
+    });
     this.physics.add.collider(this.projectiles, this.layer, (proj) => this.killProjectile(proj as Phaser.Physics.Arcade.Image));
     this.physics.add.overlap(this.player, this.pickups, (_p, item) => this.collect(item as Pickup));
     this.physics.add.overlap(this.player, this.enemies, (a, b) => {
@@ -487,12 +497,12 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
    * The nearest living enemy in front (dir) within `range` pixels and within
    * `cone` radians of straight ahead. Used for aim assist and homing magic.
    */
-  private findTarget(x: number, y: number, dir: number, range: number, cone: number, skip?: Enemy): Enemy | null {
+  private findTarget(x: number, y: number, dir: number, range: number, cone: number, skip?: Enemy | Set<Enemy>): Enemy | null {
     let best: Enemy | null = null;
     let bestD = Infinity;
     for (const o of this.enemies.getChildren()) {
       const e = o as Enemy;
-      if (e.dead || !e.body || e === skip || !e.visible) continue;
+      if (e.dead || !e.body || !e.visible || (skip instanceof Set ? skip.has(e) : e === skip)) continue;
       if (e instanceof Boss && !e.awake) continue;
       const tx = e.body.center.x - x;
       const ty = e.body.center.y - y;
@@ -542,6 +552,110 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     (b.body as Phaser.Physics.Arcade.Body).setCircle(6, 2, 2);
     const glow = this.add.image(x, y, 'glow-pink').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.projectiles - 1).setScale(0.6);
     b.setData('glow', glow);
+  }
+
+  spawnBall(x: number, y: number, dir: number, damage: number, speed: number): void {
+    const g = this.physics.world.gravity.y;
+    let vx = dir * speed;
+    let vy = -150;
+    // aim assist: a low drive along the ground, or a lob up to a bat
+    const t = this.findTarget(x, y, dir, 320, 1.1);
+    if (t) {
+      const tx = t.body.center.x - x;
+      const ty = t.body.center.y - y;
+      const time = Math.max(0.15, Math.abs(tx) / speed);
+      vy = Phaser.Math.Clamp((ty - 0.5 * g * time * time) / time, -560, 60);
+    }
+    const now = this.time.now;
+    const b = this.balls.create(x, y, 'football') as Phaser.Physics.Arcade.Image;
+    b.setDepth(DEPTH.projectiles);
+    const body = b.body as Phaser.Physics.Arcade.Body;
+    body.setCircle(5, 1, 1).setBounce(0.6, 0.6).setVelocity(vx, vy);
+    b.setData({ damage, born: now, life: 2400, hits: 0, tag: `ball${now}${Math.random()}` });
+    this.tweens.add({ targets: b, angle: 360 * dir, duration: 500, repeat: -1 });
+  }
+
+  spawnHatTrick(x: number, y: number, dir: number, damage: number): void {
+    const chosen = new Set<Enemy>();
+    for (let i = 0; i < 3; i++) {
+      const t = this.findTarget(x, y, dir, 380, 1.3, chosen);
+      if (t) chosen.add(t);
+    }
+    const targets = [...chosen];
+    for (let i = 0; i < 3; i++) {
+      const now = this.time.now;
+      const ang = (i - 1) * 0.22;
+      const b = this.balls.create(x, y - i * 2, 'football') as Phaser.Physics.Arcade.Image;
+      b.setDepth(DEPTH.projectiles).setScale(1.3);
+      const body = b.body as Phaser.Physics.Arcade.Body;
+      body.setAllowGravity(false).setCircle(5, 1, 1).setVelocity(Math.cos(ang) * dir * 330, Math.sin(ang) * 330);
+      const glow = this.add.image(x, y, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.projectiles - 1).setScale(0.6);
+      b.setData({ damage, born: now, life: 2000, hits: 0, power: true, target: targets[i] ?? null, dir, glow, tag: `hat${now}${i}${Math.random()}` });
+      this.tweens.add({ targets: b, angle: 360 * dir, duration: 300, repeat: -1 });
+    }
+  }
+
+  private ballHit(ball: Phaser.Physics.Arcade.Image, e: Enemy): void {
+    if (!ball.active || e.dead) return;
+    const body = ball.body as Phaser.Physics.Arcade.Body;
+    const hits = ball.getData('hits') as number;
+    const power = !!ball.getData('power');
+    const dir = body.velocity.x >= 0 ? 1 : -1;
+    // the rebound hit is a lighter touch than the strike
+    const dmg = hits === 0 ? ball.getData('damage') : 1;
+    if (!e.takeHit(dmg, dir, power ? 200 : 130, `${ball.getData('tag')}-${hits}`)) return;
+    if (e.dead) this.goal(e);
+    // one rebound at most, and none off a boss
+    if (power || hits >= 1 || e instanceof Boss) {
+      this.fx('spark', ball.x, ball.y);
+      this.killBall(ball);
+      return;
+    }
+    // it bounces back off them, ready for another go
+    ball.setData('hits', hits + 1);
+    body.setVelocity(-body.velocity.x * 0.5, -230);
+  }
+
+  private killBall(ball: Phaser.Physics.Arcade.Image): void {
+    (ball.getData('glow') as Phaser.GameObjects.Image | undefined)?.destroy();
+    ball.destroy();
+  }
+
+  /** Mimi scores: a GOAL! pops up and the crowd goes wild. */
+  private goal(e: Enemy): void {
+    this.score += 50;
+    this.sfx('goal');
+    const t = text(this, e.x, e.y - 30, e instanceof Boss ? 'WHAT A GOAL!' : 'GOAL!', { font: 'gold', align: 'center', depth: DEPTH.fx + 6, scale: 2 });
+    this.tweens.add({ targets: t, y: t.y - 26, alpha: 0, delay: 350, duration: 800, onComplete: () => t.destroy() });
+  }
+
+  private updateBalls(dtMs: number): void {
+    const now = this.time.now;
+    for (const o of [...this.balls.getChildren()]) {
+      const b = o as Phaser.Physics.Arcade.Image;
+      if (!b.active) continue;
+      if (now - b.getData('born') > b.getData('life')) {
+        this.fx('dust', b.x, b.y);
+        this.killBall(b);
+        continue;
+      }
+      const glow = b.getData('glow') as Phaser.GameObjects.Image | undefined;
+      if (glow) glow.setPosition(b.x, b.y);
+      if (b.getData('power')) {
+        let t = b.getData('target') as Enemy | null;
+        if (t && (t.dead || !t.active)) {
+          t = this.findTarget(b.x, b.y, b.getData('dir'), 260, 1.4);
+          b.setData('target', t);
+        }
+        if (!t) continue;
+        const body = b.body as Phaser.Physics.Arcade.Body;
+        const want = Math.atan2(t.body.center.y - b.y, t.body.center.x - b.x);
+        const cur = Math.atan2(body.velocity.y, body.velocity.x);
+        const turn = 10 * (dtMs / 1000);
+        const next = cur + Phaser.Math.Clamp(Phaser.Math.Angle.Wrap(want - cur), -turn, turn);
+        body.setVelocity(Math.cos(next) * 330, Math.sin(next) * 330);
+      }
+    }
   }
 
   /** Steer homing bolts towards their target, picking a new one if it dies. */
@@ -991,6 +1105,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     }
     this.updateIcicles();
     this.updateProjectiles(dt);
+    this.updateBalls(dt);
     this.updateSigns();
     this.updateBackgrounds();
     // look a little ahead in the direction the hero faces

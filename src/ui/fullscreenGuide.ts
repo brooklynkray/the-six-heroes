@@ -145,7 +145,7 @@ export function showGuide(kind: GuideKind): void {
       <ol class="fh-steps">
         <li><span class="fh-num">1</span><span>Tap the Share button</span><span class="fh-icon">${SHARE_ICON}</span><span>in Safari<br><small>(or tap ••• first)</small></span></li>
         <li><span class="fh-num">2</span><span>Tap</span><span class="fh-icon">${ADD_ICON}</span><span>"Add to Home Screen"</span></li>
-        <li><span class="fh-num">3</span><span>Open THE FIVE HEROES from your home screen. It plays full screen, like an app!</span></li>
+        <li><span class="fh-num">3</span><span>Open THE SIX HEROES from your home screen. It plays full screen, like an app!</span></li>
       </ol>`;
     buttons.appendChild(button('PLAY NOW', false, () => close(kind)));
     panel.appendChild(buttons);

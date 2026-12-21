@@ -1,13 +1,13 @@
 /**
- * The five heroes. Gameplay numbers, abilities and identity live here, art
+ * The six heroes. Gameplay numbers, abilities and identity live here, art
  * lives in art/heroes.ts, behaviour in characters/Player.ts. Adding a sixth
  * hero means one entry here and one design in art/heroes.ts.
  */
-export type HeroId = 'brooklyn' | 'floyd' | 'alisha' | 'sofia' | 'michael';
+export type HeroId = 'brooklyn' | 'floyd' | 'alisha' | 'sofia' | 'michael' | 'mimi';
 
-export type AttackKind = 'melee' | 'arrow' | 'magic';
+export type AttackKind = 'melee' | 'arrow' | 'magic' | 'ball';
 
-export type SpecialKind = 'shieldBash' | 'groundSmash' | 'arrowVolley' | 'lotusNova' | 'jabJabFury';
+export type SpecialKind = 'shieldBash' | 'groundSmash' | 'arrowVolley' | 'lotusNova' | 'jabJabFury' | 'hatTrick';
 
 export interface HeroDef {
   id: HeroId;
@@ -170,9 +170,33 @@ export const HEROES: Record<HeroId, HeroDef> = {
     bars: { power: 4, speed: 3, health: 4, range: 3 },
     body: { w: 16, h: 36 },
   },
+  mimi: {
+    id: 'mimi',
+    name: 'Mimi',
+    title: 'The Top Baller',
+    homeland: 'uk',
+    homelandName: 'England',
+    blurb: [
+      'Captain, top baller and true',
+      'English football kid. Kicks a',
+      'ball that seeks out enemies,',
+      'bounces back, and scores GOALS!',
+    ],
+    maxHealth: 5,
+    speed: 172,
+    attack: { kind: 'ball', damage: 2, reach: 290, cooldownMs: 380, knockback: 130 },
+    special: {
+      kind: 'hatTrick',
+      name: 'Hat-Trick',
+      description: 'Three blazing power shots, each one chasing down a different enemy.',
+      cooldownMs: 4200,
+    },
+    bars: { power: 3, speed: 5, health: 3, range: 4 },
+    body: { w: 14, h: 32 },
+  },
 };
 
-export const HERO_ORDER: HeroId[] = ['brooklyn', 'floyd', 'alisha', 'sofia', 'michael'];
+export const HERO_ORDER: HeroId[] = ['brooklyn', 'floyd', 'alisha', 'sofia', 'michael', 'mimi'];
 
 export function isHeroId(v: unknown): v is HeroId {
   return typeof v === 'string' && (HERO_ORDER as string[]).includes(v);

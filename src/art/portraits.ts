@@ -55,6 +55,8 @@ interface Look {
   browThick?: number;
   softLid?: boolean;
   profile?: Profile;
+  /** a child: no make-up, a toothy grin, freckles */
+  child?: boolean;
 }
 
 const LOOKS: Record<HeroId, Look> = {
@@ -63,6 +65,7 @@ const LOOKS: Record<HeroId, Look> = {
   alisha: { skin: 0xa8684a, woman: true, scale: 1, iris: 0x3a1e12, brow: 0x1e1210, lip: 0xc04468, eyeW: 5.8, eyeH: 3.9, noseLen: 10, browThick: 2 },
   sofia: { skin: 0xe2ad86, woman: true, scale: 0.97, iris: 0x2a1610, brow: 0x1a1012, lip: 0xd8475a, eyeW: 6.2, eyeH: 2.9, noseLen: 7, browThick: 1, softLid: true, profile: ROUND },
   michael: { skin: 0x2c3358, woman: false, scale: 0.98, iris: 0x1a1a1a, brow: 0x0e0e14, lip: 0x5a2030, shades: true },
+  mimi: { skin: 0xf2c6a6, woman: true, child: true, scale: 0.94, iris: 0x5a88bc, brow: 0xb89558, lip: 0xd87a7a, eyeW: 5.6, eyeH: 3.5, noseLen: 7, browThick: 1, profile: ROUND },
 };
 
 /** Five tones: deep shadow, shadow, base, light, highlight. */
@@ -182,7 +185,7 @@ function drawEye(c: Ctx, ex: number, ey: number, side: -1 | 1): void {
     if (look.woman) p.set(ex + dx, top - (Math.abs(dx) < ew - 1 ? 0 : 0), lash);
     if (look.woman && dx * side > 0) p.set(ex + dx, top + 1, p.get(ex + dx, top + 1) === 0xf6f0ea ? mix(lash, 0xf6f0ea, 0.6) : p.get(ex + dx, top + 1));
   }
-  if (look.woman) {
+  if (look.woman && !look.child) {
     // thick winged lash line and flicks at the outer corner
     const ox = ex + side * Math.ceil(ew);
     p.set(ox + side, ey - 2, lash);
@@ -260,6 +263,21 @@ function drawMouth(c: Ctx): void {
     p.set(CX - 7, my - 1, 0x0a0a12);
     p.set(CX + 7, my - 1, 0x0a0a12);
     p.hline(CX - 3, CX + 3, my + 3, 0x7a2838);
+    return;
+  }
+  if (look.child) {
+    // the big toothy grin from her photos
+    const dark = 0x6a1a24;
+    p.ellipse(CX, my + 1, 6.5, 2.6, dark);
+    p.hline(CX - 5, CX + 5, my, 0xffffff);
+    p.hline(CX - 4, CX + 4, my + 1, 0xf4efe8);
+    p.set(CX - 7, my - 1, mix(look.lip, 0x200010, 0.3));
+    p.set(CX + 7, my - 1, mix(look.lip, 0x200010, 0.3));
+    p.hline(CX - 4, CX + 4, my - 1, look.lip);
+    p.hline(CX - 3, CX + 3, my + 3, look.lip);
+    p.hline(CX - 2, CX + 2, my + 5, sk[1]);
+    // freckles across the nose and cheeks
+    for (const [fx, fy] of [[-8, 44], [-5, 45], [-11, 46], [6, 45], [9, 44], [12, 46], [-2, 43], [3, 43]]) p.set(CX + fx, fy, mix(sk[2], 0xa8683c, 0.4));
     return;
   }
   if (look.woman) {
@@ -479,6 +497,52 @@ function hairSofia(c: Ctx): void {
   }
 }
 
+const MIMI_HAIR = [0x8a6a2e, 0xb8944a, 0xdcbc6a, 0xf0d890, 0xfff4c8];
+
+/** Her ponytail falls forward over one shoulder (behind the face and neck). */
+function ponytailMimi(c: Ctx): void {
+  const { p } = c;
+  const h = MIMI_HAIR;
+  for (let y = 30; y <= 86; y++) {
+    const t = (y - 30) / 56;
+    const x0 = CX + 15 + t * 8;
+    const w = 5 * (1 - t * 0.55);
+    for (let x = Math.floor(x0 - w); x <= x0 + w; x++) {
+      const strand = (x * 3 + y) % 5;
+      p.set(x, y, strand === 0 ? h[1] : x < x0 - w * 0.3 ? h[3] : h[2]);
+    }
+  }
+  p.set(CX + 22, 87, h[1]);
+}
+
+function hairMimi(c: Ctx): void {
+  // blonde, pulled back into a ponytail with a red band, wisps by the ears
+  const { p } = c;
+  const h = MIMI_HAIR;
+  for (let y = 10; y <= 40; y++) {
+    const w = c.w(Math.max(18, y)) + 1.5;
+    for (let x = Math.floor(CX - w); x <= CX + w; x++) {
+      const nx = (x - CX) / w;
+      // a smoothly rounded crown
+      if (y < 15 && Math.abs(nx) > Math.sqrt(Math.max(0, 1 - ((15 - y) / 6) ** 2))) continue;
+      const hairline = 20 + Math.pow(Math.abs(nx), 1.6) * 16;
+      if (y > hairline) continue;
+      // strands combed back towards the crown
+      const strand = (Math.round(x + (y - 7) * nx * 0.9)) % 4;
+      let t = strand === 0 ? 1 : 2;
+      if (nx < 0 && nx > -0.75 && y < 22 && y > 9) t = 3;
+      p.set(x, y, h[t]);
+    }
+  }
+  // loose wisps in front of the ears
+  p.line(CX - 17, 30, CX - 18, 44, h[2]);
+  p.line(CX + 17, 30, CX + 18, 42, h[2]);
+  p.set(CX - 16, 32, h[3]);
+  // red hair band at the back, just peeking out
+  p.hline(CX + 13, CX + 16, 25, 0xd4202c);
+  p.hline(CX + 13, CX + 16, 26, 0xa0141e);
+}
+
 function hairMichael(c: Ctx): void {
   // Jab Jab: horned headpiece over short twists, red band, green aviators, painted face
   const { p } = c;
@@ -687,6 +751,33 @@ function outfit(c: Ctx): void {
       for (let y = 88; y < 96; y++) p.set(CX + 18 - (y - 88) * 0.2, y, red[1]);
       break;
     }
+    case 'mimi': {
+      // red football shirt with a white V collar and trim, England badge, captain's armband
+      const red = ramp(0xd4202c, 0x3a0010, 0xffd0c8);
+      shoulders(c, 27, 70, [red[0], red[1], red[2], red[3]], 0);
+      // V neck with white trim
+      p.poly([CX - 7, 70, CX + 7, 70, CX, 81], sk[2]);
+      p.line(CX - 8, 70, CX, 82, 0xf6f6f6);
+      p.line(CX + 8, 70, CX, 82, 0xf6f6f6);
+      p.line(CX - 9, 70, CX - 1, 82, 0xd8d8e0);
+      // white piping over the shoulders
+      p.line(CX - 14, 71, CX - 26, 77, 0xf6f6f6);
+      p.line(CX + 14, 71, CX + 26, 77, 0xf6f6f6);
+      // England badge: white shield, red cross
+      p.poly([CX + 8, 83, CX + 15, 83, CX + 15, 88, CX + 11.5, 91, CX + 8, 88], 0xf8f8f8);
+      p.hline(CX + 9, CX + 14, 86, 0xc8102e);
+      p.vline(CX + 11, 84, 89, 0xc8102e);
+      p.vline(CX + 12, 84, 89, 0xc8102e);
+      // captain's armband on her arm
+      p.rect(CX - 29, 86, 6, 5, 0xf4d020);
+      p.vline(CX - 27, 87, 89, 0x1a1a20);
+      p.hline(CX - 27, CX - 26, 87, 0x1a1a20);
+      p.hline(CX - 27, CX - 26, 89, 0x1a1a20);
+      // folds
+      p.line(CX - 16, 90, CX - 10, 96, red[1]);
+      p.line(CX + 6, 94, CX + 16, 90, red[1]);
+      break;
+    }
     case 'michael': {
       // powerful painted chest, chains, padlock, Grenada colours
       shoulders(c, 41, 70, sk, 14);
@@ -727,6 +818,11 @@ export function drawPortrait(id: HeroId): Pix {
   const base: Ctx = { p, id, look, sk, w: (y) => halfWidth(profile, y, look.scale) };
   const DROP = 6;
 
+  if (id === 'mimi') {
+    const back = new Pix(PORTRAIT_W, PORTRAIT_H);
+    ponytailMimi({ ...base, p: back });
+    p.blit(back, 0, DROP);
+  }
   if (id === 'alisha') {
     // her bob sits behind the face, neck and shoulders
     const back = new Pix(PORTRAIT_W, PORTRAIT_H);
@@ -763,6 +859,7 @@ export function drawPortrait(id: HeroId): Pix {
     }
     case 'sofia': hairSofia(c); break;
     case 'michael': hairMichael(c); break;
+    case 'mimi': hairMimi(c); break;
   }
   p.blit(head, 0, DROP);
 
@@ -772,6 +869,15 @@ export function drawPortrait(id: HeroId): Pix {
   for (let y = 70; y < PORTRAIT_H; y++) for (let x = 0; x < PORTRAIT_W; x++) {
     const v = top.get(x, y);
     if (v !== -1 && !sk.includes(v)) p.set(x, y, v);
+  }
+  if (id === 'mimi') {
+    // the ponytail lies over her shoulder, in front of the shirt
+    const tail = new Pix(PORTRAIT_W, PORTRAIT_H);
+    ponytailMimi({ ...base, p: tail });
+    for (let y = 58; y < PORTRAIT_H; y++) for (let x = 0; x < PORTRAIT_W; x++) {
+      const v = tail.get(x, y - DROP);
+      if (v !== -1) p.set(x, y, v);
+    }
   }
   p.outline(OUT);
   return p;

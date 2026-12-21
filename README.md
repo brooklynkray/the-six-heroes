@@ -1,15 +1,15 @@
-# The Five Heroes
+# The Six Heroes
 
 <p align="center">
-  <a href="https://brooklynkray.github.io/the-five-heroes/"><img src="https://img.shields.io/badge/%E2%96%B6-play%20in%20your%20browser-2ea44f" alt="play in your browser"></a>
+  <a href="https://brooklynkray.github.io/the-six-heroes/"><img src="https://img.shields.io/badge/%E2%96%B6-play%20in%20your%20browser-2ea44f" alt="play in your browser"></a>
   <a href="https://buymeacoffee.com/brooklynkrm"><img src="https://img.shields.io/badge/%E2%98%95-buy%20me%20a%20coffee-ffdd00" alt="buy me a coffee"></a>
 </p>
 
-A medieval fantasy pixel-art platformer starring five friends.
+A medieval fantasy pixel-art platformer starring six heroes: five friends and Mimi, the youngest hero, who helped make the game.
 Pick your hero, battle through **The Frozen Kingdom** to defeat **Grimfrost, the Frost Troll King**, then travel to
 **The Star Citadel**, a castle floating in space, to face **Vorlax, the Star Devourer**.
 
-**▶ Play it in your browser:** https://brooklynkray.github.io/the-five-heroes/
+**▶ Play it in your browser:** https://brooklynkray.github.io/the-six-heroes/
 
 <p align="center"><sub>Free to play, no sign-up, works on phones, tablets and computers ·
   <a href="https://buymeacoffee.com/brooklynkrm">support the project ☕</a></sub></p>
@@ -31,6 +31,7 @@ Pick your hero, battle through **The Frozen Kingdom** to defeat **Grimfrost, the
 | **Alisha** | 🇿🇦 South Africa | Fast archer who fights from range. | **Arrow Storm**: five arrows at once |
 | **Sofia** | 🇹🇭 Thailand | Lotus mage whose magic bolts home in on enemies. | **Lotus Nova**: a blast of light that also heals her |
 | **Michael** | 🇬🇩 Grenada | Jab Jab warrior from the Spice Isle, painted and wrapped in chains. | **Jab Jab Fury**: whirls his chains in a storm around him |
+| **Mimi** | 🏴󠁧󠁢󠁥󠁮󠁧󠁿 England | The Top Baller. Captain, true English football kid. Kicks a ball that seeks out enemies and bounces back. Every kill is a **GOAL!** | **Hat-Trick**: three blazing shots, each chasing down a different enemy |
 
 Michael's look is inspired by **Jab Jab**, the J'ouvert carnival tradition of Grenada. The dark paint, horns and
 broken chains celebrate freedom and resistance to slavery. He is a hero, never a villain.
@@ -83,7 +84,7 @@ Collect coins (25 coins heal a heart, 100 give an extra life), gems and potions.
 
 ## What's new
 
-See the [changelog](CHANGELOG.md) for every update, or the [releases](https://github.com/brooklynkray/the-five-heroes/releases) page.
+See the [changelog](CHANGELOG.md) for every update, or the [releases](https://github.com/brooklynkray/the-six-heroes/releases) page.
 The version number shows at the bottom right of the title screen.
 
 ## Support

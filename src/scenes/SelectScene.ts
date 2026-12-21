@@ -1,7 +1,7 @@
 /**
  * Character select: the "that's me!" screen. A big framed portrait of the
  * chosen hero, their animated sprite showing off on a pedestal, flag,
- * stats and special move, and a row of all five portraits to browse.
+ * stats and special move, and a row of all the portraits to browse.
  */
 import Phaser from 'phaser';
 import { VIEW_W, VIEW_H } from '../config';
@@ -14,7 +14,7 @@ import { settings, saveSettings } from '../systems/settings';
 import { autoFullscreen } from '../systems/fullscreen';
 
 /** Backdrop colour behind each portrait, from their outfit and homeland. */
-const ACCENT: Record<HeroId, number> = { brooklyn: 0x2f4f8a, floyd: 0x1f6a46, alisha: 0x8a3768, sofia: 0x4e2a7e, michael: 0x7a1622 };
+const ACCENT: Record<HeroId, number> = { brooklyn: 0x2f4f8a, floyd: 0x1f6a46, alisha: 0x8a3768, sofia: 0x4e2a7e, michael: 0x7a1622, mimi: 0xa8121e };
 
 const STAT_COLORS: Record<string, number> = { power: 0xe8344a, speed: 0x4ad6ff, health: 0x5ae07a, range: 0xf4c542 };
 
@@ -74,12 +74,13 @@ export class SelectScene extends Phaser.Scene {
     this.add.image(468, 152, addPanel(this, 324, 220));
     this.info = this.add.container(0, 0);
 
-    // --- thumbnails of all five
+    // --- thumbnails of every hero, centred between the < and > buttons
+    const n = HERO_ORDER.length;
     HERO_ORDER.forEach((id, i) => {
-      const x = 196 + i * 62;
+      const x = Math.round(327 + (i - (n - 1) / 2) * 52);
       const y = 316;
-      const glow = this.add.rectangle(x, y, 54, 62, 0xf4c542, 0).setStrokeStyle(2, 0xf4c542, 0);
-      const frame = this.add.image(x, y, addPanel(this, 52, 60, 0x202448));
+      const glow = this.add.rectangle(x, y, 50, 62, 0xf4c542, 0).setStrokeStyle(2, 0xf4c542, 0);
+      const frame = this.add.image(x, y, addPanel(this, 48, 60, 0x202448));
       const img = this.add.image(x, y - 1, `portrait-${id}`).setScale(0.5).setCrop(0, 0, 80, 92);
       for (const o of [frame, img]) {
         o.setInteractive({ useHandCursor: true });
@@ -97,8 +98,8 @@ export class SelectScene extends Phaser.Scene {
       b.on('pointerout', () => t.setFont('font-gold'));
       return b;
     };
-    mkBtn(150, 316, '<', () => this.choose((this.index + 4) % 5));
-    mkBtn(VIEW_W - 136, 316, '>', () => this.choose((this.index + 1) % 5));
+    mkBtn(150, 316, '<', () => this.choose((this.index + HERO_ORDER.length - 1) % HERO_ORDER.length));
+    mkBtn(VIEW_W - 136, 316, '>', () => this.choose((this.index + 1) % HERO_ORDER.length));
     mkBtn(VIEW_W - 64, 316, 'START!', () => this.confirm(), 74);
     mkBtn(48, 316, 'BACK', () => this.back(), 60);
 
@@ -204,8 +205,8 @@ export class SelectScene extends Phaser.Scene {
   update(): void {
     this.controls.update();
     const c = this.controls;
-    if (c.pressed('left')) this.choose((this.index + 4) % 5);
-    if (c.pressed('right')) this.choose((this.index + 1) % 5);
+    if (c.pressed('left')) this.choose((this.index + HERO_ORDER.length - 1) % HERO_ORDER.length);
+    if (c.pressed('right')) this.choose((this.index + 1) % HERO_ORDER.length);
     if (c.pressed('confirm')) this.confirm();
     if (c.pressed('back')) this.back();
   }

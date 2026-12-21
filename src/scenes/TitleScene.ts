@@ -1,6 +1,6 @@
 /**
  * Title screen. First launch plays a short intro: lightning, the logo slams
- * down, the ribbon unrolls and the five heroes leap onto the snowy ridge one
+ * down, the ribbon unrolls and the six heroes leap onto the snowy ridge one
  * by one. "Press start" then fires a heroic chord, every hero shows off their
  * special move, and the main menu appears. Tap a hero to make them show off.
  */
@@ -17,9 +17,9 @@ import { toggleFullscreen, fullscreenLabel, fullscreenAction, autoFullscreen, fu
 import { guideNeeded, guideOpen, showGuide, whenGuideClosed } from '../ui/fullscreenGuide';
 import { openSupport } from '../systems/support';
 
-/** Couples stand together: Floyd & Alisha, Brooklyn & Sofia. */
-const LINEUP: HeroId[] = ['floyd', 'alisha', 'brooklyn', 'sofia', 'michael'];
-const SPECIAL_SFX: Record<HeroId, SfxName> = { brooklyn: 'shield', floyd: 'smash', alisha: 'volley', sofia: 'nova', michael: 'fury' };
+/** Couples stand together (Floyd & Alisha, Brooklyn & Sofia), Mimi beside her dad. */
+const LINEUP: HeroId[] = ['floyd', 'alisha', 'mimi', 'brooklyn', 'sofia', 'michael'];
+const SPECIAL_SFX: Record<HeroId, SfxName> = { brooklyn: 'shield', floyd: 'smash', alisha: 'volley', sofia: 'nova', michael: 'fury', mimi: 'goal' };
 const FEET_Y = 330;
 const LOGO_Y = 50;
 
@@ -136,10 +136,11 @@ export class TitleScene extends Phaser.Scene {
 
   private buildHeroes(): void {
     LINEUP.forEach((id, i) => {
-      const x = VIEW_W / 2 + (i - 2) * 102;
+      const mid = (LINEUP.length - 1) / 2;
+      const x = Math.round(VIEW_W / 2 + (i - mid) * 92);
       const shadow = this.add.image(x, FEET_Y + 1, 'shadow').setScale(2.2, 1.4).setAlpha(0.5).setDepth(5);
-      const sprite = this.add.sprite(x, FEET_Y, `hero-${id}`).setOrigin(0.5, 1).setScale(2).setDepth(6 + (i === 2 ? 1 : 0));
-      sprite.setFlipX(i > 2);
+      const sprite = this.add.sprite(x, FEET_Y, `hero-${id}`).setOrigin(0.5, 1).setScale(2).setDepth(6);
+      sprite.setFlipX(i > mid);
       sprite.play(`${id}-idle`);
       sprite.setInteractive({ useHandCursor: true });
       const tag = text(this, x, FEET_Y + 8, HEROES[id].name, { font: 'gold', align: 'center', depth: 8 });

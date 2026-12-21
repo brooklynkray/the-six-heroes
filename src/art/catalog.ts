@@ -57,6 +57,7 @@ export function catalog(): CatalogEntry[] {
   out.push(frames('arrow', [W.arrowFrame()]));
   out.push(frames('bolt', W.boltFrames()));
   out.push(frames('boulder', [W.boulderFrame()]));
+  out.push(frames('football', [W.footballFrame()]));
   out.push(frames('shockwave', W.shockwaveFrames()));
   out.push(frames('slash', W.slashFrames()));
   out.push(frames('spark', W.sparkFrames()));

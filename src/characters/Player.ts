@@ -64,7 +64,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   get invulnerable(): boolean {
-    return this.scene.time.now < this.invulnUntil || this.state === 'special' && this.def.special.kind !== 'lotusNova' && this.def.special.kind !== 'arrowVolley';
+    return this.scene.time.now < this.invulnUntil || this.state === 'special' && this.def.special.kind !== 'lotusNova' && this.def.special.kind !== 'arrowVolley' && this.def.special.kind !== 'hatTrick';
   }
 
   /** 0..1 how charged the special is. */
@@ -187,6 +187,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         if (r.hits > 0) this.world.hitStop(power ? 110 : r.kills > 0 ? 70 : 45);
         if (power && r.hits > 0) this.world.shake(0.008, 140);
       });
+    } else if (a.kind === 'ball') {
+      // the kick connects on the second frame
+      this.scene.time.delayedCall(70, () => {
+        if (!this.alive) return;
+        this.world.spawnBall(this.x + dir * 12, this.y - 8, dir, a.damage, a.reach);
+        this.world.sfx('kick');
+      });
     } else if (a.kind === 'arrow') {
       this.scene.time.delayedCall(90, () => {
         if (!this.alive) return;
@@ -236,6 +243,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
             this.world.spawnArrow(this.x + dir * 14, this.y - 24, Math.cos(ang) * dir * 400, Math.sin(ang) * 400, this.def.attack.damage + 1);
           }
           this.world.sfx('volley');
+        });
+        break;
+      case 'hatTrick':
+        this.stateUntil = now + 420;
+        this.scene.time.delayedCall(110, () => {
+          if (!this.alive) return;
+          this.world.spawnHatTrick(this.x + dir * 12, this.y - 10, dir, this.def.attack.damage + 1);
+          this.world.sfx('kick');
+          this.world.shake(0.004, 120);
         });
         break;
       case 'lotusNova':

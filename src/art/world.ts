@@ -334,6 +334,16 @@ export function boltFrames(): Pix[] {
   });
 }
 
+/** Mimi's football. */
+export function footballFrame(): Pix {
+  const p = new Pix(12, 12);
+  p.ellipse(6, 6, 5, 5, 0xf6f6f6);
+  for (const [x, y] of [[6, 6], [5, 6], [6, 5], [3, 3], [9, 3], [2, 8], [10, 8], [6, 10]]) p.set(x, y, 0x18181e);
+  p.set(4, 3, 0xffffff);
+  p.outline(OUTLINE);
+  return p;
+}
+
 export function boulderFrame(): Pix {
   const p = new Pix(20, 20);
   const ic = ramp(0x8fcfee, 0x1a3a6a, 0xffffff);

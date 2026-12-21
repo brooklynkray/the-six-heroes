@@ -1,10 +1,30 @@
 # Changelog
 
-Every update to The Five Heroes, newest first. Each version is tagged in git and has a
-[release on GitHub](https://github.com/brooklynkray/the-five-heroes/releases). The version number shows
+Every update to The Six Heroes (called The Five Heroes until v1.7.0), newest first. Each version is tagged in git and has a
+[release on GitHub](https://github.com/brooklynkray/the-six-heroes/releases). The version number shows
 at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
+
+## [1.7.0] - 2026-12-21: Mimi joins, and the game becomes The Six Heroes
+
+**New hero: Mimi, The Top Baller**
+- The sixth hero, and the youngest: a true English football kid who has been helping to make the game.
+- Kit in Man United red with white trim, a little England badge, the captain's armband, white shorts,
+  red socks and white boots. Blonde ponytail, and the big grin from her photos.
+- **Kick:** she kicks a football that aims itself at the nearest enemy in front, driven along the ground or
+  lobbed up at a bat. It bounces off whoever it hits and rebounds for a second touch.
+- **GOAL!** Every enemy she finishes with the ball scores a goal, with a crowd roar and a referee's whistle.
+  Finish a boss and it's **WHAT A GOAL!**
+- **Special, Hat-Trick:** three blazing power shots, each one chasing down a different enemy.
+- Keepy-uppies while she waits, dribbling when she runs, and a proper kicking animation.
+- Joint-fastest runner in the game, with 5 hearts and good range.
+
+**The Six Heroes**
+- The game is now called **The Six Heroes**: new logo, page title and phone home-screen name.
+- The title screen lineup has all six, with Mimi next to her dad, and the hero select screen fits six.
+- The game has a new web address: https://brooklynkray.github.io/the-six-heroes/ (the old link still works
+  and sends you to the new one).
 
 ## [1.6.0] - 2026-12-21: Level 2, The Star Citadel, and Brooklyn the Knight
 
@@ -132,11 +152,12 @@ Fighting should be about skill: a good player can beat every enemy without getti
 - All art drawn in code and all music and sound synthesised; no outside assets.
 - Automatic tests, and every update deploys to GitHub Pages.
 
-[1.6.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.6.0
-[1.5.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.5.0
-[1.4.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.4.0
-[1.3.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.3.0
-[1.2.1]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.2.1
-[1.2.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.2.0
-[1.1.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.1.0
-[1.0.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.0.0
+[1.7.0]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.7.0
+[1.6.0]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.6.0
+[1.5.0]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.5.0
+[1.4.0]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.4.0
+[1.3.0]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.3.0
+[1.2.1]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.2.1
+[1.2.0]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.2.0
+[1.1.0]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.1.0
+[1.0.0]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.0.0

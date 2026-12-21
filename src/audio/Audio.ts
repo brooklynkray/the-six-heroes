@@ -7,7 +7,7 @@ import { settings, saveSettings } from '../systems/settings';
 import { THEMES, parseLine, type Theme } from './music';
 
 export type SfxName =
-  | 'thunder' | 'sting' | 'whoosh' | 'thud' | 'doubleJump'
+  | 'thunder' | 'sting' | 'whoosh' | 'thud' | 'doubleJump' | 'kick' | 'goal'
   | 'jump' | 'land' | 'coin' | 'gem' | 'hit' | 'hurt' | 'die' | 'enemyDie'
   | 'sword' | 'hammer' | 'arrow' | 'magic' | 'chain' | 'shield' | 'smash' | 'volley' | 'nova' | 'fury'
   | 'potion' | 'key' | 'chest' | 'checkpoint' | 'gate' | 'roar' | 'slam' | 'icicle' | 'stomp'
@@ -252,6 +252,15 @@ class AudioEngine {
         break;
       case 'whoosh': this.hiss(0.35, 0.25, 1800, 'bandpass'); break;
       case 'thud': this.tone(110, 0.16, 'square', 0.25, 45); this.hiss(0.12, 0.25, 700); break;
+      // a solid boot on leather
+      case 'kick': this.tone(190, 0.09, 'triangle', 0.45, 70); this.hiss(0.05, 0.3, 1400); break;
+      // the crowd goes wild: a roar swelling up, and a referee's whistle
+      case 'goal':
+        this.hiss(0.9, 0.22, 900, 'bandpass');
+        this.hiss(0.7, 0.16, 2200, 'bandpass', 0.08);
+        this.tone(2400, 0.14, 'sine', 0.12, 2600, 0.05);
+        this.tone(2400, 0.22, 'sine', 0.12, 2700, 0.24);
+        break;
       case 'doubleJump': this.tone(520, 0.12, 'square', 0.16, 1040); this.hiss(0.1, 0.12, 5000, 'highpass'); break;
       case 'jump': this.tone(300, 0.14, 'square', 0.18, 620); break;
       case 'land': this.hiss(0.06, 0.18, 900); break;

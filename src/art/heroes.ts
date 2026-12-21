@@ -47,6 +47,8 @@ interface Pose {
   shieldFront?: boolean;
   bowDraw?: number;
   spin?: number;
+  /** Mimi's football: [x offset from the body centre, height off the ground] */
+  ball?: P;
   sway: number;
 }
 
@@ -67,7 +69,7 @@ interface Design {
   legW: number;
   pants: Color;
   boots: Color | null;
-  weapon: 'sword' | 'hammer' | 'bow' | 'staff' | 'chain';
+  weapon: 'sword' | 'hammer' | 'bow' | 'staff' | 'chain' | 'ball';
 }
 
 const DESIGNS: Record<HeroId, Design> = {
@@ -76,7 +78,15 @@ const DESIGNS: Record<HeroId, Design> = {
   alisha: { skin: 0xb0714f, hair: 0x231816, eye: 0x2e1a12, torsoW: 12, armW: 3, legW: 4, pants: 0x5a2d4c, boots: 0x7a4a2c, weapon: 'bow' },
   sofia: { skin: 0xe6b28c, hair: 0x1c1416, eye: 0x2a1812, torsoW: 12, armW: 3, legW: 4, pants: 0xb51f37, boots: 0xe0b04a, weapon: 'staff' },
   michael: { skin: 0x262b47, hair: 0x101016, eye: 0x1a1a1a, torsoW: 23, armW: 6, legW: 7, pants: 0x121218, boots: null, weapon: 'chain' },
+  // the legs are her red football socks; white shorts are drawn with the torso
+  mimi: { skin: 0xf2c6a6, hair: 0xe2c072, eye: 0x5a88bc, torsoW: 11, armW: 3, legW: 4, pants: 0xd4202c, boots: 0xf2f2f4, weapon: 'ball' },
 };
+
+/** Sleeve colours over the upper arm. */
+const SLEEVES: Partial<Record<HeroId, Color>> = { alisha: 0xee86b0, mimi: 0xd4202c };
+
+/** Who gets the softer face, big lashed eyes and no stubble shading. */
+const GIRLS: ReadonlySet<HeroId> = new Set(['alisha', 'sofia', 'mimi']);
 
 // ---------------------------------------------------------------------------
 // Poses
@@ -181,6 +191,28 @@ function attackPoses(w: Design['weapon']): Pose[] {
     });
     return out;
   }
+  if (w === 'ball') {
+    // a proper kick: plant, swing the leg through, follow through high
+    const steps: [P, P, number, P | undefined][] = [
+      [[-5, 3], [-3, 0], -1, [9, 0]],
+      [[9, 4], [-4, 0], 1, [13, 3]],
+      [[10, 9], [-3, 0], 2, undefined],
+      [[5, 2], [-4, 0], 0, undefined],
+    ];
+    steps.forEach(([ff, bf, lean, ball], i) => {
+      const p = base();
+      p.fFoot = ff;
+      p.bFoot = bf;
+      p.lean = lean;
+      p.ball = ball;
+      // arms out for balance
+      p.fHand = [-5, 5];
+      p.bHand = [5, 4];
+      p.face = i === 1 ? 'shout' : 'normal';
+      out.push(p);
+    });
+    return out;
+  }
   // swinging weapons: sword, hammer, chain
   const steps: [P, number, number][] = [
     [[-1, -2], -2.4, -1],
@@ -262,6 +294,22 @@ function specialPoses(id: HeroId): Pose[] {
         p.face = 'shout';
         p.sway = [1, 2, -2, -1][i];
         break;
+      case 'mimi':
+        // Hat-Trick: a big power strike, then arms up to celebrate
+        if (i < 2) {
+          p.fFoot = i === 0 ? [-5, 4] : [10, 8];
+          p.bFoot = [-3, 0];
+          p.lean = i === 0 ? -1 : 2;
+          p.ball = i === 0 ? [10, 2] : undefined;
+          p.fHand = [-5, 4];
+          p.bHand = [5, 3];
+        } else {
+          p.fHand = [3, -9];
+          p.bHand = [-3, -9];
+          p.bob = i === 2 ? -2 : -1;
+        }
+        p.face = 'shout';
+        break;
       case 'michael':
         p.spin = (i / 4) * Math.PI * 2;
         p.fHand = [7, 3];
@@ -279,9 +327,19 @@ function specialPoses(id: HeroId): Pose[] {
 
 export function heroPoses(id: HeroId): Pose[] {
   const d = DESIGNS[id];
+  const idle = idlePoses();
+  const run = runPoses();
+  if (id === 'mimi') {
+    // keepy-uppies while she waits, the ball at her feet when she runs
+    idle.forEach((p, i) => {
+      p.ball = [7, [1, 5, 9, 5][i]];
+      p.fFoot = [5, [2, 1, 0, 1][i]];
+    });
+    run.forEach((p, i) => (p.ball = [11, [0, 1, 0, 0, 1, 0][i]]));
+  }
   return [
-    ...idlePoses(),
-    ...runPoses(),
+    ...idle,
+    ...run,
     jumpPose(),
     fallPose(),
     ...attackPoses(d.weapon),
@@ -332,8 +390,16 @@ function drawLeg(r: Rig, hip: P, foot: P, front: boolean): void {
   const pants = ramp(d.pants);
   const col = front ? pants[2] : pants[1];
   const knee = limb(p, hip, foot, d.legW, col, foot[1] < GROUND ? -2 : -0.6);
+  if (r.id === 'mimi') {
+    // red socks stop just below the knee: bare thigh and knee above them
+    const kx = knee[0] + (foot[0] - knee[0]) * 0.25;
+    const ky = knee[1] + (foot[1] - knee[1]) * 0.25;
+    p.thick(hip[0], hip[1], knee[0], knee[1], d.legW, front ? r.skin[2] : r.skin[1]);
+    p.thick(knee[0], knee[1], kx, ky, d.legW, front ? r.skin[2] : r.skin[1]);
+    p.thick(kx, ky, kx, ky, d.legW, 0xf4f4f4); // white sock top
+  }
   // highlight down the front of the shin and thigh
-  if (front) {
+  if (front && r.id !== 'mimi') {
     p.line(hip[0] + 1, hip[1] + 1, knee[0] + 1, knee[1], pants[3]);
   }
   const fx = foot[0];
@@ -345,6 +411,13 @@ function drawLeg(r: Rig, hip: P, foot: P, front: boolean): void {
     p.rect(fx - 2, fy - 1, d.legW + 2, 2, bc);
     p.hline(fx - 2, fx + d.legW - 1, fy - 4, front ? boot[3] : boot[2]);
     p.hline(fx - 2, fx + d.legW - 1, fy, boot[0]);
+    if (r.id === 'mimi') {
+      // white boots with a red flash and dark studs
+      p.set(fx, fy - 2, 0xd4202c);
+      p.set(fx + 1, fy - 2, 0xd4202c);
+      p.set(fx - 1, fy, 0x2a2a30);
+      p.set(fx + 2, fy, 0x2a2a30);
+    }
   } else {
     // bare painted foot (Michael)
     p.rect(fx - 2, fy - 1, d.legW + 2, 2, front ? r.skin[2] : r.skin[1]);
@@ -414,6 +487,12 @@ function drawArm(r: Rig, sh: P, hand: P, front: boolean, sleeve: Color | null, s
     p.set(wx, wy - 1, lb[3]);
   } else if (id === 'sofia') {
     p.thick(wx, wy, wx, wy, d.armW, 0xf2c14e);
+  }
+  if (id === 'mimi' && front) {
+    // captain's armband just below the sleeve
+    const ax = Math.round(sh[0] + (elbow[0] - sh[0]) * 1.05);
+    const ay = Math.round(sh[1] + (elbow[1] - sh[1]) * 1.05);
+    p.thick(ax, ay, ax, ay, d.armW - 1, 0xf4d020);
   }
 }
 
@@ -600,6 +679,32 @@ function drawTorso(r: Rig): void {
       p.blit(layer, 0, 0);
       break;
     }
+    case 'mimi': {
+      // red football shirt (Man United red, with England white trim),
+      // a little St George cross badge, white shorts
+      const red = ramp(0xd4202c);
+      layer.poly(torsoPoly(L, tw, tw - 1, r.shY, r.hipY), red[2]);
+      shadeTorso(L, red[3], red[1], r.shY, r.hipY);
+      // white V collar
+      layer.line(r.tx - 2, r.shY, r.tx, r.shY + 3, 0xf4f4f4);
+      layer.line(r.tx + 2, r.shY, r.tx, r.shY + 3, 0xf4f4f4);
+      layer.set(r.tx, r.shY + 1, r.skin[2]);
+      layer.set(r.tx - 1, r.shY, r.skin[2]);
+      layer.set(r.tx + 1, r.shY, r.skin[2]);
+      // England badge: white with a red cross
+      layer.rect(r.tx + 1, r.shY + 4, 3, 3, 0xf8f8f8);
+      layer.set(r.tx + 2, r.shY + 4, 0xc8102e);
+      layer.set(r.tx + 2, r.shY + 5, 0xc8102e);
+      layer.set(r.tx + 2, r.shY + 6, 0xc8102e);
+      layer.set(r.tx + 1, r.shY + 5, 0xc8102e);
+      layer.set(r.tx + 3, r.shY + 5, 0xc8102e);
+      // white shorts
+      const wht = ramp(0xeeeef2);
+      layer.rect(r.tx - tw / 2 - r.pose.lean * 0.5, r.hipY - 1, tw, 3, wht[2]);
+      layer.hline(r.tx - tw / 2 - r.pose.lean * 0.5, r.tx + tw / 2 - 1 - r.pose.lean * 0.5, r.hipY + 1, wht[1]);
+      p.blit(layer, 0, 0);
+      break;
+    }
     case 'michael': {
       // painted bare torso, crossed chains, Grenada-colour sash, black shorts
       layer.poly([r.tx - tw / 2 + 3, r.shY + 2, r.tx - 1, r.shY - 3, r.tx + 5, r.shY - 3, r.tx + tw / 2 - 3, r.shY + 2], r.skin[1]);
@@ -663,6 +768,15 @@ function drawHead(r: Rig): void {
     // chin-length bob, back mass
     p.ellipse(hx - 2, hy + 1, 8, 7.5, hair[1]);
   }
+  if (id === 'mimi') {
+    // blonde ponytail swinging behind, tied with a red band
+    const s = r.pose.sway;
+    p.thick(hx - 7, hy - 4, hx - 11 - s, hy + 1, 3, hair[2]);
+    p.thick(hx - 11 - s, hy + 1, hx - 12 - s * 2, hy + 7, 2, hair[1]);
+    p.set(hx - 12 - s * 2, hy + 8, hair[1]);
+    p.set(hx - 8, hy - 4, 0xd4202c);
+    p.set(hx - 8, hy - 3, 0xd4202c);
+  }
 
   // --- head shape (slightly squarer jaw for the men)
   p.ellipse(hx, hy, 8, 7.5, sk[2]);
@@ -671,7 +785,7 @@ function drawHead(r: Rig): void {
   }
   // shading: underside and back of head darker, forehead highlight.
   // The women get only a soft rim, never a dark lower face (it reads as a beard).
-  const woman = id === 'alisha' || id === 'sofia';
+  const woman = GIRLS.has(id);
   for (let y = hy - 8; y <= hy + 8; y++) {
     for (let x = hx - 9; x <= hx + 9; x++) {
       if (p.get(x, y) !== sk[2]) continue;
@@ -689,7 +803,7 @@ function drawHead(r: Rig): void {
   p.set(hx + 6, hy - 1, sk[3]);
   // nose
   p.set(hx + 8, hy + 1, sk[2]);
-  p.set(hx + 8, hy + 2, id === 'alisha' || id === 'sofia' ? sk[2] : sk[1]);
+  p.set(hx + 8, hy + 2, GIRLS.has(id) ? sk[2] : sk[1]);
   // ear (the women's hair covers theirs)
   if (id !== 'alisha' && id !== 'sofia') {
     p.rect(hx - 3, hy, 2, 3, sk[1]);
@@ -725,7 +839,7 @@ function drawHead(r: Rig): void {
   // --- eyes
   const ey = hy - 1;
   const eyes: number[] = [hx + 1, hx + 5];
-  const girl = id === 'alisha' || id === 'sofia';
+  const girl = GIRLS.has(id);
   for (const ex of eyes) {
     if (face === 'blink') {
       p.hline(ex, ex + (girl ? 2 : 1), ey + 1, 0x2a1a1a);
@@ -786,6 +900,15 @@ function drawHead(r: Rig): void {
     p.hline(hx + 3, hx + 7, my, 0xffffff);
     p.set(hx + 3, my - 1, 0x0b0b14);
     p.hline(hx + 4, hx + 6, my + 1, 0x7a1f2a);
+  } else if (id === 'mimi') {
+    // her big toothy grin, as in both photos
+    p.hline(hx + 3, hx + 6, my, 0xffffff);
+    p.hline(hx + 3, hx + 6, my + 1, 0xb84a50);
+    p.set(hx + 2, my - 1, 0xb84a50);
+    p.set(hx + 7, my - 1, 0xb84a50);
+    // a few freckles
+    p.set(hx + 2, hy + 2, mix(sk[2], 0xa86a40, 0.45));
+    p.set(hx + 6, hy + 1, mix(sk[2], 0xa86a40, 0.45));
   } else if (id === 'alisha' || id === 'sofia') {
     // fuller lips with a little shine
     const lip = id === 'alisha' ? 0xe0567e : 0xe8506a;
@@ -877,6 +1000,24 @@ function drawHead(r: Rig): void {
       p.set(hx + 2, hy - 9, 0xf2c14e);
       p.set(hx + 2, hy - 10, 0xfff0a0);
       p.hline(hx, hx + 4, hy - 8, 0xf2c14e);
+      break;
+    }
+    case 'mimi': {
+      // blonde hair pulled back off the face, a few loose wisps at the temple
+      for (let y = hy - 9; y <= hy + 1; y++) {
+        for (let x = hx - 9; x <= hx + 8; x++) {
+          const nx = (x - hx) / 8.6;
+          const ny = (y - hy + 0.5) / 8.2;
+          if (nx * nx + ny * ny > 1) continue;
+          const top = y <= hy - 4 + Math.max(0, hx - x) * 0.35;
+          const back = x <= hx - 5 && y <= hy;
+          if (top || back) p.set(x, y, (x * 2 - y) % 5 === 0 ? hair[3] : hair[2]);
+        }
+      }
+      // combed-back shine, and loose strands framing the face
+      p.line(hx + 5, hy - 7, hx - 5, hy - 6, mix(hair[3], 0xffffff, 0.4));
+      p.vline(hx + 7, hy - 4, hy - 2, hair[2]);
+      p.vline(hx - 4, hy - 1, hy + 4, hair[2]);
       break;
     }
     case 'michael': {
@@ -1034,6 +1175,21 @@ function drawWeapon(r: Rig, back: boolean): void {
       }
       break;
     }
+    case 'ball': {
+      if (!pose.ball) break;
+      // a classic white football with black patches
+      const bx = CX + pose.lean + pose.ball[0];
+      const by = GROUND - 3 - pose.ball[1];
+      p.ellipse(bx, by, 3, 3, 0xf6f6f6);
+      p.set(bx, by, 0x18181e);
+      p.set(bx - 2, by - 1, 0x18181e);
+      p.set(bx + 2, by - 1, 0x18181e);
+      p.set(bx - 1, by + 2, 0x18181e);
+      p.set(bx + 1, by + 2, 0x18181e);
+      p.set(bx - 1, by - 2, 0xffffff);
+      if (pose.glow > 0.5) p.ring(bx, by, 5, 5, 0xffd23a);
+      break;
+    }
     case 'chain': {
       const link = (x: number, y: number, i: number) => {
         p.set(x, y, i % 2 ? 0xc9d0da : 0x6c7480);
@@ -1120,7 +1276,8 @@ export function drawHero(id: HeroId, pose: Pose): Pix {
   const p = new Pix(HERO_FRAME, HERO_FRAME);
   const skin = id === 'michael' ? ([0x151930, 0x232a4e, 0x323c6c, 0x5c6cae] as [Color, Color, Color, Color]) : ramp(d.skin);
   // the big men stand taller: longer torso and legs, head higher
-  const lift = id === 'floyd' ? 3 : id === 'michael' ? 2 : 0;
+  // ... and Mimi, still growing, stands a little shorter
+  const lift = id === 'floyd' ? 3 : id === 'michael' ? 2 : id === 'mimi' ? -2 : 0;
   // Michael's horns already reach the top of the frame, so his head stays put
   const headLift = id === 'michael' ? 0 : lift;
   const shY = SH_Y + pose.bob - lift;
@@ -1154,7 +1311,7 @@ export function drawHero(id: HeroId, pose: Pose): Pix {
   // 1. things behind the body
   if (id === 'alisha') drawQuiver(r);
   // 2. back arm
-  drawArm(r, bSh, r.bHand, false, id === 'alisha' ? 0xee86b0 : null);
+  drawArm(r, bSh, r.bHand, false, SLEEVES[id] ?? null);
   // 3. legs
   drawLeg(r, bHip, r.bFoot, false);
   part(r, (q) => drawLeg(q, fHip, q.fFoot, true));
@@ -1173,7 +1330,7 @@ export function drawHero(id: HeroId, pose: Pose): Pix {
   }
   // 8. weapon, then the front arm over its grip
   drawWeapon(r, false);
-  part(r, (q) => drawArm(q, fSh, q.fHand, true, id === 'alisha' ? 0xee86b0 : null));
+  part(r, (q) => drawArm(q, fSh, q.fHand, true, SLEEVES[id] ?? null));
   if (id === 'brooklyn' && pose.shieldFront) {
     drawShield(r, r.bHand[0] + 2, r.bHand[1] - 2);
     // shield aura

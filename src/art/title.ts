@@ -60,7 +60,7 @@ function goldWords(text: string, scale: number, seed: number): Pix {
 
 export function logo(): Pix {
   const top = goldWords('THE', 3, 3);
-  const main = goldWords('FIVE HEROES', 5, 5);
+  const main = goldWords('SIX HEROES', 5, 5);
   const W = main.w + 16;
   const H = top.h + main.h + 4;
   const body = new Pix(W, H);
