@@ -7,7 +7,7 @@ import { settings, saveSettings } from '../systems/settings';
 import { THEMES, parseLine, type Theme } from './music';
 
 export type SfxName =
-  | 'thunder' | 'sting' | 'whoosh' | 'thud'
+  | 'thunder' | 'sting' | 'whoosh' | 'thud' | 'doubleJump'
   | 'jump' | 'land' | 'coin' | 'gem' | 'hit' | 'hurt' | 'die' | 'enemyDie'
   | 'sword' | 'hammer' | 'arrow' | 'magic' | 'chain' | 'shield' | 'smash' | 'volley' | 'nova' | 'fury'
   | 'potion' | 'key' | 'chest' | 'checkpoint' | 'gate' | 'roar' | 'slam' | 'icicle' | 'stomp'
@@ -252,6 +252,7 @@ class AudioEngine {
         break;
       case 'whoosh': this.hiss(0.35, 0.25, 1800, 'bandpass'); break;
       case 'thud': this.tone(110, 0.16, 'square', 0.25, 45); this.hiss(0.12, 0.25, 700); break;
+      case 'doubleJump': this.tone(520, 0.12, 'square', 0.16, 1040); this.hiss(0.1, 0.12, 5000, 'highpass'); break;
       case 'jump': this.tone(300, 0.14, 'square', 0.18, 620); break;
       case 'land': this.hiss(0.06, 0.18, 900); break;
       case 'coin': this.tone(988, 0.06, 'square', 0.2); this.tone(1319, 0.16, 'square', 0.2, undefined, 0.06); break;

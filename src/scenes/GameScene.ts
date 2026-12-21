@@ -441,7 +441,45 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     return r;
   }
 
-  spawnArrow(x: number, y: number, vx: number, vy: number, damage: number): void {
+  /**
+   * The nearest living enemy in front (dir) within `range` pixels and within
+   * `cone` radians of straight ahead. Used for aim assist and homing magic.
+   */
+  private findTarget(x: number, y: number, dir: number, range: number, cone: number, skip?: Enemy): Enemy | null {
+    let best: Enemy | null = null;
+    let bestD = Infinity;
+    for (const o of this.enemies.getChildren()) {
+      const e = o as Enemy;
+      if (e.dead || !e.body || e === skip || !e.visible) continue;
+      if (e instanceof Boss && !e.awake) continue;
+      const tx = e.body.center.x - x;
+      const ty = e.body.center.y - y;
+      if (tx * dir <= 0) continue;
+      const d = Math.hypot(tx, ty);
+      if (d > range || Math.abs(Math.atan2(ty, Math.abs(tx))) > cone) continue;
+      if (d < bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  spawnArrow(x: number, y: number, vx: number, vy: number, damage: number, aim = false): void {
+    if (aim) {
+      // aim assist: turn the shot towards an enemy roughly ahead, leading a moving one
+      const dir = vx >= 0 ? 1 : -1;
+      const speed = Math.hypot(vx, vy);
+      const t = this.findTarget(x, y, dir, 340, 0.75);
+      if (t) {
+        const lead = Math.hypot(t.body.center.x - x, t.body.center.y - y) / speed;
+        const tx = t.body.center.x + t.body.velocity.x * lead - x;
+        const ty = t.body.center.y + t.body.velocity.y * lead - y;
+        const ang = Phaser.Math.Clamp(Math.atan2(ty, Math.abs(tx)), -0.85, 0.85);
+        vx = Math.cos(ang) * speed * dir;
+        vy = Math.sin(ang) * speed;
+      }
+    }
     const a = this.projectiles.create(x, y, 'arrow') as Phaser.Physics.Arcade.Image;
     a.setDepth(DEPTH.projectiles);
     a.setVelocity(vx, vy);
@@ -455,10 +493,29 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     b.play('bolt');
     b.setDepth(DEPTH.projectiles);
     b.setVelocityX(dir * 280);
-    b.setData({ damage, kind: 'bolt', born: this.time.now, life: (range / 280) * 1000, pierce: true, tag: `bolt${this.time.now}${Math.random()}` });
+    // homing magic: lock on to the nearest enemy ahead (wide cone, so bats
+    // above or below count) and curve towards it
+    const target = this.findTarget(x, y, dir, range + 40, 1.25);
+    b.setData({ damage, kind: 'bolt', born: this.time.now, life: (range / 280) * 1000 + 500, pierce: true, tag: `bolt${this.time.now}${Math.random()}`, target, dir });
     (b.body as Phaser.Physics.Arcade.Body).setCircle(6, 2, 2);
     const glow = this.add.image(x, y, 'glow-pink').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.projectiles - 1).setScale(0.6);
     b.setData('glow', glow);
+  }
+
+  /** Steer homing bolts towards their target, picking a new one if it dies. */
+  private steerBolt(b: Phaser.Physics.Arcade.Image, dtMs: number): void {
+    let t = b.getData('target') as Enemy | null;
+    if (t && (t.dead || !t.active)) {
+      t = this.findTarget(b.x, b.y, Math.sign((b.body as Phaser.Physics.Arcade.Body).velocity.x) || b.getData('dir'), 220, 1.4, t);
+      b.setData('target', t);
+    }
+    if (!t) return;
+    const body = b.body as Phaser.Physics.Arcade.Body;
+    const want = Math.atan2(t.body.center.y - b.y, t.body.center.x - b.x);
+    const cur = Math.atan2(body.velocity.y, body.velocity.x);
+    const turn = 9 * (dtMs / 1000); // radians per second
+    const next = cur + Phaser.Math.Clamp(Phaser.Math.Angle.Wrap(want - cur), -turn, turn);
+    body.setVelocity(Math.cos(next) * 280, Math.sin(next) * 280);
   }
 
   fx(kind: Parameters<GameWorld['fx']>[0], x: number, y: number, flip = false): void {
@@ -481,6 +538,16 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
       case 'dust':
         this.burst('dot-dust', x, y - 2, 5, 40, 300, -30);
         break;
+      case 'puff': {
+        // a little cloud ring under the feet for the double jump
+        const em = this.add.particles(x, y - 2, 'dot-white', {
+          speed: { min: 40, max: 90 }, angle: { min: 0, max: 360 }, lifespan: 300, scale: { start: 1.4, end: 0 },
+          alpha: { start: 0.9, end: 0 }, emitting: false,
+        }).setDepth(DEPTH.fx);
+        em.explode(12);
+        this.time.delayedCall(350, () => em.destroy());
+        break;
+      }
       case 'snowburst':
         this.burst('dot-ice', x, y, 12, 120, 500, -60);
         this.burst('dot-white', x, y, 8, 90, 400, -40);
@@ -869,7 +936,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
       }
     }
     this.updateIcicles();
-    this.updateProjectiles();
+    this.updateProjectiles(dt);
     this.updateSigns();
     this.updateBackgrounds();
     // look a little ahead in the direction the hero faces
@@ -960,7 +1027,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     }
   }
 
-  private updateProjectiles(): void {
+  private updateProjectiles(dtMs: number): void {
     const now = this.time.now;
     for (const o of [...this.projectiles.getChildren(), ...this.hazards.getChildren()]) {
       const s = o as Phaser.Physics.Arcade.Image;
@@ -968,6 +1035,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
       const life = s.getData('life') as number | undefined;
       const glow = s.getData('glow') as Phaser.GameObjects.Image | undefined;
       if (glow) glow.setPosition(s.x, s.y);
+      if (s.getData('kind') === 'bolt' && s.active) this.steerBolt(s, dtMs);
       if (born !== undefined && life !== undefined && now - born > life) {
         glow?.destroy();
         (s.getData('shadow') as Phaser.GameObjects.Image | undefined)?.destroy();

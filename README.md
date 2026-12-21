@@ -26,7 +26,7 @@ Pick your hero, battle through **The Frozen Kingdom** and defeat **Grimfrost, th
 | **Brooklyn** | 🇬🇧 United Kingdom | Tattooed sword-and-shield warrior. Good at everything. | **Shield Charge**: barge through enemies behind the shield |
 | **Floyd** | 🇿🇦 South Africa | The heavyweight. A mountain of muscle with a war hammer. | **Ground Smash**: a shockwave that flattens everything nearby |
 | **Alisha** | 🇿🇦 South Africa | Fast archer who fights from range. | **Arrow Storm**: five arrows at once |
-| **Sofia** | 🇹🇭 Thailand | Lotus mage with homing magic. | **Lotus Nova**: a blast of light that also heals her |
+| **Sofia** | 🇹🇭 Thailand | Lotus mage whose magic bolts home in on enemies. | **Lotus Nova**: a blast of light that also heals her |
 | **Michael** | 🇬🇩 Grenada | Jab Jab warrior from the Spice Isle, painted and wrapped in chains. | **Jab Jab Fury**: whirls his chains in a storm around him |
 
 Michael's look is inspired by **Jab Jab**, the J'ouvert carnival tradition of Grenada. The dark paint, horns and
@@ -47,7 +47,7 @@ Collect coins (100 coins gives an extra life), gems and potions. Open chests and
 | Action | Keyboard | Gamepad | Touch |
 |---|---|---|---|
 | Move | A / D or ← → | Stick / D-pad | Left and right buttons |
-| Jump (hold for higher) | Space, W or ↑ | A | JUMP |
+| Jump (hold for higher, press again in the air to **double jump**) | Space, W or ↑ | A | JUMP |
 | Attack | J or X | X | HIT |
 | Special (when POW is full) | K or C | Y | POW |
 | Pause | Esc / P | Start | ❚❚ |

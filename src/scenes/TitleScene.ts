@@ -324,7 +324,7 @@ export class TitleScene extends Phaser.Scene {
     const lines = touch
       ? [
           ['MOVE', 'ARROW BUTTONS (LEFT SIDE)'],
-          ['JUMP', 'JUMP BUTTON (HOLD TO JUMP HIGHER)'],
+          ['JUMP', 'JUMP (TAP TWICE TO DOUBLE JUMP)'],
           ['ATTACK', 'HIT BUTTON'],
           ['SPECIAL', 'POW BUTTON (WHEN IT GLOWS)'],
           ['PAUSE', 'II BUTTON (TOP RIGHT)'],
@@ -334,7 +334,7 @@ export class TitleScene extends Phaser.Scene {
         ]
       : [
           ['MOVE', 'A / D  OR  ARROWS'],
-          ['JUMP', 'SPACE  (HOLD TO JUMP HIGHER)'],
+          ['JUMP', 'SPACE  (TWICE TO DOUBLE JUMP)'],
           ['ATTACK', 'J'],
           ['SPECIAL', 'K  (WHEN THE POW METER IS FULL)'],
           ['PAUSE', 'ESC'],

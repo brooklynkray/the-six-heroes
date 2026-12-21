@@ -116,7 +116,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     // --- jumping
     const canJump = this.state === 'normal' || this.state === 'attack';
     const j = stepJump(this.jump, { pressed: canJump && c.pressed('jump'), held: c.held('jump') }, ground, body.velocity.y, dtMs);
-    if (j.jump) {
+    if (j.jump && j.double) {
+      body.setVelocityY(-PHYSICS.doubleJumpVelocity);
+      this.world.sfx('doubleJump');
+      this.world.fx('puff', this.x, this.y);
+      // a quick flip of the sprite sells the double jump
+      this.scene.tweens.add({ targets: this, scaleX: { from: 0.6, to: 1 }, duration: 160, ease: 'Back.easeOut' });
+    } else if (j.jump) {
       body.setVelocityY(-PHYSICS.jumpVelocity);
       this.world.sfx('jump');
     } else if (j.cut) {
@@ -163,7 +169,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     } else if (a.kind === 'arrow') {
       this.scene.time.delayedCall(90, () => {
         if (!this.alive) return;
-        this.world.spawnArrow(this.x + dir * 14, this.y - 22, dir * a.reach, 0, a.damage);
+        this.world.spawnArrow(this.x + dir * 14, this.y - 22, dir * a.reach, 0, a.damage, true);
         this.world.sfx('arrow');
       });
     } else {
@@ -301,6 +307,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   bounce(high: boolean): void {
     this.body.setVelocityY(-(high ? PHYSICS.jumpVelocity * 0.95 : PHYSICS.stompBounce));
     this.jump.rising = high;
+    // bouncing off an enemy gives the double jump back, so stomps can chain
+    this.jump.airJumps = PHYSICS.airJumps;
   }
 
   respawn(x: number, y: number): void {

@@ -29,10 +29,12 @@ export interface JumpState {
   buffer: number;
   /** true while rising from a jump the player started */
   rising: boolean;
+  /** jumps left in the air (double jump); refilled on landing */
+  airJumps: number;
 }
 
 export function newJumpState(): JumpState {
-  return { coyote: 0, buffer: 0, rising: false };
+  return { coyote: 0, buffer: 0, rising: false, airJumps: PHYSICS.airJumps };
 }
 
 export interface JumpResult {
@@ -40,6 +42,8 @@ export interface JumpResult {
   jump: boolean;
   /** cut the jump short this frame (button released while rising) */
   cut: boolean;
+  /** the jump started this frame is a double jump in mid-air */
+  double: boolean;
 }
 
 export function stepJump(
@@ -51,20 +55,31 @@ export function stepJump(
 ): JumpResult {
   s.coyote = onGround ? PHYSICS.coyoteMs : Math.max(0, s.coyote - dtMs);
   s.buffer = input.pressed ? PHYSICS.jumpBufferMs : Math.max(0, s.buffer - dtMs);
-  if (onGround && vy >= 0) s.rising = false;
+  if (onGround && vy >= 0) {
+    s.rising = false;
+    s.airJumps = PHYSICS.airJumps;
+  }
   let jump = false;
   let cut = false;
+  let double = false;
   if (s.buffer > 0 && s.coyote > 0) {
     jump = true;
     s.buffer = 0;
     s.coyote = 0;
     s.rising = true;
+  } else if (input.pressed && !onGround && s.coyote <= 0 && s.airJumps > 0) {
+    // double jump: a fresh press in mid-air
+    jump = true;
+    double = true;
+    s.airJumps--;
+    s.buffer = 0;
+    s.rising = true;
   } else if (s.rising && !input.held && vy < 0) {
     cut = true;
     s.rising = false;
   }
-  if (vy >= 0 && !onGround) s.rising = false;
-  return { jump, cut };
+  if (vy >= 0 && !onGround && !jump) s.rising = false;
+  return { jump, cut, double };
 }
 
 /** Peak height in pixels of a full jump. */

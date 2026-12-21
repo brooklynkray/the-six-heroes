@@ -6,6 +6,21 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.5.0] - 2026-12-21: Double jump and easier aiming
+
+**Double jump**
+- Press jump again in mid-air to double jump: about 7 tiles high instead of 4. The second jump has a
+  little cloud puff and its own sound, and holding jump still makes either jump go higher.
+- Landing gives the double jump back, and so does bouncing off an enemy's head, so you can chain stomps.
+- The tutorial sign and How To Play explain it for keyboard, touch and gamepad.
+
+**Easier aiming (Sofia and Alisha)**
+- **Sofia's magic bolts now home in on enemies.** They lock on to the nearest enemy in front of her
+  (even a bat above or below) and curve towards it. If it dies first, they pick another one.
+- **Alisha's arrows aim themselves** at an enemy roughly ahead, aiming where a moving bat is going.
+  Her Arrow Storm special still fires its wide fan.
+- In a test, Sofia went from hitting 1 bat in 5 to every bat, and Alisha from half to all of them.
+
 ## [1.4.0] - 2026-12-21: Fairer, more skilful combat
 
 Fighting should be about skill: a good player can beat every enemy without getting hurt.
@@ -89,6 +104,7 @@ Fighting should be about skill: a good player can beat every enemy without getti
 - All art drawn in code and all music and sound synthesised; no outside assets.
 - Automatic tests, and every update deploys to GitHub Pages.
 
+[1.5.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.5.0
 [1.4.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.4.0
 [1.3.0]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.3.0
 [1.2.1]: https://github.com/brooklynkray/the-five-heroes/releases/tag/v1.2.1

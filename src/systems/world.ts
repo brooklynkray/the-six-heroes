@@ -20,9 +20,10 @@ export interface GameWorld {
   hitEnemies(area: Phaser.Geom.Rectangle, damage: number, knockback: number, dir: number, source: HitSource, tag: string): HitResult;
   /** Circular hit. `groundOnly` skips flying enemies (shockwaves). */
   hitEnemiesInRadius(x: number, y: number, radius: number, damage: number, knockback: number, source: HitSource, tag: string, groundOnly?: boolean): HitResult;
-  spawnArrow(x: number, y: number, vx: number, vy: number, damage: number): void;
+  /** `aim`: turn towards an enemy roughly ahead (the normal attack, not the volley). */
+  spawnArrow(x: number, y: number, vx: number, vy: number, damage: number, aim?: boolean): void;
   spawnBolt(x: number, y: number, dir: number, damage: number, range: number): void;
-  fx(kind: 'spark' | 'slash' | 'dust' | 'shockwave' | 'ring-lotus' | 'ring-frost' | 'snowburst' | 'heal', x: number, y: number, flip?: boolean): void;
+  fx(kind: 'spark' | 'slash' | 'dust' | 'puff' | 'shockwave' | 'ring-lotus' | 'ring-frost' | 'snowburst' | 'heal', x: number, y: number, flip?: boolean): void;
   shake(intensity: number, ms: number): void;
   hitStop(ms: number): void;
   sfx(name: SfxName): void;

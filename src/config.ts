@@ -14,6 +14,10 @@ export const PHYSICS = {
   gravity: 1000,
   /** Upward speed at the start of a full jump (about 4.3 tiles high). */
   jumpVelocity: 370,
+  /** the second jump in the air is a little lower than a normal jump */
+  doubleJumpVelocity: 330,
+  /** extra jumps allowed in the air (1 = double jump) */
+  airJumps: 1,
   /** Releasing jump early multiplies upward speed by this (variable height). */
   jumpCutMultiplier: 0.45,
   maxFallSpeed: 480,

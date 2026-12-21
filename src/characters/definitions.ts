@@ -122,8 +122,9 @@ export const HEROES: Record<HeroId, HeroDef> = {
     blurb: [
       'A graceful mage whose staff',
       'blooms with lotus light.',
-      'Fires magic bolts that pierce',
-      'enemies, and can heal herself.',
+      'Her magic bolts seek out',
+      'enemies and pierce right',
+      'through. She can heal herself.',
     ],
     maxHealth: 4,
     speed: 146,

@@ -12,9 +12,9 @@ const HINTS: Record<string, Record<InputMode, string>> = {
     pad: 'MOVE WITH THE STICK OR D-PAD',
   },
   jump: {
-    keys: 'SPACE TO JUMP. HOLD IT TO JUMP HIGHER',
-    touch: 'TAP JUMP TO JUMP. HOLD IT TO JUMP HIGHER',
-    pad: 'PRESS A TO JUMP. HOLD IT TO JUMP HIGHER',
+    keys: 'SPACE TO JUMP. PRESS IT AGAIN IN THE AIR TO DOUBLE JUMP!',
+    touch: 'TAP JUMP TO JUMP. TAP AGAIN IN THE AIR TO DOUBLE JUMP!',
+    pad: 'PRESS A TO JUMP. PRESS A AGAIN IN THE AIR TO DOUBLE JUMP!',
   },
   attack: {
     keys: 'J TO ATTACK. OR JUMP ON A SNAKE',

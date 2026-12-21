@@ -36,14 +36,16 @@ describe('jumping', () => {
     const late = stepJump(s, { pressed: true, held: true }, false, 10, PHYSICS.coyoteMs - 20);
     expect(late.jump).toBe(true);
   });
-  it('refuses a jump long after leaving a ledge', () => {
+  it('refuses a ground jump long after leaving a ledge (once the air jump is used)', () => {
     const s = newJumpState();
     stepJump(s, { pressed: false, held: false }, true, 0, 16);
+    s.airJumps = 0;
     stepJump(s, { pressed: false, held: false }, false, 10, PHYSICS.coyoteMs + 50);
     expect(stepJump(s, { pressed: true, held: true }, false, 20, 16).jump).toBe(false);
   });
-  it('remembers an early press until landing (jump buffer)', () => {
+  it('remembers an early press until landing (jump buffer, air jump used)', () => {
     const s = newJumpState();
+    s.airJumps = 0;
     stepJump(s, { pressed: true, held: true }, false, 100, 16);
     expect(stepJump(s, { pressed: false, held: true }, true, 0, 40).jump).toBe(true);
   });
@@ -55,5 +57,37 @@ describe('jumping', () => {
   it('a full jump clears about four tiles and reaches across four', () => {
     expect(jumpHeight() / TILE).toBeGreaterThan(4);
     expect(jumpDistance(126) / TILE).toBeGreaterThan(5);
+  });
+  it('allows one double jump in mid-air', () => {
+    const s = newJumpState();
+    stepJump(s, { pressed: true, held: true }, true, 0, 16); // ground jump
+    stepJump(s, { pressed: false, held: true }, false, -300, 200); // rising, coyote gone
+    const second = stepJump(s, { pressed: true, held: true }, false, -50, 16);
+    expect(second.jump).toBe(true);
+    expect(second.double).toBe(true);
+    stepJump(s, { pressed: false, held: false }, false, 100, 16);
+    expect(stepJump(s, { pressed: true, held: true }, false, 120, 16).jump).toBe(false); // no triple jump
+  });
+  it('gives the double jump back on landing', () => {
+    const s = newJumpState();
+    stepJump(s, { pressed: true, held: true }, true, 0, 16);
+    stepJump(s, { pressed: false, held: false }, false, -100, 200);
+    stepJump(s, { pressed: true, held: true }, false, 50, 16); // use it
+    stepJump(s, { pressed: false, held: false }, true, 0, 16); // land
+    stepJump(s, { pressed: true, held: true }, true, 0, 16); // jump again
+    stepJump(s, { pressed: false, held: true }, false, -300, 200);
+    expect(stepJump(s, { pressed: true, held: true }, false, -40, 16).double).toBe(true);
+  });
+  it('a normal ground jump is not a double jump', () => {
+    const s = newJumpState();
+    const r = stepJump(s, { pressed: true, held: true }, true, 0, 16);
+    expect(r.jump).toBe(true);
+    expect(r.double).toBe(false);
+  });
+  it('walking off a ledge still leaves the air jump', () => {
+    const s = newJumpState();
+    stepJump(s, { pressed: false, held: false }, true, 0, 16);
+    stepJump(s, { pressed: false, held: false }, false, 50, 300); // fell off, coyote expired
+    expect(stepJump(s, { pressed: true, held: true }, false, 80, 16).double).toBe(true);
   });
 });
