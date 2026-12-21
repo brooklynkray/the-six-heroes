@@ -6,6 +6,11 @@
  * MAX_ACROSS columns away. These limits sit well inside the real jump (about
  * 4.3 tiles high, 5.8 across for the slowest hero), so a level that passes
  * this check is comfortably completable by every hero.
+ *
+ * Level 2 machinery counts too: a gravity lift carries you from its foot to
+ * its top (where you hover and can step sideways, but not jump again), and a
+ * moving platform is something to stand on at either end of its trip, riding
+ * from one end to the other.
  */
 import { SOLID, STANDABLE, type LevelData } from './types';
 
@@ -13,10 +18,30 @@ export const MAX_UP = 3;
 export const MAX_ACROSS = 4;
 const HEAD = 3;
 
+/** Platforms drawn into the grid at both ends of their trip, as planks. */
+const overlays = new WeakMap<LevelData, Map<number, string>>();
+
+function overlay(l: LevelData): Map<number, string> {
+  let m = overlays.get(l);
+  if (!m) {
+    m = new Map();
+    for (const e of l.entities) {
+      if (e.type !== 'mover') continue;
+      for (let i = 0; i < (e.w ?? 1); i++) {
+        m.set(key(e.x + i, e.y), '=');
+        m.set(key(e.x + i + (e.dx ?? 0), e.y + (e.dy ?? 0)), '=');
+      }
+    }
+    overlays.set(l, m);
+  }
+  return m;
+}
+
 function cell(l: LevelData, x: number, y: number): string {
   if (x < 0 || x >= l.width || y < 0) return '#';
   if (y >= l.height) return '.';
-  return l.grid[y][x];
+  const c = l.grid[y][x];
+  return c === '.' ? (overlay(l).get(key(x, y)) ?? c) : c;
 }
 
 /** Can a hero's body occupy column x with feet in row y? */
@@ -37,6 +62,8 @@ const key = (x: number, y: number) => y * 10000 + x;
 /** All standing spots reachable from (sx, sy). */
 export function reachable(l: LevelData, sx: number, sy: number): Set<number> {
   const seen = new Set<number>();
+  /** spots where you hover (top of a lift) rather than stand: no jumping from them */
+  const hover = new Set<number>();
   const queue: [number, number][] = [];
   const push = (x: number, y: number) => {
     const k = key(x, y);
@@ -45,12 +72,41 @@ export function reachable(l: LevelData, sx: number, sy: number): Set<number> {
       queue.push([x, y]);
     }
   };
+  // rides: from a spot to where the machine takes you
+  const rides = new Map<number, [number, number][]>();
+  const ride = (fx: number, fy: number, tx: number, ty: number) => {
+    const k = key(fx, fy);
+    if (!rides.has(k)) rides.set(k, []);
+    rides.get(k)!.push([tx, ty]);
+  };
+  for (const e of l.entities) {
+    const w = e.w ?? 1;
+    if (e.type === 'mover') {
+      for (let i = 0; i < w; i++) {
+        const ax = e.x + i;
+        const ay = e.y - 1;
+        const bx = ax + (e.dx ?? 0);
+        const by = ay + (e.dy ?? 0);
+        ride(ax, ay, bx, by);
+        ride(bx, by, ax, ay);
+      }
+    } else if (e.type === 'lift') {
+      // anywhere in the beam floats you to the top
+      for (let i = 0; i < w; i++) {
+        for (let y = e.to!; y <= e.y; y++) ride(e.x + i, y, e.x + i, e.to!);
+        hover.add(key(e.x + i, e.to!));
+      }
+    }
+  }
+
   if (canStand(l, sx, sy)) push(sx, sy);
   while (queue.length) {
     const [x, y] = queue.shift()!;
-    // clear space above for a jump?
+    for (const [tx, ty] of rides.get(key(x, y)) ?? []) push(tx, ty);
+    // clear space above for a jump? (none when hovering at the top of a lift)
     let up = 0;
-    while (up < MAX_UP && free(l, x, y - up - 1)) up++;
+    const maxUp = hover.has(key(x, y)) && !canStand(l, x, y) ? 1 : MAX_UP;
+    while (up < maxUp && free(l, x, y - up - 1)) up++;
     for (let dx = -MAX_ACROSS; dx <= MAX_ACROSS; dx++) {
       const nx = x + dx;
       if (nx < 0 || nx >= l.width) continue;
@@ -68,10 +124,13 @@ export function reachable(l: LevelData, sx: number, sy: number): Set<number> {
       if (blocked) continue;
       // land anywhere from `up` rows above down to the bottom of the map
       for (let ny = y - up; ny < l.height; ny++) {
-        if (ny < y - up) continue;
         if (canStand(l, nx, ny)) {
           push(nx, ny);
           if (ny >= y) break; // first landing spot when falling
+        }
+        // falling through a lift beam carries you up instead
+        if (ny > y && free(l, nx, ny)) {
+          for (const [rx, ry] of rides.get(key(nx, ny)) ?? []) if (rx === nx && ry < ny && hover.has(key(rx, ry))) push(rx, ry);
         }
         if (ny >= y && !free(l, nx, ny)) break;
       }

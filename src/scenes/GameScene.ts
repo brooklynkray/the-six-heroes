@@ -16,6 +16,7 @@ import type { GameWorld, HitResult, HitSource } from '../systems/world';
 import { Enemy } from '../enemies/Enemy';
 import { Snake, Skeleton, Bat, Spider } from '../enemies/kinds';
 import { Boss, type BossHost } from '../enemies/Boss';
+import { Vorlax, type VorlaxHost } from '../enemies/Vorlax';
 import { audio, type SfxName } from '../audio/Audio';
 import { text, wrap } from '../ui/text';
 import { hint } from '../ui/hints';
@@ -46,7 +47,16 @@ interface SignView {
 
 type Pickup = Phaser.Physics.Arcade.Sprite & { kind: string; secret?: boolean };
 
-export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
+interface Lift { x0: number; x1: number; top: number; bottom: number; beam: Phaser.GameObjects.TileSprite }
+interface Mover { sprite: Phaser.Physics.Arcade.Image; ax: number; ay: number; bx: number; by: number; toB: boolean; waitUntil: number }
+interface Laser { x: number; top: number; bottom: number; phase: number; beam: Phaser.GameObjects.Rectangle; core: Phaser.GameObjects.Rectangle }
+
+/** Laser timing: off, a flickering warning, then on (fractions of one cycle). */
+const LASER_PERIOD = 2600;
+const LASER_WARN = 0.5;
+const LASER_ON = 0.7;
+
+export class GameScene extends Phaser.Scene implements GameWorld, BossHost, VorlaxHost {
   player!: Player;
   level!: LevelData;
   controls!: Controls;
@@ -57,6 +67,9 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
   kills = 0;
   deaths = 0;
   hasKey = false;
+  /** Star Cores collected, and how many the level has */
+  cores = 0;
+  coresTotal = 0;
   secretsFound = new Set<string>();
   secretsTotal = 0;
   section: Section | null = null;
@@ -81,6 +94,11 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
   private respawn = { x: 0, y: 0 };
   private exit: Phaser.Physics.Arcade.Sprite | null = null;
   private bossTriggerX = Infinity;
+  private lifts: Lift[] = [];
+  private movers: Mover[] = [];
+  private moverGroup!: Phaser.Physics.Arcade.Group;
+  private lasers: Laser[] = [];
+  pylonSpots: { x: number; y: number }[] = [];
   private bg: Record<string, Phaser.GameObjects.TileSprite | Phaser.GameObjects.Image> = {};
   private snow!: Phaser.GameObjects.Particles.ParticleEmitter;
   private motes!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -105,6 +123,11 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     this.lives = START_LIVES;
     this.coins = this.gems = this.score = this.kills = this.deaths = 0;
     this.hasKey = false;
+    this.cores = 0;
+    this.lifts = [];
+    this.movers = [];
+    this.lasers = [];
+    this.pylonSpots = [];
     this.secretsFound = new Set();
     this.bossActive = false;
     this.levelDone = false;
@@ -139,12 +162,14 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     this.balls = this.physics.add.group();
     this.hazards = this.physics.add.group();
     this.pickups = this.physics.add.group({ allowGravity: false });
+    this.moverGroup = this.physics.add.group({ allowGravity: false, immovable: true });
 
     const start = L.entities.find((e) => e.type === 'start')!;
     this.respawn = { x: start.x * TILE + 8, y: (start.y + 1) * TILE };
     this.player = new Player(this, this, this.respawn.x, this.respawn.y, this.heroId);
 
     for (const e of L.entities) this.spawnEntity(e);
+    this.coresTotal = L.entities.filter((e) => e.type === 'core').length;
     this.secretsTotal = L.entities.filter((e) => e.secret).length + (L.grid.some((r) => r.includes('G') || r.includes('F')) ? 1 : 0);
 
     this.buildWeather();
@@ -395,12 +420,57 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
         break;
       }
       case 'boss': {
-        this.boss = new Boss(this, x, y, this.theme.boss);
+        this.boss = this.theme.boss.fight === 'shield' ? new Vorlax(this, x, y, this.theme.boss) : new Boss(this, x, y, this.theme.boss);
         this.addEnemy(this.boss);
         break;
       }
       case 'bossTrigger':
         this.bossTriggerX = x;
+        break;
+      case 'core': {
+        const s = this.pickups.create(x, y - 9, 'core', 0) as Pickup;
+        s.kind = 'core';
+        s.setDepth(DEPTH.pickups).play('core-spin');
+        this.add.image(x, y - 9, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setScale(0.6).setTint(0xffe08a).setDepth(DEPTH.pickups - 1);
+        this.tweens.add({ targets: s, y: s.y - 3, yoyo: true, repeat: -1, duration: 800, ease: 'Sine.easeInOut' });
+        break;
+      }
+      case 'lift': {
+        const w = (e.w ?? 1) * TILE;
+        const top = e.to! * TILE;
+        const bottom = (e.y + 1) * TILE;
+        const beam = this.add.tileSprite(e.x * TILE, top, w, bottom - top, 'lift-beam').setOrigin(0).setDepth(DEPTH.decorBack).setAlpha(0.55).setBlendMode(Phaser.BlendModes.ADD);
+        for (let i = 0; i < (e.w ?? 1); i++) this.add.image(e.x * TILE + i * TILE + 8, bottom, 'lift-pad').setOrigin(0.5, 1).setDepth(DEPTH.decorBack + 1);
+        this.lifts.push({ x0: e.x * TILE, x1: e.x * TILE + w, top, bottom, beam });
+        break;
+      }
+      case 'mover': {
+        const w = e.w ?? 3;
+        const ax = e.x * TILE + (w * TILE) / 2;
+        const ay = e.y * TILE;
+        const s = this.moverGroup.create(ax, ay, `mover-${w}`) as Phaser.Physics.Arcade.Image;
+        s.setOrigin(0.5, 0).setDepth(DEPTH.tiles + 1);
+        const b = s.body as Phaser.Physics.Arcade.Body;
+        b.setSize(w * TILE, 6).setOffset(0, 0);
+        b.setImmovable(true).setAllowGravity(false);
+        b.checkCollision.down = b.checkCollision.left = b.checkCollision.right = false;
+        b.friction.set(1, 0);
+        this.movers.push({ sprite: s, ax, ay, bx: ax + (e.dx ?? 0) * TILE, by: ay + (e.dy ?? 0) * TILE, toB: true, waitUntil: 0 });
+        break;
+      }
+      case 'laser': {
+        const top = e.to! * TILE;
+        const bottom = (e.y + 1) * TILE;
+        const beam = this.add.rectangle(x, (top + bottom) / 2, 8, bottom - top, 0xff3a4a).setDepth(DEPTH.fx - 1).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+        const core = this.add.rectangle(x, (top + bottom) / 2, 2, bottom - top, 0xffffff).setDepth(DEPTH.fx - 1).setAlpha(0);
+        // the emitters, top and bottom
+        this.add.rectangle(x, top + 2, 10, 4, 0x5a3a9a).setStrokeStyle(1, 0x120c18).setDepth(DEPTH.tiles + 1);
+        this.add.rectangle(x, bottom - 2, 10, 4, 0x5a3a9a).setStrokeStyle(1, 0x120c18).setDepth(DEPTH.tiles + 1);
+        this.lasers.push({ x, top, bottom, phase: e.phase ?? 0, beam, core });
+        break;
+      }
+      case 'pylon':
+        this.pylonSpots.push({ x, y });
         break;
     }
   }
@@ -420,6 +490,13 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
       this.physics.add.collider(this.balls, g.sprite);
     }
     this.physics.add.collider(this.balls, this.layer);
+    // floating platforms: stand on top, jump up through them from below
+    this.physics.add.collider(this.player, this.moverGroup, undefined, (_p, m) => {
+      const pb = this.player.body;
+      const mb = (m as Phaser.Physics.Arcade.Image).body as Phaser.Physics.Arcade.Body;
+      return pb.velocity.y >= mb.velocity.y - 1 && pb.prev.y + pb.height <= mb.prev.y + 6;
+    });
+    this.physics.add.collider(this.balls, this.moverGroup);
     this.physics.add.overlap(this.balls, this.enemies, (a, b) => {
       const e = (a instanceof Enemy ? a : b) as Enemy;
       const ball = (a instanceof Enemy ? b : a) as Phaser.Physics.Arcade.Image;
@@ -503,7 +580,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     for (const o of this.enemies.getChildren()) {
       const e = o as Enemy;
       if (e.dead || !e.body || !e.visible || (skip instanceof Set ? skip.has(e) : e === skip)) continue;
-      if (e instanceof Boss && !e.awake) continue;
+      if (e instanceof Boss && (!e.awake || e.shielded)) continue;
       const tx = e.body.center.x - x;
       const ty = e.body.center.y - y;
       if (tx * dir <= 0) continue;
@@ -785,6 +862,75 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
     else if (Math.random() < 0.4) this.dropCoin(e.x, e.y - 10);
   }
 
+  spawnBossBolt(x: number, y: number, vx: number, vy: number): void {
+    const s = this.hazards.create(x, y, this.theme.boss.projectile) as Phaser.Physics.Arcade.Image;
+    s.setDepth(DEPTH.projectiles).setScale(0.7).setData({ fragile: true, born: this.time.now, life: 4000 });
+    const b = s.body as Phaser.Physics.Arcade.Body;
+    b.setAllowGravity(false).setCircle(7, 3, 3).setVelocity(vx, vy);
+  }
+
+  addMinion(e: Enemy): void {
+    this.addEnemy(e);
+  }
+
+  toast(msg: string): void {
+    this.events.emit('toast', msg);
+  }
+
+  /** Lifts float the hero up, platforms glide, lasers cycle. */
+  private updateMachinery(dtMs: number): void {
+    const p = this.player;
+    const now = this.time.now;
+    const pb = p.body;
+    for (const l of this.lifts) {
+      l.beam.tilePositionY += dtMs * 0.06;
+      if (!p.alive || pb.center.x < l.x0 || pb.center.x > l.x1) continue;
+      if (pb.bottom > l.top + 8 && pb.bottom <= l.bottom + 2) {
+        // rise, faster than falling would take you down; a jump still works
+        if (pb.velocity.y > -190) pb.setVelocityY(Math.max(-190, pb.velocity.y - 2600 * (dtMs / 1000)));
+        if (Math.random() < 0.15) this.fx('spark', pb.center.x + Phaser.Math.Between(-6, 6), pb.bottom);
+      }
+    }
+    for (const m of this.movers) {
+      const b = m.sprite.body as Phaser.Physics.Arcade.Body;
+      if (now < m.waitUntil) {
+        b.setVelocity(0, 0);
+        continue;
+      }
+      const tx = m.toB ? m.bx : m.ax;
+      const ty = m.toB ? m.by : m.ay;
+      const dx = tx - m.sprite.x;
+      const dy = ty - m.sprite.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 1.5) {
+        m.sprite.setPosition(tx, ty);
+        b.setVelocity(0, 0);
+        m.toB = !m.toB;
+        m.waitUntil = now + 700;
+        continue;
+      }
+      const speed = Math.min(55, (d * 1000) / Math.max(dtMs, 1));
+      b.setVelocity((dx / d) * speed, (dy / d) * speed);
+    }
+    for (const l of this.lasers) {
+      const t = (now / LASER_PERIOD + l.phase) % 1;
+      if (t < LASER_WARN) {
+        l.beam.setAlpha(0);
+        l.core.setAlpha(0);
+      } else if (t < LASER_ON) {
+        // the warning: a thin flicker
+        const on = Math.floor(now / 70) % 2 === 0;
+        l.beam.setAlpha(0).setSize(2, l.bottom - l.top);
+        l.core.setAlpha(on ? 0.7 : 0.15).setFillStyle(0xff5a6a);
+      } else {
+        l.beam.setAlpha(0.8).setSize(8, l.bottom - l.top);
+        l.beam.setPosition(l.x, (l.top + l.bottom) / 2);
+        l.core.setAlpha(1).setFillStyle(0xffffff);
+        if (p.alive && pb.right > l.x - 4 && pb.left < l.x + 4 && pb.bottom > l.top && pb.top < l.bottom) this.hurtPlayer(1, l.x - p.facing * 8, true);
+      }
+    }
+  }
+
   spawnBossShockwave(x: number, y: number, dir: number): void {
     const s = this.hazards.create(x, y - 8, 'shockwave') as Phaser.Physics.Arcade.Sprite;
     s.play({ key: 'shockwave', repeat: -1 });
@@ -803,7 +949,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
   }
 
   spawnIcicleRain(x: number): void {
-    const top = (this.level.layout.dungeonTop + 1) * TILE;
+    const top = this.theme.boss.fight === 'shield' ? this.cameras.main.worldView.y - 8 : (this.level.layout.dungeonTop + 1) * TILE;
     const shadow = this.add.image(x, this.arena.floor, 'shadow').setDepth(DEPTH.decorBack).setAlpha(0);
     this.tweens.add({ targets: shadow, alpha: 0.8, scaleX: { from: 0.4, to: 1 }, duration: 600 });
     this.time.delayedCall(650, () => {
@@ -846,6 +992,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
       this.hurtPlayer(2, e.x, true);
       return;
     }
+    if (e.cfg.contact <= 0) return;
     this.hurtPlayer(e.cfg.contact, e.x);
     // blocked by Brooklyn's shield: the enemy bounces off and is staggered
     if (p.lastBlockAt === now) e.takeHit(0, Math.sign(e.x - p.x) || p.facing, 200, `block${now}`);
@@ -939,6 +1086,15 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
         this.heal(2);
         this.sfx('potion');
         break;
+      case 'core': {
+        this.cores++;
+        this.score += 500;
+        this.sfx('key');
+        this.shake(0.004, 200);
+        const left = this.coresTotal - this.cores;
+        this.events.emit('toast', left > 0 ? `STAR CORE! ${this.cores} OF ${this.coresTotal}` : 'ALL STAR CORES! THE ENGINE GATE WILL OPEN');
+        break;
+      }
       case 'key':
         this.hasKey = true;
         this.score += 200;
@@ -968,7 +1124,12 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
 
   private tryOpenGate(g: { sprite: Phaser.Physics.Arcade.Image; boss: boolean; open: boolean }): void {
     if (g.open || g.boss) return;
-    if (!this.hasKey) {
+    if (this.coresTotal > 0) {
+      if (this.cores < this.coresTotal) {
+        this.events.emit('toast', `THE GATE NEEDS ${this.coresTotal} STAR CORES (YOU HAVE ${this.cores})`);
+        return;
+      }
+    } else if (!this.hasKey) {
       this.events.emit('toast', 'LOCKED. FIND THE KEY!');
       return;
     }
@@ -1090,7 +1251,13 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost {
 
     const p = this.player;
     p.update(this.controls, dt);
-    for (const o of this.enemies.getChildren()) (o as Enemy).update(dt);
+    for (const o of this.enemies.getChildren()) {
+      const e = o as Enemy;
+      e.update(dt);
+      // knocked off into the void
+      if (!e.dead && e.y > this.level.height * TILE + 64) e.die();
+    }
+    this.updateMachinery(dt);
 
     if (p.alive) {
       this.checkHazardTiles();

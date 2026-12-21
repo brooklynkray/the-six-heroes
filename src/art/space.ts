@@ -481,3 +481,117 @@ export function alienSheet(): SheetSpec {
     },
   };
 }
+
+// ------------------------------------------------------- level 2 machinery
+
+/** One tile of a gravity lift's beam: soft cyan light with chevrons pointing up (tiled and scrolled). */
+export function liftBeamFrame(): Pix {
+  const p = new Pix(16, 16);
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const edge = Math.min(x, 15 - x);
+      if (edge < 1) p.set(x, y, 0x9ffcff);
+      else if (edge < 3) p.set(x, y, 0x2a8aa8);
+      else p.set(x, y, 0x123a5a);
+    }
+  }
+  // a chevron
+  for (let i = 0; i < 5; i++) {
+    p.set(8 - i, 6 + i, 0xc8ffff);
+    p.set(7 + i, 6 + i, 0xc8ffff);
+    p.set(8 - i, 7 + i, 0x5ad8f0);
+    p.set(7 + i, 7 + i, 0x5ad8f0);
+  }
+  return p;
+}
+
+/** The glowing pad a lift rises from. */
+export function liftPadFrame(): Pix {
+  const p = new Pix(16, 6);
+  p.rect(0, 2, 16, 4, 0x34405c);
+  p.hline(0, 15, 2, 0x9ad8ff);
+  p.rect(2, 0, 12, 2, 0x6affe8);
+  p.hline(4, 11, 0, 0xffffff);
+  p.outline(OUTLINE);
+  return p;
+}
+
+/** A floating platform `w` tiles wide: a hull with lights and a thruster glow under it. */
+export function moverFrame(w: number): Pix {
+  const W = w * 16;
+  const p = new Pix(W, 12);
+  const hull = ramp(0x7a6aa8, 0x120c2a, 0xf0e8ff);
+  p.rect(0, 0, W, 6, hull[2]);
+  p.hline(0, W - 1, 0, 0xf0e8ff);
+  p.hline(0, W - 1, 1, hull[3]);
+  p.hline(0, W - 1, 5, hull[1]);
+  for (let x = 4; x < W - 2; x += 8) p.set(x, 3, x % 16 === 4 ? 0x6affe8 : 0xffd86a);
+  // the thrusters
+  for (const x of [5, W - 6]) {
+    p.rect(x - 2, 6, 4, 2, hull[1]);
+    p.rect(x - 1, 8, 2, 2, 0x6affe8);
+    p.set(x - 1, 10, 0xc8ffff);
+  }
+  p.outline(OUTLINE);
+  return p;
+}
+
+/** A Star Core: a bright star in a spinning ring (4 frames). */
+export function coreFrames(): Pix[] {
+  const out: Pix[] = [];
+  for (let f = 0; f < 4; f++) {
+    const p = new Pix(16, 16);
+    const rx = [7, 5, 2, 5][f];
+    p.ring(8, 8, rx, 7, 0x5ad8f0);
+    // the star
+    p.poly([8, 2, 10, 6, 14, 8, 10, 10, 8, 14, 6, 10, 2, 8, 6, 6], 0xffd86a);
+    p.poly([8, 4, 9, 7, 12, 8, 9, 9, 8, 12, 7, 9, 4, 8, 7, 7], 0xfff4c0);
+    p.set(8, 8, 0xffffff);
+    p.outline(OUTLINE);
+    out.push(p);
+  }
+  return out;
+}
+
+/** Vorlax's shield crystal on a little floating base (4 frames, it pulses). */
+export function pylonFrames(): Pix[] {
+  const out: Pix[] = [];
+  for (let f = 0; f < 4; f++) {
+    const p = new Pix(16, 30);
+    const glow = [0x6affe8, 0x9ffcff, 0xc8ffff, 0x9ffcff][f];
+    p.poly([8, 0, 14, 10, 8, 22, 2, 10], 0x2a8aa8);
+    p.poly([8, 0, 14, 10, 8, 22], 0x5ad8f0);
+    p.line(8, 3, 8, 18, glow);
+    p.line(5, 9, 8, 4, 0xffffff);
+    // the base
+    p.rect(3, 23, 10, 3, 0x34405c);
+    p.hline(3, 12, 23, 0x9ad8ff);
+    p.rect(6, 26, 4, 2, glow);
+    p.outline(OUTLINE);
+    out.push(p);
+  }
+  return out;
+}
+
+/** The black hole Vorlax opens: a dark core in a swirl of violet light. */
+export function vortexFrame(): Pix {
+  const S = 48;
+  const p = new Pix(S, S);
+  const c = S / 2;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const dx = x - c + 0.5;
+      const dy = y - c + 0.5;
+      const r = Math.hypot(dx, dy);
+      if (r > 23) continue;
+      const a = Math.atan2(dy, dx);
+      // spiral arms
+      const arm = Math.sin(a * 3 + r * 0.45);
+      if (r < 7) p.set(x, y, 0x05020c);
+      else if (r < 9) p.set(x, y, 0xffd86a);
+      else if (arm > 0.55) p.set(x, y, r < 16 ? 0xc77dff : 0x7a3ad8);
+      else if (arm > 0.1 && r < 19) p.set(x, y, 0x3a1a6a);
+    }
+  }
+  return p;
+}

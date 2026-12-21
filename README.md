@@ -20,7 +20,7 @@ Pick your hero, battle through **The Frozen Kingdom** to defeat **Grimfrost, the
 |---|---|
 | ![Select](docs/screenshots/select.png) | ![Dungeon](docs/screenshots/play-dungeon.png) |
 | **Level 2: The Star Citadel** | **Choose your quest** |
-| ![The Star Citadel](docs/screenshots/level2-moon-gate.png) | ![Level select](docs/screenshots/level-select.png) |
+| ![The Star Citadel](docs/screenshots/level2-sky-bridges.png) | ![Level select](docs/screenshots/level-select.png) |
 
 ## The heroes
 
@@ -47,13 +47,23 @@ broken chains celebrate freedom and resistance to slavery. He is a hero, never a
 ## Level 2: The Star Citadel
 
 Unlocked by beating level 1. A castle floating in space, with the same enemies glowing with star-light, so you
-already know how to beat them. It is a step harder, with treasure that only a double jump reaches.
+already know how to beat them. But the level plays differently, in every direction, with its own machinery:
+**gravity lifts** that float you up, **floating platforms**, **laser gates** that flicker before they fire,
+and **the void**: fall off the sky bridges and you lose a life. Instead of a key, find **three Star Cores**
+to open the engine gate.
 
-1. **The Moon Gate**: under a ringed planet, double jump up to the stars
-2. **The Crystal Ramparts**: slippery star crystal and falling crystals
-3. **The Gravity Vaults**: inside the citadel, past round windows onto space
-4. **The Starlight Engine**: find the key; another secret room
-5. **Vorlax's Throne**: a giant three-eyed alien who throws plasma and calls down meteors
+1. **The Launch Bay**: learn the lifts, lasers and platforms
+2. **The Moon Spire**: a tall climb; the first Star Core is near the top
+3. **The Sky Bridges**: cross the void by the high road or the low road; ride down to a floating island for the second core
+4. **The Gravity Vaults**: a deep drop, laser corridors, and a lift up to the third core
+5. **The Starlight Engine**: climb the great chamber (there's a secret room), then open the gate with all three cores
+6. **Vorlax's Throne**: Vorlax floats behind an energy shield. Smash the shield crystals around the arena and he
+   crashes down: that's your chance to hit him. Each phase adds something new: laser sweeps (jump the low one,
+   stay on the floor for the high one), skeletons, and a black hole that drags you in while meteors fall.
+
+| | |
+|---|---|
+| ![The Sky Bridges](docs/screenshots/level2-sky-bridges.png) | ![Vorlax and his shield](docs/screenshots/level2-vorlax.png) |
 
 Collect coins (25 coins heal a heart, 100 give an extra life), gems and potions. Open chests and find the secrets.
 

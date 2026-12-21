@@ -5,7 +5,7 @@ import { SOLID } from '../src/levels/types';
 
 const SECTIONS: Record<string, string[]> = {
   'frozen-kingdom': ['The Castle Entrance', 'The Frozen Courtyard', 'The Snake Dungeon', 'The Underground Chambers', "Grimfrost's Throne"],
-  'star-citadel': ['The Moon Gate', 'The Crystal Ramparts', 'The Gravity Vaults', 'The Starlight Engine', "Vorlax's Throne"],
+  'star-citadel': ['The Launch Bay', 'The Moon Spire', 'The Sky Bridges', 'The Gravity Vaults', 'The Starlight Engine', "Vorlax's Throne"],
 };
 
 describe.each(LEVELS.map((d) => [d.name, d] as const))('%s', (_name, def) => {
@@ -41,12 +41,35 @@ describe.each(LEVELS.map((d) => [d.name, d] as const))('%s', (_name, def) => {
     }
   });
 
-  it('lets a hero reach every checkpoint, the key, the boss and the exit', () => {
-    for (const e of level.entities.filter((e) => ['checkpoint', 'boss', 'exit', 'bossTrigger'].includes(e.type))) {
+  // the gate opens with the key, or (level 2) with every Star Core
+  const unlocks = level.entities.filter((e) => e.type === 'key' || e.type === 'core');
+
+  it('lets a hero reach every checkpoint, the key or cores, the boss and the exit', () => {
+    for (const e of level.entities.filter((e) => ['checkpoint', 'boss', 'exit', 'bossTrigger', 'key', 'core'].includes(e.type))) {
       expect(isReachable(spots, e.x, e.y), `${e.type} at ${e.x},${e.y}`).toBe(true);
     }
-    const k = level.entities.find((e) => e.type === 'key')!;
-    expect(isReachable(spots, k.x, k.y), 'key').toBe(true);
+    expect(unlocks.length).toBeGreaterThan(0);
+  });
+
+  it('lets a hero get back to the main path after every key or core (no dead ends)', () => {
+    const gate = level.entities.find((e) => e.type === 'gate' && e.text !== 'boss')!;
+    for (const u of unlocks) {
+      const after = reachable(level, u.x, u.y);
+      expect(isReachable(after, gate.x - 1, gate.y), `${u.type} at ${u.x},${u.y}`).toBe(true);
+    }
+  });
+
+  it('puts machinery where it works: lifts and platforms in open air, lifts with a floor', () => {
+    for (const e of level.entities.filter((e) => e.type === 'lift')) {
+      expect(canStand(level, e.x, e.y), `lift foot at ${e.x},${e.y}`).toBe(true);
+      for (let y = e.to!; y <= e.y; y++) expect(SOLID.has(level.grid[y][e.x]), `lift at ${e.x},${y}`).toBe(false);
+    }
+    for (const e of level.entities.filter((e) => e.type === 'mover')) {
+      for (let i = 0; i < e.w!; i++) {
+        expect(level.grid[e.y][e.x + i], `mover start ${e.x + i},${e.y}`).toBe('.');
+        expect(level.grid[e.y + e.dy!][e.x + i + e.dx!], `mover end ${e.x + i + e.dx!},${e.y + e.dy!}`).toBe('.');
+      }
+    }
   });
 
   it('makes every coin collectable (standing or by jumping up to it)', () => {
@@ -60,13 +83,12 @@ describe.each(LEVELS.map((d) => [d.name, d] as const))('%s', (_name, def) => {
     }
   });
 
-  it('places the key before the locked gate', () => {
-    const k = level.entities.find((e) => e.type === 'key')!;
+  it('places the key or cores before the locked gate', () => {
     const gate = level.entities.find((e) => e.type === 'gate' && e.text !== 'boss')!;
-    expect(k.x).toBeLessThan(gate.x);
+    for (const u of unlocks) expect(u.x).toBeLessThan(gate.x);
   });
 
-  it('names five sections in order', () => {
+  it('names its sections in order', () => {
     expect(level.sections.map((s) => s.name)).toEqual(SECTIONS[level.id]);
   });
 

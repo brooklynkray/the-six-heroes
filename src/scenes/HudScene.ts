@@ -22,6 +22,8 @@ export class HudScene extends Phaser.Scene {
   private coinText!: Phaser.GameObjects.BitmapText;
   private scoreText!: Phaser.GameObjects.BitmapText;
   private keyIcon!: Phaser.GameObjects.Image;
+  /** Star Cores (level 2): dim until collected */
+  private coreIcons: Phaser.GameObjects.Image[] = [];
   private powBar!: Phaser.GameObjects.Rectangle;
   private powLabel!: Phaser.GameObjects.BitmapText;
   private bossBar!: Phaser.GameObjects.Container;
@@ -61,6 +63,8 @@ export class HudScene extends Phaser.Scene {
     this.add.image(VIEW_W - 60, 23, 'coin', 0).setOrigin(0.5);
     this.coinText = text(this, VIEW_W - 8, 20, '', { align: 'right' });
     this.keyIcon = this.add.image(VIEW_W - 96, 23, 'key').setVisible(false);
+    this.coreIcons = [];
+    for (let i = 0; i < g.coresTotal; i++) this.coreIcons.push(this.add.image(VIEW_W - 84 - (g.coresTotal - 1 - i) * 16, 23, 'core', 0).setAlpha(0.3).setTint(0x4a4a6a));
     text(this, VIEW_W / 2, 6, g.level.name, { align: 'center', font: 'ice' }).setAlpha(0.8);
 
     // boss bar
@@ -157,12 +161,22 @@ export class HudScene extends Phaser.Scene {
     this.scoreText.setText(`${g.score}`.padStart(7, '0'));
     this.coinText.setText(`${g.coins}`);
     this.keyIcon.setVisible(g.hasKey);
+    this.coreIcons.forEach((c, i) => {
+      if (i < g.cores && c.alpha < 1) {
+        c.setAlpha(1).clearTint();
+        this.tweens.add({ targets: c, scale: { from: 2, to: 1 }, duration: 400, ease: 'Back.easeOut' });
+      }
+    });
     const ch = p.specialCharge;
     this.powBar.width = 74 * ch;
     const ready = ch >= 1;
     this.powBar.setFillStyle(ready ? (Math.floor(this.time.now / 150) % 2 ? 0xffffff : 0xff8ac8) : 0x9a4a7a);
     this.powLabel.setFont(ready ? 'font-gold' : 'font');
-    if (g.boss && this.bossBar.visible) this.bossFill.width = 300 * Math.max(0, g.boss.hp / g.boss.cfg.hp);
+    if (g.boss && this.bossBar.visible) {
+      this.bossFill.width = 300 * Math.max(0, g.boss.hp / g.boss.cfg.hp);
+      // shielded: the bar shows the shield's cyan, flickering
+      this.bossFill.setFillStyle(g.boss.shielded ? (Math.floor(this.time.now / 200) % 2 ? 0x6affe8 : 0x9ffcff) : g.theme.boss.barColor);
+    }
     if (this.touch) {
       this.registry.set('powReady', ready);
       this.touch.setEnabled(!this.scene.isPaused('game') && !g.levelDone);

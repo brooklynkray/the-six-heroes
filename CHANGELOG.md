@@ -6,6 +6,31 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.8.0] - 2026-12-21: Level 2 rebuilt, and a whole new Vorlax
+
+Level 2 kept its space look, but it was the same shape as level 1 and the boss fought the same way. Now
+both are new.
+
+**A new Star Citadel**
+- New machinery: **gravity lifts** (beams of light that float you up), **floating platforms** that glide
+  sideways or up and down, and **laser gates** that flicker as a warning, then fire. Wait, then dash.
+- **The void:** the Sky Bridges hang over nothing. Fall off and you lose a life.
+- **Three Star Cores** instead of a key, each hidden off the main path: up the Moon Spire, down on a floating
+  island, and up a lift in the vaults. The engine gate only opens with all three (the HUD shows which you have).
+- Six new areas: The Launch Bay, The Moon Spire (a tall climb), The Sky Bridges (a high road and a low road),
+  The Gravity Vaults, The Starlight Engine (climb the great chamber) and Vorlax's Throne.
+- Harder than level 1 but fair, with 7 checkpoints. Every route is checked by the tests, lifts and platforms
+  included.
+
+**A new Vorlax fight**
+- He floats behind an **energy shield** that blocks everything. Glowing lines link it to **shield crystals**
+  around the arena: climb the ledges and smash them, and he crashes to the floor. That's your chance to attack.
+- Phase 1: plasma volleys and teleporting.
+- Phase 2: three crystals, **laser sweeps** across the arena (a red line warns you: jump the low beam, stay on
+  the floor for the high one), and he calls in skeletons.
+- Phase 3: a **black hole** that drags you towards it while meteors fall. Run against the pull.
+- The boss bar turns cyan while his shield is up. Hearts drop at every phase change.
+
 ## [1.7.1] - 2026-12-21: Michael's back on the title screen
 
 - Fixed: Michael was missing from the title screen when the intro played. The heroes' entrance only knew about
@@ -159,6 +184,7 @@ Fighting should be about skill: a good player can beat every enemy without getti
 - All art drawn in code and all music and sound synthesised; no outside assets.
 - Automatic tests, and every update deploys to GitHub Pages.
 
+[1.8.0]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.8.0
 [1.7.1]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.7.1
 [1.7.0]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.7.0
 [1.6.0]: https://github.com/brooklynkray/the-six-heroes/releases/tag/v1.6.0

@@ -39,6 +39,8 @@ export class Boss extends Enemy {
   private recentHits: number[] = [];
   awake = false;
   phase: 1 | 2 | 3 = 1;
+  /** Vorlax's energy shield is up (no damage gets through) */
+  shielded = false;
 
   readonly look: BossTheme;
 
@@ -60,7 +62,7 @@ export class Boss extends Enemy {
   }
 
   /** Play one of the boss animations (`boss-walk`, `alien-walk`, ...). */
-  private anim(name: string, ignoreIfPlaying = false): void {
+  protected anim(name: string, ignoreIfPlaying = false): void {
     this.play(`${this.look.texture}-${name}`, ignoreIfPlaying);
   }
 
@@ -140,7 +142,8 @@ export class Boss extends Enemy {
     // the boss does not flinch into a hurt pose mid-attack; the white flash is enough
   }
 
-  protected think(): void {
+  protected think(_dtMs = 0): void {
+    void _dtMs;
     if (!this.awake) {
       this.body.setVelocityX(0);
       return;

@@ -72,6 +72,21 @@ export class LevelBuilder {
     return this;
   }
 
+  /** A gravity lift: stand in the beam (columns x0..x0+w-1) at row `bottom` and float up to row `top`. */
+  lift(x0: number, w: number, top: number, bottom: number): this {
+    return this.add('lift', x0, bottom, { w, to: top });
+  }
+
+  /** A floating platform w wide with its top at row y, gliding dx, dy tiles and back. */
+  mover(x: number, y: number, w: number, dx: number, dy: number): this {
+    return this.add('mover', x, y, { w, dx, dy });
+  }
+
+  /** A laser in column x, from row `top` down to row `bottom`; `phase` staggers neighbours. */
+  laser(x: number, top: number, bottom: number, phase = 0): this {
+    return this.add('laser', x, bottom, { to: top, phase });
+  }
+
   section(name: string, x0: number, x1: number, bg: Section['bg']): this {
     this.secs.push({ name, x0, x1, bg });
     return this;

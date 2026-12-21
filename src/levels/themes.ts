@@ -6,6 +6,8 @@
 export type MusicName = 'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien';
 
 export interface BossTheme {
+  /** how the fight plays: the troll's stomp-and-charge, or Vorlax's shield */
+  fight?: 'troll' | 'shield';
   /** sprite sheet; animations are `${texture}-idle`, `-walk`, ... */
   texture: string;
   /** shown on the health bar and as a toast when the fight starts */
@@ -105,9 +107,10 @@ export const SPACE: LevelTheme = {
   victory: 'HAS SAVED THE STAR CITADEL!',
   boss: {
     texture: 'alien',
+    fight: 'shield',
     title: 'VORLAX, THE STAR DEVOURER',
     defeated: 'VORLAX IS DEFEATED!',
-    hp: 70,
+    hp: 60,
     speed: 1.15,
     projectile: 'plasma',
     rain: 'meteor',

@@ -38,7 +38,13 @@ export type EntityType =
   | 'spider'
   | 'icicle'
   | 'boss'
-  | 'bossTrigger';
+  | 'bossTrigger'
+  // Level 2 machinery
+  | 'lift' // a gravity beam: floats you up from row y to row `to`, `w` columns wide
+  | 'mover' // a floating platform `w` wide, top at row y, gliding (dx, dy) tiles and back
+  | 'laser' // a beam in column x from row `to` down to row y, switching on and off
+  | 'core' // a Star Core: collect them all to open the engine gate
+  | 'pylon'; // a spot in the boss arena where a shield crystal can appear
 
 /** Entity position: tile column, and the tile row its feet stand in. */
 export interface EntityDef {
@@ -50,6 +56,15 @@ export interface EntityDef {
   range?: number;
   /** Mark coins and chests that are part of a secret (for the secrets counter). */
   secret?: boolean;
+  /** lift: top row. laser: top row. */
+  to?: number;
+  /** lift and mover: width in tiles */
+  w?: number;
+  /** mover: distance travelled in tiles */
+  dx?: number;
+  dy?: number;
+  /** laser: where in its cycle it starts, 0-1 */
+  phase?: number;
 }
 
 export interface Section {

@@ -90,6 +90,12 @@ export function catalog(): CatalogEntry[] {
   out.push(frames('meteor', [SP.meteorFrame()]));
   out.push(frames('plasma', [SP.plasmaFrame()]));
   out.push(frames('dot-cyan', [W.dot(0x6affe8)]));
+  out.push(frames('lift-beam', [SP.liftBeamFrame()]));
+  out.push(frames('lift-pad', [SP.liftPadFrame()]));
+  for (const w of [3]) out.push(frames(`mover-${w}`, [SP.moverFrame(w)]));
+  out.push(frames('core', SP.coreFrames(), { spin: { start: 0, count: 4, fps: 8, repeat: -1 } }));
+  out.push(frames('pylon', SP.pylonFrames(), { move: { start: 0, count: 4, fps: 6, repeat: -1 } }));
+  out.push(frames('vortex', [SP.vortexFrame()]));
   out.push(frames('dot-green', [W.dot(0x8aff6a, 3)]));
   out.push(frames('bg-space', [SP.spaceSky(640, 360)]));
   out.push(frames('bg-moonscape', [SP.moonscape(960, 200)]));
