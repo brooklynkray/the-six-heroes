@@ -6,6 +6,26 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.12.0] - 2026-12-23: Heavier, Smoother, Higher
+
+The heroes have been redrawn from the ground up. Every hero went from 22 frames of animation to 76.
+
+### New moves
+- **Wall slide and wall jump.** Push into a wall as you fall to slide down it, then jump to kick off. Zigzag up between two walls. The same wall won't take you twice in a row.
+- **Proper swimming.** A front crawl when you're moving, treading water when you're not. No more standing up at the bottom of the sea looking confused.
+- The double jump is now a full somersault.
+
+### Smoother animation
+- Runs, idles, jumps, landings and attacks all have in-between frames, plus new poses for skidding, landing hard and hanging at the top of a jump.
+- Swords, hammers and chains leave a trail of light, and chained swings alternate: down, then back up.
+- Big weapons aren't cut off at the edge any more.
+
+### More weight in every hit
+- Numbers fly off whatever you hit, with a flash where the blow landed.
+- The camera jolts the way you swing. Floyd's hammer stops the world for longest.
+- Beaten enemies go flying instead of fading away politely.
+- Heroes step into their swings, and the big hits have a proper thud.
+
 ## [1.11.0] - 2026-12-23: The Sunken Isle
 
 Level 4 is here. Michael's home, a Caribbean spice island, is being dragged under the sea, and the captain responsible has been dead for three hundred years and is still angry about the rum.

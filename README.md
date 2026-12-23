@@ -106,7 +106,7 @@ Collect coins (25 coins heal a heart, 100 give an extra life), gems and potions.
 | Action | Keyboard | Gamepad | Touch |
 |---|---|---|---|
 | Move | A / D or ← → | Stick / D-pad | Left and right buttons |
-| Jump (hold for higher, press again in the air to **double jump**, keep pressing to **swim**) | Space, W or ↑ | A | JUMP |
+| Jump (hold for higher, press again in the air to **double jump**, keep pressing to **swim**, press it while sliding down a wall to **wall jump**) | Space, W or ↑ | A | JUMP |
 | Attack | J or X | X | HIT |
 | Special (when POW is full) | K or C | Y | POW |
 | Swap hero | Q / E, or 1 to 6 | LB / LT | SWAP, or tap a face |

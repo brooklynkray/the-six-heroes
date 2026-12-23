@@ -59,8 +59,7 @@ export class ResultScene extends Phaser.Scene {
 
     this.add.image(150, 132, `portrait-${def.id}`).setScale(1);
     const hero = this.add.sprite(150, 262, `hero-${def.id}`).setOrigin(0.5, 1).setScale(1.5);
-    hero.play(won ? `${def.id}-special` : `${def.id}-hurt`);
-    if (won) this.time.addEvent({ delay: 1400, loop: true, callback: () => hero.play(`${def.id}-special`) });
+    hero.play(won ? `${def.id}-cheer` : `${def.id}-hurt`);
 
     const rows: [string, string][] = [
       ['SCORE', `${stats.score}`],

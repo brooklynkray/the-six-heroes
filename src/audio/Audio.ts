@@ -10,7 +10,7 @@ export type SfxName =
   | 'tag' | 'cheer' | 'charged' | 'talk'
   | 'splash' | 'stroke'
   | 'thunder' | 'sting' | 'whoosh' | 'thud' | 'doubleJump' | 'kick' | 'goal'
-  | 'jump' | 'land' | 'coin' | 'gem' | 'hit' | 'hurt' | 'die' | 'enemyDie'
+  | 'jump' | 'land' | 'thud' | 'coin' | 'gem' | 'hit' | 'hurt' | 'die' | 'enemyDie'
   | 'sword' | 'hammer' | 'arrow' | 'magic' | 'chain' | 'shield' | 'smash' | 'volley' | 'nova' | 'fury'
   | 'potion' | 'key' | 'chest' | 'checkpoint' | 'gate' | 'roar' | 'slam' | 'icicle' | 'stomp'
   | 'menuMove' | 'menuSelect' | 'pause' | 'victory' | 'gameOver' | 'bossDown' | 'secret' | 'skeleton';
@@ -323,6 +323,7 @@ class AudioEngine {
         break;
       case 'doubleJump': this.tone(520, 0.12, 'square', 0.16, 1040); this.hiss(0.1, 0.12, 5000, 'highpass'); break;
       case 'jump': this.tone(300, 0.14, 'square', 0.18, 620); break;
+      case 'thud': this.tone(130, 0.16, 'sine', 0.5, 45); this.hiss(0.05, 0.3, 700); break;
       case 'land': this.hiss(0.06, 0.18, 900); break;
       case 'coin': this.tone(988, 0.06, 'square', 0.2); this.tone(1319, 0.16, 'square', 0.2, undefined, 0.06); break;
       case 'gem': this.arpeggio([1047, 1319, 1568, 2093], 0.05, 'triangle', 0.3); break;

@@ -785,3 +785,17 @@ export function shadowFrame(): Pix {
   p.ellipse(12, 3, 11, 2.5, 0x101830);
   return p;
 }
+
+/** The star that flashes where a blow lands. */
+export function impactFrame(): Pix {
+  const p = new Pix(33, 33);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const len = i % 2 ? 9 : 16;
+    const nx = -Math.sin(a) * 3;
+    const ny = Math.cos(a) * 3;
+    p.poly([16 + nx, 16 + ny, 16 + Math.cos(a) * len, 16 + Math.sin(a) * len, 16 - nx, 16 - ny], 0xffe27a);
+  }
+  p.ellipse(16, 16, 5, 5, 0xffffff);
+  return p;
+}

@@ -90,6 +90,28 @@ describe.each(LEVELS.map((d) => [d.name, d] as const))('%s', (_name, def) => {
     for (const u of unlocks) expect(u.x).toBeLessThan(gate.x);
   });
 
+  it('has no way round a locked gate, however well you climb', () => {
+    const gate = level.entities.find((e) => e.type === 'gate' && e.text !== 'boss')!;
+    const exit = level.entities.find((e) => e.type === 'exit')!;
+    // flood through every open cell, as if heroes could fly: only the gate and the wall above it may stop them
+    const shut = new Set<number>();
+    for (let y = gate.y; y >= 0 && !SOLID.has(level.grid[y][gate.x]); y--) shut.add(y);
+    const seen = new Set<number>([start.y * level.width + start.x]);
+    const queue = [...seen];
+    for (const at of queue) {
+      const x = at % level.width;
+      const y = (at - x) / level.width;
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+        if (nx < 0 || ny < 0 || nx >= level.width || ny >= level.height) continue;
+        const k = ny * level.width + nx;
+        if (seen.has(k) || SOLID.has(level.grid[ny][nx]) || (nx === gate.x && shut.has(ny))) continue;
+        seen.add(k);
+        queue.push(k);
+      }
+    }
+    expect(seen.has(exit.y * level.width + exit.x)).toBe(false);
+  });
+
   it('names its sections in order', () => {
     expect(level.sections.map((s) => s.name)).toEqual(SECTIONS[level.id]);
   });

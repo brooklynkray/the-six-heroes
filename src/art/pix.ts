@@ -230,14 +230,14 @@ export class Pix {
   }
 }
 
-/** Lay frames side by side into one sprite sheet. */
-export function sheet(frames: Pix[]): Pix {
+/** Lay frames side by side into one sprite sheet, starting a new row every `cols`. */
+export function sheet(frames: Pix[], cols = frames.length): Pix {
   if (frames.length === 0) throw new Error('sheet() needs at least one frame');
   const { w, h } = frames[0];
-  const out = new Pix(w * frames.length, h);
+  const out = new Pix(w * Math.min(cols, frames.length), h * Math.ceil(frames.length / cols));
   frames.forEach((f, i) => {
     if (f.w !== w || f.h !== h) throw new Error('all frames in a sheet must be the same size');
-    out.blit(f, i * w, 0);
+    out.blit(f, (i % cols) * w, Math.floor(i / cols) * h);
   });
   return out;
 }

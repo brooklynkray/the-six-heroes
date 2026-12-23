@@ -36,6 +36,14 @@ export const PHYSICS = {
   /** Invulnerability after taking damage. */
   invulnMs: 1100,
   stompBounce: 250,
+  /** Sliding down a wall you push against: top falling speed on stone and on ice. */
+  wallSlide: 85,
+  wallSlideIce: 170,
+  /** Jumping off a wall: up, and away from it. You keep a double jump you haven't used. */
+  wallJumpVelocity: 370,
+  wallJumpPush: 185,
+  /** Steering is ignored for this long after a wall jump, so it always clears the wall. */
+  wallJumpLockMs: 130,
 } as const;
 
 export const START_LIVES = 3;

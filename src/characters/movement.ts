@@ -91,3 +91,45 @@ export function jumpHeight(v = PHYSICS.jumpVelocity, g = PHYSICS.gravity): numbe
 export function jumpDistance(speed: number, v = PHYSICS.jumpVelocity, g = PHYSICS.gravity): number {
   return speed * ((2 * v) / g);
 }
+
+export interface WallState {
+  /** ms left in which a jump still counts after letting go of the wall */
+  grace: number;
+  /** the wall being slid down: -1 left, 1 right, 0 none */
+  side: -1 | 0 | 1;
+  /** the wall last jumped from: it can't be used again until you land or reach another, so no climbing one wall forever */
+  used: -1 | 0 | 1;
+}
+
+export function newWallState(): WallState {
+  return { grace: 0, side: 0, used: 0 };
+}
+
+/**
+ * Wall sliding and wall jumping. `touching` is the wall the hero is pushing
+ * into (0 for none). Returns whether to slide, and which wall to jump off.
+ */
+export function stepWall(
+  s: WallState,
+  input: { pressed: boolean; touching: -1 | 0 | 1 },
+  onGround: boolean,
+  vy: number,
+  dtMs: number,
+): { slide: boolean; jumpFrom: -1 | 0 | 1 } {
+  if (onGround) {
+    s.used = s.side = 0;
+    s.grace = 0;
+    return { slide: false, jumpFrom: 0 };
+  }
+  const slide = input.touching !== 0 && vy > 20;
+  if (slide) {
+    s.side = input.touching;
+    s.grace = PHYSICS.coyoteMs;
+  } else s.grace = Math.max(0, s.grace - dtMs);
+  if (input.pressed && s.grace > 0 && s.side !== 0 && s.side !== s.used) {
+    s.used = s.side;
+    s.grace = 0;
+    return { slide: false, jumpFrom: s.side };
+  }
+  return { slide, jumpFrom: 0 };
+}

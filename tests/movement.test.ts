@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { stepHorizontal, newJumpState, stepJump, jumpHeight, jumpDistance } from '../src/characters/movement';
+import { stepHorizontal, newJumpState, stepJump, jumpHeight, jumpDistance, newWallState, stepWall } from '../src/characters/movement';
 import { PHYSICS, TILE } from '../src/config';
 
 describe('horizontal movement', () => {
@@ -89,5 +89,39 @@ describe('jumping', () => {
     stepJump(s, { pressed: false, held: false }, true, 0, 16);
     stepJump(s, { pressed: false, held: false }, false, 50, 300); // fell off, coyote expired
     expect(stepJump(s, { pressed: true, held: true }, false, 80, 16).double).toBe(true);
+  });
+});
+
+describe('walls', () => {
+  const air = (s: ReturnType<typeof newWallState>, touching: -1 | 0 | 1, pressed = false, vy = 60) => stepWall(s, { pressed, touching }, false, vy, 16);
+  it('slides only while falling and pushing into a wall', () => {
+    const s = newWallState();
+    expect(air(s, 1).slide).toBe(true);
+    expect(air(s, 0).slide).toBe(false);
+    expect(air(newWallState(), 1, false, -100).slide).toBe(false);
+  });
+  it('jumps off a wall, even a moment after letting go', () => {
+    const s = newWallState();
+    air(s, 1);
+    expect(air(s, 0, true).jumpFrom).toBe(1);
+  });
+  it('can zigzag between two walls but never climb one', () => {
+    const s = newWallState();
+    air(s, 1);
+    expect(air(s, 1, true).jumpFrom).toBe(1);
+    air(s, 1);
+    expect(air(s, 1, true).jumpFrom).toBe(0);
+    air(s, -1);
+    expect(air(s, -1, true).jumpFrom).toBe(-1);
+    air(s, 1);
+    expect(air(s, 1, true).jumpFrom).toBe(1);
+  });
+  it('forgets the last wall on landing', () => {
+    const s = newWallState();
+    air(s, 1);
+    air(s, 1, true);
+    stepWall(s, { pressed: false, touching: 0 }, true, 0, 16);
+    air(s, 1);
+    expect(air(s, 1, true).jumpFrom).toBe(1);
   });
 });

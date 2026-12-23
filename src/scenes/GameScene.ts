@@ -167,6 +167,9 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   levelNo = 1;
   theme!: LevelTheme;
   private hitStopUntil = 0;
+  /** how far a blow has knocked the camera sideways, settling back to 0 */
+  private jolt = 0;
+  private look = 0;
   // --- the team
   readonly combo = new Combo();
   /** 0-100: when full, all six heroes strike together */
@@ -232,7 +235,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.barriers = [];
     this.arenaCeiling = -Infinity;
     this.section = null;
-    this.hitStopUntil = 0;
+    this.hitStopUntil = this.jolt = this.look = 0;
     this.combo.break();
     this.combo.best = 0;
     this.gauge = 0;
@@ -458,6 +461,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       this.sfx('cheer');
       this.events.emit('cheer', cheer);
     }
+    this.popDamage(e, weak ? weakDamage(damage) : damage, weak);
     if (by) this.addGauge(e.dead ? GAUGE_GAIN.kill : GAUGE_GAIN.hit);
     if (weak && now > this.weakTextAt) {
       this.weakTextAt = now + 900;
@@ -471,6 +475,19 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       this.events.emit('say', storyFor(this.levelNo).tip);
     }
     return hit;
+  }
+
+  /** The number that jumps off an enemy, bigger for bigger blows, and a burst where it landed. */
+  private popDamage(e: Enemy, damage: number, weak: boolean): void {
+    const x = Phaser.Math.Clamp(this.player.x, e.x - e.body.width / 2, e.x + e.body.width / 2);
+    const y = e.y - e.height * 0.5;
+    const big = damage >= 3;
+    const star = this.add.image(x, y, 'impact').setDepth(DEPTH.fx + 1).setAngle(Phaser.Math.Between(0, 89)).setScale(big ? 1.5 : 1);
+    this.tweens.add({ targets: star, scale: star.scale * 0.3, angle: star.angle + 40, duration: big ? 170 : 120, onComplete: () => star.destroy() });
+    const t = text(this, e.x + Phaser.Math.Between(-8, 8), y - 14, `${damage}`, { font: weak || big ? 'gold' : 'white', align: 'center', depth: DEPTH.fx + 5, scale: big ? 2 : 1 });
+    this.tweens.add({ targets: t, y: t.y - 22, duration: 420, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: t, alpha: 0, delay: 300, duration: 200, onComplete: () => t.destroy() });
+    if (big) this.sfx('thud');
   }
 
   private buildBackgrounds(): void {
@@ -1236,6 +1253,9 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       case 'ring-frost':
         this.add.sprite(x, y, kind).setDepth(DEPTH.fx).play(kind).once('animationcomplete', (_: unknown, __: unknown, s: Phaser.GameObjects.Sprite) => s.destroy());
         break;
+      case 'step':
+        this.burst('dot-dust', x, y - 1, 2, 24, 260, -90);
+        break;
       case 'dust':
         this.burst('dot-dust', x, y - 2, 5, 40, 300, -30);
         break;
@@ -1310,6 +1330,10 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
 
   shake(intensity: number, ms: number): void {
     this.cameras.main.shake(ms, intensity);
+  }
+
+  kick(dir: number, pixels: number): void {
+    this.jolt = dir * pixels;
   }
 
   hitStop(ms: number): void {
@@ -2030,7 +2054,9 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.updateBackgrounds();
     // look a little ahead in the direction the hero faces
     const cam = this.cameras.main;
-    cam.followOffset.x = Phaser.Math.Linear(cam.followOffset.x, -p.facing * 36, 0.04);
+    this.look = Phaser.Math.Linear(this.look, -p.facing * 36, 0.04);
+    this.jolt *= 0.8;
+    cam.followOffset.x = this.look - this.jolt * 6;
   }
 
   private teamControls(): void {

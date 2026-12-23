@@ -12,20 +12,43 @@
 import { Pix, ramp, mix, type Color } from './pix';
 import type { HeroId } from '../characters/definitions';
 
-export const HERO_FRAME = 48;
+/** Each frame leaves room around the hero for big swings, trails and somersaults. */
+export const HERO_W = 104;
+export const HERO_H = 64;
+/** Frames per row of a sheet, so it never gets too wide for a phone's graphics chip. */
+export const HERO_COLS = 10;
+
+/** Every hero animation, in the order the frames sit in the sheet. */
+const ANIM_LIST = {
+  idle: { count: 8, fps: 8, repeat: -1 },
+  run: { count: 10, fps: 21, repeat: -1 },
+  skid: { count: 1, fps: 1, repeat: 0 },
+  jump: { count: 2, fps: 14, repeat: 0 },
+  apex: { count: 1, fps: 1, repeat: 0 },
+  fall: { count: 2, fps: 9, repeat: -1 },
+  flip: { count: 8, fps: 26, repeat: 0 },
+  land: { count: 3, fps: 24, repeat: 0 },
+  wall: { count: 2, fps: 6, repeat: -1 },
+  swim: { count: 8, fps: 12, repeat: -1 },
+  tread: { count: 6, fps: 8, repeat: -1 },
+  attack: { count: 8, fps: 35, repeat: 0 },
+  attack2: { count: 8, fps: 35, repeat: 0 },
+  hurt: { count: 2, fps: 8, repeat: 0 },
+  special: { count: 8, fps: 22, repeat: 0 },
+  cheer: { count: 6, fps: 10, repeat: -1 },
+} as const;
+export type HeroAnim = keyof typeof ANIM_LIST;
 
 /** Frame layout of every hero sheet. */
-export const HERO_ANIMS = {
-  idle: { start: 0, count: 4, fps: 5, repeat: -1 },
-  run: { start: 4, count: 6, fps: 13, repeat: -1 },
-  jump: { start: 10, count: 1, fps: 1, repeat: 0 },
-  fall: { start: 11, count: 1, fps: 1, repeat: 0 },
-  attack: { start: 12, count: 4, fps: 18, repeat: 0 },
-  hurt: { start: 16, count: 2, fps: 8, repeat: 0 },
-  special: { start: 18, count: 4, fps: 11, repeat: 0 },
-} as const;
-export type HeroAnim = keyof typeof HERO_ANIMS;
-export const HERO_FRAME_COUNT = 22;
+export const HERO_ANIMS = (() => {
+  let start = 0;
+  const out = {} as Record<HeroAnim, { start: number; count: number; fps: number; repeat: number }>;
+  for (const name of Object.keys(ANIM_LIST) as HeroAnim[]) {
+    out[name] = { start, ...ANIM_LIST[name] };
+    start += ANIM_LIST[name].count;
+  }
+  return out;
+})();
 
 type P = [number, number];
 
@@ -50,15 +73,22 @@ interface Pose {
   /** Mimi's football: [x offset from the body centre, height off the ground] */
   ball?: P;
   sway: number;
+  /** Turn the whole body by this much (radians): swimming and somersaults. */
+  rot?: number;
+  /** ... and lift it off the ground by this much, so an upside-down head clears the floor. */
+  raise?: number;
+  /** The weapon's trail: it swept here from this angle. */
+  smear?: number;
 }
 
 const OUTLINE = 0x150f1e;
 /** Darker line between overlapping body parts, like the chunky reference art. */
 const INNER = 0x2a1d2c;
-const GROUND = 47;
-const CX = 23;
-const SH_Y = 25;
-const HIP_Y = 36;
+const GROUND = 63;
+const CX = 51;
+const SH_Y = 41;
+const HIP_Y = 52;
+const HEAD_Y = 31;
 
 interface Design {
   skin: Color;
@@ -99,57 +129,161 @@ function base(): Pose {
   };
 }
 
+const mid = (a: number, b: number, t: number) => a + (b - a) * t;
+const midP = (a: P, b: P, t: number): P => [Math.round(mid(a[0], b[0], t)), Math.round(mid(a[1], b[1], t))];
+
+/** The pose part of the way from one to another: this is where the smoothness comes from. */
+function between(a: Pose, b: Pose, t: number): Pose {
+  const near = t < 0.5 ? a : b;
+  return {
+    ...near,
+    bob: Math.round(mid(a.bob, b.bob, t)),
+    lean: Math.round(mid(a.lean, b.lean, t)),
+    fFoot: midP(a.fFoot, b.fFoot, t),
+    bFoot: midP(a.bFoot, b.bFoot, t),
+    fHand: midP(a.fHand, b.fHand, t),
+    bHand: midP(a.bHand, b.bHand, t),
+    wAng: mid(a.wAng, b.wAng, t),
+    glow: mid(a.glow, b.glow, t),
+    sway: Math.round(mid(a.sway, b.sway, t)),
+    bowDraw: a.bowDraw === undefined || b.bowDraw === undefined ? near.bowDraw : mid(a.bowDraw, b.bowDraw, t),
+    ball: a.ball && b.ball ? midP(a.ball, b.ball, t) : near.ball,
+  };
+}
+
+/** Pick poses along a list of key poses: 1.5 is halfway between the second and the third. */
+function along(keys: Pose[], at: number[]): Pose[] {
+  return at.map((t) => {
+    const i = Math.min(keys.length - 1, Math.floor(t));
+    return between(keys[i], keys[Math.min(keys.length - 1, i + 1)], t - i);
+  });
+}
+
 function idlePoses(): Pose[] {
-  return [0, 1, 2, 3].map((i) => {
+  return Array.from({ length: 8 }, (_, i) => {
     const p = base();
-    p.bob = i === 1 || i === 2 ? 1 : 0;
-    p.fHand = [3, 9 + (i === 2 ? 1 : 0)];
-    p.bHand = [-2, 9 + (i === 1 ? 1 : 0)];
-    p.face = i === 3 ? 'blink' : 'normal';
-    p.sway = [0, 1, 1, 0][i];
+    const breath = (1 - Math.cos((i / 8) * Math.PI * 2)) / 2;
+    p.bob = Math.round(breath);
+    // the hands follow the chest a moment later
+    const late = (1 - Math.cos(((i - 1.5) / 8) * Math.PI * 2)) / 2;
+    p.fHand = [3, 9 + Math.round(late)];
+    p.bHand = [-2, 9 + Math.round(breath)];
+    p.wAng = -0.9 + late * 0.07;
+    p.face = i === 7 ? 'blink' : 'normal';
+    p.sway = Math.round(late);
     return p;
   });
 }
 
 function runPoses(): Pose[] {
-  return [0, 1, 2, 3, 4, 5].map((i) => {
-    const t = (i / 6) * Math.PI * 2;
+  return Array.from({ length: 10 }, (_, i) => {
+    const t = (i / 10) * Math.PI * 2;
+    const s = Math.sin(t);
+    const c = Math.cos(t);
     const p = base();
-    p.lean = 1;
-    p.bob = [0, -1, -2, 0, -1, -2][i];
-    p.fFoot = [Math.round(Math.sin(t) * 6), Math.round(Math.max(0, Math.cos(t)) * 4)];
-    p.bFoot = [Math.round(-Math.sin(t) * 6), Math.round(Math.max(0, -Math.cos(t)) * 4)];
-    p.fHand = [Math.round(-Math.sin(t) * 5) + 3, 8];
-    p.bHand = [Math.round(Math.sin(t) * 5) - 1, 8];
-    p.wAng = -0.7 + Math.sin(t) * 0.15;
-    p.sway = Math.round(Math.cos(t) * 2);
+    p.lean = 2;
+    // low when the feet are far apart, high as they pass
+    p.bob = -Math.round(Math.abs(c) * 2);
+    p.fFoot = [Math.round(s * 8), Math.round(Math.max(0, c) * 5)];
+    p.bFoot = [Math.round(-s * 8), Math.round(Math.max(0, -c) * 5)];
+    p.fHand = [Math.round(-s * 6) + 3, 7 - Math.round(Math.max(0, -s) * 2)];
+    p.bHand = [Math.round(s * 6) - 1, 7 - Math.round(Math.max(0, s) * 2)];
+    p.wAng = -0.6 + s * 0.22;
+    p.sway = Math.round(c * 2) - 1;
     return p;
   });
 }
 
-function jumpPose(): Pose {
-  const p = base();
-  p.fFoot = [5, 6];
-  p.bFoot = [-4, 3];
-  p.fHand = [5, 1];
-  p.bHand = [-5, 2];
-  p.wAng = -1.3;
-  p.sway = 2;
-  return p;
+const pose = (p: Partial<Pose>): Pose => ({ ...base(), ...p });
+
+const skidPose = (): Pose => pose({ lean: -3, bob: 2, fFoot: [9, 0], bFoot: [1, 0], fHand: [6, 5], bHand: [-7, 5], wAng: -1.1, sway: 3 });
+
+function jumpPoses(): Pose[] {
+  return [
+    pose({ lean: 1, bob: -2, fFoot: [4, 1], bFoot: [-5, -1], fHand: [6, -1], bHand: [-5, 5], wAng: -1.3, sway: 3 }),
+    pose({ lean: 1, fFoot: [6, 8], bFoot: [-4, 3], fHand: [6, 1], bHand: [-6, 2], wAng: -1.2, sway: 2 }),
+  ];
 }
 
-function fallPose(): Pose {
-  const p = base();
-  p.fFoot = [3, 1];
-  p.bFoot = [-3, 2];
-  p.fHand = [7, 4];
-  p.bHand = [-6, 4];
-  p.wAng = -0.4;
-  p.sway = -2;
-  return p;
+const apexPose = (): Pose => pose({ fFoot: [5, 7], bFoot: [-3, 5], fHand: [7, 4], bHand: [-7, 3], wAng: -0.8 });
+
+function fallPoses(): Pose[] {
+  return [0, 1].map((i) => pose({ fFoot: [4, 2 + i], bFoot: [-4, 4 - i], fHand: [8, 1 + i], bHand: [-7, 1 - i], wAng: -0.6 + i * 0.12, sway: -2 - i }));
 }
 
-function attackPoses(w: Design['weapon']): Pose[] {
+/** The double jump: a tucked somersault. */
+function flipPoses(): Pose[] {
+  return Array.from({ length: 8 }, (_, i) => {
+    const tuck = Math.sin(((i + 0.5) / 8) * Math.PI);
+    return pose({
+      rot: ((i + 1) / 8) * Math.PI * 2, raise: Math.round(tuck * 9), bob: 1,
+      fFoot: [3 + Math.round(tuck * 3), 4 + Math.round(tuck * 7)], bFoot: [Math.round(tuck * 3) - 2, 3 + Math.round(tuck * 6)],
+      fHand: [6, 7], bHand: [2, 8], wAng: 0.5, sway: 2,
+    });
+  });
+}
+
+function landPoses(): Pose[] {
+  const deep = pose({ bob: 5, lean: 2, fFoot: [6, 0], bFoot: [-6, 0], fHand: [6, 8], bHand: [-7, 6], wAng: -0.4, sway: -2 });
+  return along([deep, base()], [0, 0.35, 0.75]);
+}
+
+/** Back to the wall, one hand and both feet braking. The sprite faces the wall, so "forward" is into it. */
+function wallPoses(): Pose[] {
+  return [0, 1].map((i) => pose({ lean: 1, fFoot: [6, 8 + i], bFoot: [4, 2], fHand: [6, -5 + i], bHand: [-4, 6], wAng: 1.8, sway: 3 - i }));
+}
+
+/** Front crawl: stretched out flat, arms rolling over and legs fluttering. */
+function swimPoses(): Pose[] {
+  return Array.from({ length: 8 }, (_, i) => {
+    const t = (i / 8) * Math.PI * 2;
+    const kick = Math.round(Math.sin(t * 2) * 3);
+    return pose({
+      rot: 1.05 + Math.sin(t) * 0.06, bob: 0,
+      fFoot: [kick, 0], bFoot: [-kick, 0],
+      fHand: [Math.round(Math.sin(t) * 9), Math.round(-Math.cos(t) * 9)],
+      bHand: [Math.round(-Math.sin(t) * 9), Math.round(Math.cos(t) * 9)],
+      wAng: -1.4 + Math.sin(t) * 0.5, sway: 3,
+    });
+  });
+}
+
+function treadPoses(): Pose[] {
+  return Array.from({ length: 6 }, (_, i) => {
+    const t = (i / 6) * Math.PI * 2;
+    const s = Math.sin(t);
+    return pose({
+      bob: Math.round(-1 + Math.cos(t)), rot: 0.12,
+      fFoot: [3 + Math.round(s * 3), 2 + Math.round(Math.max(0, s) * 3)], bFoot: [-3 - Math.round(s * 3), 2 + Math.round(Math.max(0, -s) * 3)],
+      fHand: [7, 4 + Math.round(s * 3)], bHand: [-7, 4 - Math.round(s * 3)], wAng: -0.7 + s * 0.15, sway: Math.round(s * 2),
+    });
+  });
+}
+
+function cheerPoses(): Pose[] {
+  return Array.from({ length: 6 }, (_, i) => {
+    const up = Math.max(0, Math.sin((i / 6) * Math.PI * 2));
+    const lift = Math.round(up * 5);
+    return pose({ bob: lift ? -Math.round(up * 3) : 1, fFoot: [4, lift], bFoot: [-4, lift], fHand: [9, -9], bHand: [-8, -8], wAng: -1.35, face: 'shout', glow: up, sway: Math.round(-up * 2) });
+  });
+}
+
+/** Where the eight frames of an attack fall between its four key poses: a slow wind-up, a snap, a long follow through. */
+const SNAP = [0, 0.25, 1, 1.5, 2, 2.2, 2.6, 3];
+
+function attackPoses(w: Design['weapon'], back = false): Pose[] {
+  const keys = attackKeys(w, back);
+  const out = along(keys, SNAP);
+  if (w === 'sword' || w === 'hammer' || w === 'chain') {
+    // the blade leaves a trail while it is moving fast
+    out[2].smear = back ? 2.0 : -2.2;
+    out[3].smear = back ? 0.9 : -1.4;
+    out[4].smear = back ? -0.3 : -0.3;
+  }
+  return out;
+}
+
+function attackKeys(w: Design['weapon'], back: boolean): Pose[] {
   const out: Pose[] = [];
   if (w === 'bow') {
     const steps: [P, P, number][] = [
@@ -214,12 +348,19 @@ function attackPoses(w: Design['weapon']): Pose[] {
     return out;
   }
   // swinging weapons: sword, hammer, chain
-  const steps: [P, number, number][] = [
-    [[-1, -2], -2.4, -1],
-    [[8, 2], -0.25, 2],
-    [[7, 7], 0.9, 2],
-    [[4, 7], 0.4, 1],
-  ];
+  const steps: [P, number, number][] = back
+    ? [ // the return swing: up from the hip
+        [[-3, 8], 2.4, 0],
+        [[8, 5], 0.1, 3],
+        [[6, -4], -1.3, 1],
+        [[4, 3], -1.1, 0],
+      ]
+    : [
+        [[-2, -4], -2.6, -2],
+        [[9, 2], -0.25, 3],
+        [[7, 7], 0.9, 3],
+        [[4, 7], 0.4, 1],
+      ];
   steps.forEach(([f, ang, lean], i) => {
     const p = base();
     p.fHand = f;
@@ -252,6 +393,13 @@ function hurtPoses(): Pose[] {
 }
 
 function specialPoses(id: HeroId): Pose[] {
+  const out = along(specialKeys(id), [0, 0.4, 1, 1.4, 2, 2.4, 2.7, 3]);
+  if (id === 'michael') out.forEach((p, i) => (p.spin = (i / 8) * Math.PI * 2));
+  if (id === 'floyd') out[3].smear = out[4].smear = -1.7;
+  return out;
+}
+
+function specialKeys(id: HeroId): Pose[] {
   const out: Pose[] = [];
   for (let i = 0; i < 4; i++) {
     const p = base();
@@ -304,8 +452,8 @@ function specialPoses(id: HeroId): Pose[] {
           p.fHand = [-5, 4];
           p.bHand = [5, 3];
         } else {
-          p.fHand = [3, -9];
-          p.bHand = [-3, -9];
+          p.fHand = [9, -9];
+          p.bHand = [-8, -9];
           p.bob = i === 2 ? -2 : -1;
         }
         p.face = 'shout';
@@ -325,27 +473,38 @@ function specialPoses(id: HeroId): Pose[] {
   return out;
 }
 
-export function heroPoses(id: HeroId): Pose[] {
+export function heroPoses(id: HeroId): Record<HeroAnim, Pose[]> {
   const d = DESIGNS[id];
   const idle = idlePoses();
   const run = runPoses();
+  const cheer = cheerPoses();
   if (id === 'mimi') {
     // keepy-uppies while she waits, the ball at her feet when she runs
     idle.forEach((p, i) => {
-      p.ball = [7, [1, 5, 9, 5][i]];
-      p.fFoot = [5, [2, 1, 0, 1][i]];
+      const up = Math.abs(Math.sin((i / 8) * Math.PI));
+      p.ball = [7, 1 + Math.round(up * 9)];
+      p.fFoot = [5, up < 0.3 ? 2 : 0];
     });
-    run.forEach((p, i) => (p.ball = [11, [0, 1, 0, 0, 1, 0][i]]));
+    run.forEach((p, i) => (p.ball = [12, Math.round(Math.abs(Math.sin((i / 10) * Math.PI * 2)) * 1.4)]));
   }
-  return [
-    ...idle,
-    ...run,
-    jumpPose(),
-    fallPose(),
-    ...attackPoses(d.weapon),
-    ...hurtPoses(),
-    ...specialPoses(id),
-  ];
+  return {
+    idle,
+    run,
+    skid: [skidPose()],
+    jump: jumpPoses(),
+    apex: [apexPose()],
+    fall: fallPoses(),
+    flip: flipPoses(),
+    land: landPoses(),
+    wall: wallPoses(),
+    swim: swimPoses(),
+    tread: treadPoses(),
+    attack: attackPoses(d.weapon),
+    attack2: attackPoses(d.weapon, true),
+    hurt: hurtPoses(),
+    special: specialPoses(id),
+    cheer,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1273,7 +1432,7 @@ function part(r: Rig, fn: (r: Rig) => void): void {
 
 export function drawHero(id: HeroId, pose: Pose): Pix {
   const d = DESIGNS[id];
-  const p = new Pix(HERO_FRAME, HERO_FRAME);
+  let p = new Pix(HERO_W, HERO_H);
   const skin = id === 'michael' ? ([0x151930, 0x232a4e, 0x323c6c, 0x5c6cae] as [Color, Color, Color, Color]) : ramp(d.skin);
   // the big men stand taller: longer torso and legs, head higher
   // ... and Mimi, still growing, stands a little shorter
@@ -1292,7 +1451,7 @@ export function drawHero(id: HeroId, pose: Pose): Pix {
   const r: Rig = {
     p, d, id, pose, skin,
     hx: tx + 2,
-    hy: 15 + pose.bob - headLift,
+    hy: HEAD_Y + pose.bob - headLift,
     shY, hipY, tx,
     fSh, bSh,
     // Floyd's big arms hang wider so they do not hide his chest
@@ -1309,6 +1468,7 @@ export function drawHero(id: HeroId, pose: Pose): Pix {
   }
 
   // 1. things behind the body
+  if (pose.smear !== undefined) drawSmear(r, pose.smear);
   if (id === 'alisha') drawQuiver(r);
   // 2. back arm
   drawArm(r, bSh, r.bHand, false, SLEEVES[id] ?? null);
@@ -1343,23 +1503,54 @@ export function drawHero(id: HeroId, pose: Pose): Pix {
     for (let i = 0; i < 6; i++) p.set(r.fHand[0] + 14 + i * 2, GROUND - (i % 3), 0xd8cbb0);
   }
 
+  if (pose.rot) p = turned(p, pose.rot, CX, SH_Y + 5, pose.raise ?? 0);
   p.outline(OUTLINE);
   return p;
 }
 
-export function drawHeroFrames(id: HeroId): Pix[] {
-  return heroPoses(id).map((pose) => drawHero(id, pose));
-}
-
-/** A big portrait (head and shoulders) for the select screen, drawn at 2x detail by upscaling the idle frame. */
-export function heroPortrait(id: HeroId, scale = 3): Pix {
-  const f = drawHero(id, idlePoses()[0]);
-  const out = new Pix(HERO_FRAME * scale, HERO_FRAME * scale);
-  for (let y = 0; y < HERO_FRAME; y++) {
-    for (let x = 0; x < HERO_FRAME; x++) {
-      const c = f.get(x, y);
-      if (c !== -1) out.rect(x * scale, y * scale, scale, scale, c);
+/** The same picture turned about a point. Nearest pixel, so it stays pixel art. */
+function turned(src: Pix, a: number, cx: number, cy: number, raise: number): Pix {
+  const out = new Pix(src.w, src.h);
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  for (let y = 0; y < src.h; y++) {
+    for (let x = 0; x < src.w; x++) {
+      const v = src.get(cx + (x - cx) * c + (y - cy) * s, cy - (x - cx) * s + (y - cy) * c);
+      if (v !== -1) out.set(x, y - raise, v);
     }
   }
   return out;
+}
+
+const TRAILS: Partial<Record<Design['weapon'], [number, Color, Color]>> = {
+  sword: [20, 0xffffff, 0x9fd8ff],
+  hammer: [24, 0xfff4d8, 0xe8b060],
+  chain: [20, 0xfff0a0, 0xfcd116],
+};
+
+/** A crescent of light behind a fast weapon, thick at the blade and thin at the tail. */
+function drawSmear(r: Rig, from: number): void {
+  const t = TRAILS[r.d.weapon];
+  if (!t) return;
+  const [len, bright, soft] = t;
+  const to = r.pose.wAng;
+  const n = Math.ceil(Math.abs(to - from) * len * 1.5);
+  for (let i = 0; i <= n; i++) {
+    const k = i / n;
+    const a = from + (to - from) * k;
+    const depth = 1 + k * 7;
+    for (let d = 0; d < depth; d += 0.7) {
+      // the tail breaks up into speckles
+      if (k < 0.35 && (i + Math.round(d)) % 2) continue;
+      r.p.set(r.fHand[0] + Math.cos(a) * (len - d), r.fHand[1] + Math.sin(a) * (len - d), d < 2 + k * 2 ? bright : soft);
+    }
+  }
+}
+
+export function drawHeroFrames(id: HeroId): Pix[] {
+  const all = heroPoses(id);
+  return (Object.keys(HERO_ANIMS) as HeroAnim[]).flatMap((name) => {
+    if (all[name].length !== HERO_ANIMS[name].count) throw new Error(`${id} ${name}: ${all[name].length} frames, expected ${HERO_ANIMS[name].count}`);
+    return all[name].map((p) => drawHero(id, p));
+  });
 }

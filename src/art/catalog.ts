@@ -5,7 +5,7 @@
  */
 import * as T from './title';
 import { Pix, sheet } from './pix';
-import { drawHeroFrames, HERO_FRAME } from './heroes';
+import { drawHeroFrames, HERO_W, HERO_H, HERO_COLS } from './heroes';
 import { HERO_ORDER } from '../characters/definitions';
 import { snakeSheet, skeletonSheet, batSheet, spiderSheet, bossSheet, type SheetSpec } from './enemies';
 import * as W from './world';
@@ -34,7 +34,7 @@ function spec(name: string, s: SheetSpec): CatalogEntry {
 export function catalog(): CatalogEntry[] {
   const out: CatalogEntry[] = [];
   for (const id of HERO_ORDER) {
-    out.push({ name: `hero-${id}`, pix: sheet(drawHeroFrames(id)), frameW: HERO_FRAME, frameH: HERO_FRAME });
+    out.push({ name: `hero-${id}`, pix: sheet(drawHeroFrames(id), HERO_COLS), frameW: HERO_W, frameH: HERO_H });
   }
   out.push(spec('snake', snakeSheet('purple')));
   out.push(spec('snake-frost', snakeSheet('frost')));
@@ -64,6 +64,7 @@ export function catalog(): CatalogEntry[] {
   out.push(frames('shockwave', W.shockwaveFrames()));
   out.push(frames('slash', W.slashFrames()));
   out.push(frames('spark', W.sparkFrames()));
+  out.push(frames('impact', [W.impactFrame()]));
   out.push(frames('ring-lotus', W.ringFrames(0xff8ac8)));
   out.push(frames('ring-frost', W.ringFrames(0x9fe3ff)));
   out.push(frames('heart', W.heartFrames()));

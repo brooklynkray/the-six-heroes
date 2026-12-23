@@ -41,6 +41,8 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
   /** Attack tags that already hit this enemy, so one swing hits once. */
   private hitTags = new Set<string>();
   protected stunUntil = 0;
+  /** which way the last blow sent it */
+  protected struck = 1;
   readonly homeX: number;
   readonly homeY: number;
 
@@ -117,6 +119,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.hitTags.add(tag);
     if (this.hitTags.size > 40) this.hitTags.clear();
     this.hp -= damage;
+    this.struck = dir || 1;
     this.setTintFill(0xffffff);
     this.scene.time.delayedCall(70, () => this.active && this.restoreTint());
     const w = this.cfg.weight ?? 1;
@@ -148,12 +151,14 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.host.onEnemyKilled(this);
     this.scene.tweens.add({
       targets: this,
-      alpha: 0,
-      y: this.y - 10,
-      angle: this.facing * 30,
-      duration: 260,
+      x: this.x + this.struck * 54,
+      angle: this.struck * 200,
+      alpha: { value: 0, delay: 240, duration: 160 },
+      duration: 400,
       onComplete: () => this.destroy(),
     });
+    // sent flying: up, then down
+    this.scene.tweens.add({ targets: this, y: this.y - 30, duration: 170, ease: 'Quad.easeOut', yoyo: true });
   }
 
   // ----------------------------------------------------------- helpers

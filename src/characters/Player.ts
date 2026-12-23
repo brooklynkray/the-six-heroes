@@ -6,8 +6,8 @@
 import Phaser from 'phaser';
 import { PHYSICS, DEPTH } from '../config';
 import { HEROES, type HeroDef, type HeroId } from './definitions';
-import { stepHorizontal, stepJump, newJumpState, type JumpState, type Surface } from './movement';
-import { HERO_FRAME, type HeroAnim } from '../art/heroes';
+import { stepHorizontal, stepJump, stepWall, newJumpState, newWallState, type JumpState, type Surface } from './movement';
+import { HERO_W, HERO_H, type HeroAnim } from '../art/heroes';
 import type { HeroInput } from '../systems/controls';
 import { heartsFor, TAG_SAFE_MS } from '../systems/team';
 import { stepSwim, SWIM } from '../systems/water';
@@ -44,6 +44,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   waterDepth: number | null = null;
   private wasSwimming = false;
   private strokeAt = 0;
+  private wall = newWallState();
+  private steerLockUntil = 0;
+  /** the pose shown until this moment: a landing or a somersault */
+  private flourishUntil = 0;
+  private fallSpeed = 0;
+  private backswing = false;
+  private stepAt = 0;
 
   declare body: Phaser.Physics.Arcade.Body;
 
@@ -64,7 +71,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private fitBody(): void {
     const { w, h } = this.def.body;
     this.body.setSize(w, h);
-    this.body.setOffset((HERO_FRAME - w) / 2, HERO_FRAME - h - 1);
+    this.body.setOffset((HERO_W - w) / 2, HERO_H - h - 1);
   }
 
   /** Free to hand over to a team mate? Not mid-special, hurt or down. */
@@ -82,6 +89,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.specialReadyAt = now + (1 - charge) * this.def.special.cooldownMs;
     this.attackReadyAt = now;
     this.combo = 0;
+    this.flourishUntil = 0;
     this.state = 'normal';
     this.setTexture(`hero-${id}`, 0);
     this.fitBody();
@@ -175,35 +183,67 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const ground = this.onGround;
     if (ground && !this.wasOnGround && body.velocity.y >= 0) {
       this.world.fx('dust', this.x, this.y);
+      if (this.fallSpeed > 230 && this.state === 'normal') {
+        this.anim('land', false);
+        this.flourishUntil = now + 120;
+        this.world.sfx('land');
+        // you feel it when Floyd comes down
+        if (this.def.id === 'floyd') this.world.shake(0.004, 90);
+      } else this.flourishUntil = 0;
       if (this.slamming) this.finishSlam();
     }
     this.wasOnGround = ground;
+    this.fallSpeed = body.velocity.y;
 
     // --- horizontal movement
     let dir = c.axis();
     if (this.state === 'hurt') dir = 0;
+    const locked = now < this.steerLockUntil;
     let top = this.def.speed * (this.swimming ? SWIM.speed : 1);
     if (this.state === 'attack' && ground) top *= 0.35;
     if (this.state === 'special' && this.def.special.kind === 'jabJabFury') top *= 0.6;
     if (this.state === 'special' && this.def.special.kind === 'shieldBash') {
       body.setVelocityX(this.facing * 330);
-    } else if (this.state !== 'hurt') {
+    } else if (this.state !== 'hurt' && !locked) {
       body.setVelocityX(stepHorizontal(body.velocity.x, dir, top, this.surface(), dt));
     }
-    if (dir !== 0 && this.state === 'normal') this.facing = dir;
+    if (dir !== 0 && this.state === 'normal' && !locked) this.facing = dir;
     this.setFlipX(this.facing < 0);
 
     // --- jumping
     const swam = this.swim(c, now, dt);
     const canJump = this.state === 'normal' || this.state === 'attack';
-    const j = swam ? { jump: false, cut: false, double: false } : stepJump(this.jump, { pressed: canJump && c.pressed('jump'), held: c.held('jump') }, ground, body.velocity.y, dtMs);
+    const w = stepWall(this.wall, {
+      pressed: this.state === 'normal' && c.pressed('jump'),
+      touching: this.state === 'normal' && !swam && !locked ? this.wallAhead(dir) : 0,
+    }, ground || swam, body.velocity.y, dtMs);
+    if (w.slide) {
+      const ice = this.world.cellAt(this.wallX(this.wall.side), this.y - 14) === 'I';
+      body.setVelocityY(Math.min(body.velocity.y, ice ? PHYSICS.wallSlideIce : PHYSICS.wallSlide));
+      if (now > this.stepAt) {
+        this.stepAt = now + 110;
+        this.world.fx('dust', this.x + this.wall.side * (this.def.body.w / 2 + 1), this.y - 4);
+      }
+    }
+    if (w.jumpFrom) {
+      this.facing = w.jumpFrom > 0 ? -1 : 1;
+      body.setVelocity(this.facing * PHYSICS.wallJumpPush, -PHYSICS.wallJumpVelocity);
+      this.steerLockUntil = now + PHYSICS.wallJumpLockMs;
+      this.jump.rising = true;
+      this.flourishUntil = 0;
+      this.world.sfx('jump');
+      this.world.fx('puff', this.x - this.facing * 8, this.y - 6);
+    }
+    const j = swam || w.jumpFrom ? { jump: false, cut: false, double: false } : stepJump(this.jump, { pressed: canJump && c.pressed('jump'), held: c.held('jump') }, ground, body.velocity.y, dtMs);
     if (j.jump && j.double) {
       // never slower than you are already going: a drum's launch must not be cut short
       body.setVelocityY(Math.min(body.velocity.y, -PHYSICS.doubleJumpVelocity));
       this.world.sfx('doubleJump');
       this.world.fx('puff', this.x, this.y);
-      // a quick flip of the sprite sells the double jump
-      this.scene.tweens.add({ targets: this, scaleX: { from: 0.6, to: 1 }, duration: 160, ease: 'Back.easeOut' });
+      if (this.state === 'normal') {
+        this.anim('flip', false);
+        this.flourishUntil = now + 300;
+      }
     } else if (j.jump) {
       body.setVelocityY(-PHYSICS.jumpVelocity);
       this.world.sfx('jump');
@@ -219,11 +259,37 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (this.state === 'special') this.updateSpecial(now);
 
     // --- animation
-    if (this.state === 'normal') {
-      if (!ground) this.anim(body.velocity.y < 0 ? 'jump' : 'fall');
-      else if (Math.abs(body.velocity.x) > 12) this.anim('run');
-      else this.anim('idle');
-    }
+    if (this.state !== 'normal') return;
+    const vx = body.velocity.x;
+    const vy = body.velocity.y;
+    if (swam) this.anim(Math.abs(vx) > 25 || dir !== 0 ? 'swim' : 'tread');
+    else if (w.slide) this.anim('wall');
+    else if (now < this.flourishUntil && (ground ? Math.abs(vx) < 60 : true)) return;
+    else if (!ground) this.anim(vy < -110 ? 'jump' : vy < 90 ? 'apex' : 'fall');
+    else if (dir !== 0 && vx * dir < -40) {
+      this.anim('skid');
+      this.kickUpDust(now, 60);
+    } else if (Math.abs(vx) > 12) {
+      this.anim('run');
+      if (Math.abs(vx) > 100) this.kickUpDust(now, 260);
+    } else this.anim('idle');
+  }
+
+  private kickUpDust(now: number, every: number): void {
+    if (now < this.stepAt) return;
+    this.stepAt = now + every;
+    this.world.fx('step', this.x - this.facing * 5, this.y);
+  }
+
+  private wallX(side: number): number {
+    return side > 0 ? this.body.right + 3 : this.body.left - 3;
+  }
+
+  /** The wall the hero is pushing into, if it is tall enough to slide down. */
+  private wallAhead(dir: -1 | 0 | 1): -1 | 0 | 1 {
+    if (!dir || this.onGround || !(dir > 0 ? this.body.blocked.right : this.body.blocked.left)) return 0;
+    const solid = (up: number) => '#ID'.includes(this.world.cellAt(this.wallX(dir), this.y - up));
+    return solid(6) && solid(24) ? dir : 0;
   }
 
   // ----------------------------------------------------------- attacking
@@ -233,14 +299,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.attackReadyAt = now + a.cooldownMs;
     this.state = 'attack';
     this.stateUntil = now + 230;
-    this.anim('attack', false);
+    // swings alternate, down and then back up, while they keep coming
+    this.backswing = now - this.lastSwingAt < 650 && !this.backswing;
+    this.anim(this.backswing ? 'attack2' : 'attack', false);
     const seq = ++this.attackSeq;
     const dir = this.facing;
+    const chained = now - this.lastSwingAt < 650;
+    this.lastSwingAt = now;
     // Brooklyn's combo: the third swing in quick succession is a power slash
     let power = false;
     if (this.def.perks?.combo) {
-      this.combo = now - this.lastSwingAt < 650 ? this.combo + 1 : 1;
-      this.lastSwingAt = now;
+      this.combo = chained ? this.combo + 1 : 1;
       if (this.combo >= 3) {
         power = true;
         this.combo = 0;
@@ -248,21 +317,26 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
     if (a.kind === 'melee') {
       this.world.sfx(power ? 'smash' : this.def.id === 'floyd' ? 'hammer' : this.def.id === 'michael' ? 'chain' : 'sword');
-      // the strike lands on the second frame
+      // step into the swing, unless that would be off a ledge
+      if (this.onGround && '#ID='.includes(this.world.cellAt(this.x + dir * 26, this.y + 4))) this.body.setVelocityX(dir * (power ? 190 : 130));
+      // the strike lands on the third frame, as the blade comes round
       this.scene.time.delayedCall(60, () => {
         if (!this.alive) return;
         const b = this.body;
         // tall enough to hit bats swooping at your head, and a little behind you too
         const reach = power ? a.reach + 14 : a.reach;
         const area = new Phaser.Geom.Rectangle(dir > 0 ? b.right - 8 : b.left - reach, b.top - 18, reach + 8, b.height + 22);
-        this.world.fx('slash', this.x + dir * 18, this.y - 20, dir < 0);
         if (power) {
           this.world.fx('slash', this.x + dir * 32, this.y - 24, dir < 0);
           this.world.fx('spark', this.x + dir * 30, this.y - 22);
         }
         const r = this.world.hitEnemies(area, power ? a.damage * 2 : a.damage, power ? a.knockback * 1.6 : a.knockback, dir, 'melee', `atk${seq}`);
-        if (r.hits > 0) this.world.hitStop(power ? 110 : r.kills > 0 ? 70 : 45);
-        if (power && r.hits > 0) this.world.shake(0.008, 140);
+        if (r.hits === 0) return;
+        // heavier weapons stop the world for longer and jolt the camera harder
+        const heft = this.def.id === 'floyd' ? 1.7 : this.def.id === 'michael' ? 1.25 : 1;
+        this.world.hitStop(power ? 120 : (r.kills > 0 ? 75 : 50) * heft);
+        this.world.kick(dir, (power ? 7 : 3) * heft);
+        if (power) this.world.shake(0.008, 140);
       });
     } else if (a.kind === 'ball') {
       // the kick connects on the second frame
@@ -455,6 +529,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.body.checkCollision.none = false;
     this.body.reset(x, y);
     this.wasSwimming = false;
+    this.wall = newWallState();
+    this.steerLockUntil = this.flourishUntil = 0;
     this.waterDepth = null;
     this.body.setAllowGravity(true);
     this.slamming = false;
