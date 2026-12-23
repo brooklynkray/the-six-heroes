@@ -15,7 +15,7 @@ import { withFilm } from './StoryScene';
 import { LEVELS } from '../levels';
 import { HERO_ORDER, type HeroId } from '../characters/definitions';
 
-const GAP = 14;
+const GAP = LEVELS.length > 4 ? 8 : 14;
 /** cards share the width: two big ones, or four narrow ones */
 const CARD_W = Math.min(236, Math.floor((VIEW_W - GAP * (LEVELS.length + 1)) / LEVELS.length));
 const CARD_H = 196;

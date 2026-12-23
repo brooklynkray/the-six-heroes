@@ -8,6 +8,7 @@ const SECTIONS: Record<string, string[]> = {
   'star-citadel': ['The Launch Bay', 'The Moon Spire', 'The Sky Bridges', 'The Gravity Vaults', 'The Starlight Engine', "Vorlax's Throne"],
   'mount-fuji': ['The Sakura Village', 'The Bamboo Steps', 'The Windy Ridge', 'The Lava Caves', 'The Cloud Path', "Kagemaru's Crater"],
   'sunken-isle': ['The Spice Beach', 'The Broken Galleon', 'The Tide Flats', 'The Drowned Caves', 'The Storm Reef', "Dredge's Harbour"],
+  'hollow-castle': ['The Dead Road', 'The Wing of Winter', 'The Wing of Stars', 'The Wing of Spring', 'The Wing of the Sea', 'The Long Dark', 'The River of Lanterns', 'The Hollow Throne'],
 };
 
 describe.each(LEVELS.map((d) => [d.name, d] as const))('%s', (_name, def) => {
@@ -37,7 +38,7 @@ describe.each(LEVELS.map((d) => [d.name, d] as const))('%s', (_name, def) => {
   });
 
   it('puts walkers, chests and checkpoints on solid footing', () => {
-    const grounded = ['start', 'checkpoint', 'chest', 'snake', 'frostSnake', 'skeleton', 'ghost', 'ninja', 'drum', 'exit', 'gate', 'boss'];
+    const grounded = ['start', 'checkpoint', 'chest', 'snake', 'frostSnake', 'skeleton', 'ghost', 'ninja', 'drum', 'brazier', 'exit', 'gate', 'boss'];
     for (const e of level.entities.filter((e) => grounded.includes(e.type))) {
       expect(canStand(level, e.x, e.y) || e.type === 'gate', `${e.type} at ${e.x},${e.y}`).toBe(true);
     }

@@ -4,16 +4,20 @@
  * it. What they shout in the middle of a fight is in voices.ts. Each boss guards one of the five Dawn Stones stolen by the Hollow King.
  */
 import type { HeroId } from '../characters/definitions';
+import type { ThaiPhrase } from '../art/thai';
 
-export type Speaker = HeroId | 'boss' | 'king' | 'story';
+/** guest1 to guest4: the bosses of levels 1 to 4, round for dinner */
+export type Speaker = HeroId | 'boss' | 'king' | 'story' | 'guest1' | 'guest2' | 'guest3' | 'guest4';
 
-/** What is on stage: the heroes marching, standing together, facing the boss, the stone, the Hollow King, the ghost ship in a storm, the rum shop, the road on the map, or supper round the fire. */
-export type Shot = 'march' | 'team' | 'boss' | 'beaten' | 'stone' | 'king' | 'ship' | 'rumshop' | 'map' | 'camp';
+/** What is on stage: the heroes marching, standing together, facing the boss, the stone, the Hollow King, the ghost ship in a storm, the rum shop, the road on the map, supper round the fire, the castle gate in the dark, the sunrise, or the biggest dinner in the world. */
+export type Shot = 'march' | 'team' | 'boss' | 'beaten' | 'stone' | 'king' | 'ship' | 'rumshop' | 'map' | 'camp' | 'gate' | 'dawn' | 'feast';
 
 export interface Line {
   who: Speaker;
   text: string;
   shot: Shot;
+  /** Sofia's own words, shown over the top in Thai with how to say them and what they mean */
+  thai?: ThaiPhrase;
   /** what the speaker does while they say it */
   act?: 'cheer' | 'hurt' | 'special' | 'attack' | 'jump';
 }
@@ -163,6 +167,62 @@ export const STORY: readonly LevelStory[] = [
     ],
     taunt: 'WHO DRANK MY RUM?',
     tip: { who: 'michael', text: 'He \'fraid the chains he died in, dread! Swap to me, I have plenty!' },
+  },
+  {
+    intro: [
+      { who: 'story', shot: 'map', text: 'The last Dawn Stone. The road stops here, and so does everything else.' },
+      { who: 'mimi', shot: 'gate', text: 'It is SO dark. Dad, are you holding my hand?' },
+      { who: 'brooklyn', shot: 'gate', text: 'No.' },
+      { who: 'mimi', shot: 'gate', text: '...Then who is?', act: 'jump' },
+      { who: 'floyd', shot: 'gate', text: 'Sorry. That is me. I got scared, bru.' },
+      { who: 'king', shot: 'king', text: 'You came all this way for one more light. I put out the others myself.' },
+      { who: 'king', shot: 'king', text: 'I had a hall full of friends once. They went home. So I turned off the sun.' },
+      { who: 'alisha', shot: 'team', text: 'Eish. Some people just leave a bad review.' },
+      { who: 'michael', shot: 'team', text: 'A man that lonely is dangerous, dread. Mind yourself in there.' },
+      { who: 'brooklyn', shot: 'team', text: 'Yo. My curry has been on the side for FOUR WORLDS. Let\'s finish this.', act: 'attack' },
+      { who: 'sofia', shot: 'team', thai: 'pai', text: 'Everybody ready? Together, then. Let\'s go!', act: 'cheer' },
+    ],
+    outro: [
+      { who: 'king', shot: 'beaten', text: 'Do it, then. Put me out. There is nobody left to mind.' },
+      { who: 'brooklyn', shot: 'beaten', text: 'Hang on. When did you last have your dinner, fam?' },
+      { who: 'king', shot: 'beaten', text: 'My... what?' },
+      { who: 'sofia', shot: 'beaten', thai: 'kin', text: 'Where I am from, that is how we say hello. Have you eaten yet?' },
+      { who: 'king', shot: 'beaten', text: 'Nobody has asked me that in four hundred years.' },
+      { who: 'sofia', shot: 'stone', text: 'Five stones. Put them back where they belong. All of us, together.' },
+      { who: 'story', shot: 'dawn', text: 'And the sun came up. It was a bit embarrassed about being so late.' },
+      { who: 'mimi', shot: 'dawn', text: 'Okay. That is actually beautiful. Nobody say anything cringe.' },
+      { who: 'floyd', shot: 'dawn', text: 'I love you all so much, bru.', act: 'hurt' },
+      { who: 'mimi', shot: 'dawn', text: 'FLOYD.' },
+      { who: 'story', shot: 'feast', text: 'That night there was a light in every window, and one very long table.' },
+      { who: 'brooklyn', shot: 'feast', text: 'Green curry, extra naga. Get that down you, your majesty.' },
+      { who: 'king', shot: 'feast', text: 'It BURNS! It burns! I can feel my FACE!' },
+      { who: 'brooklyn', shot: 'feast', text: 'Yeah. That\'s how you know you\'re alive, fam.', act: 'cheer' },
+      { who: 'king', shot: 'feast', text: '...Is there any more?' },
+      { who: 'guest1', shot: 'feast', text: 'Who is minding my ice? Never mind. Pass the rice.' },
+      { who: 'guest2', shot: 'feast', text: 'THE PLATES ARE DELICIOUS. NOBODY MENTIONED THE PLATES.' },
+      { who: 'guest3', shot: 'feast', text: 'I swore to guard this pot with my life. Nobody touches the prawns.' },
+      { who: 'guest4', shot: 'feast', text: 'Rum! Straight through me and onto the chair. Sorry about the chair.' },
+      { who: 'michael', shot: 'feast', text: 'See it there, dread. Nobody hollow with a full belly.' },
+      { who: 'alisha', shot: 'feast', text: 'Floyd, my love. You have not touched your food. What is wrong?' },
+      { who: 'floyd', shot: 'feast', text: 'Somebody put that naga shit on my braai, bru.' },
+      { who: 'sofia', shot: 'feast', thai: 'baa', text: 'That was the salad, Floyd.' },
+      { who: 'sofia', shot: 'feast', thai: 'geng', text: 'And you, Brooklyn. You cooked for the whole world. Brilliant.' },
+      { who: 'brooklyn', shot: 'feast', text: 'Stop it. I\'ve got chilli in my eye. That\'s all that is.' },
+      { who: 'story', shot: 'feast', text: 'And nobody at that table was ever lonely again. Somebody still had to wash up.' },
+      { who: 'mimi', shot: 'feast', text: 'Not me. No cap. Six SEVEN, bye!', act: 'cheer' },
+    ],
+    banter: [
+      { who: 'brooklyn', text: 'Yo, this place is grim. One star. Would not haunt again.' },
+      { who: 'floyd', text: 'Snow? INSIDE? He stole a piece of every place we fixed, bru!' },
+      { who: 'mimi', text: 'He has just got space. In a cupboard. That is actually so extra.' },
+      { who: 'alisha', text: 'Blossom in the dark, shame. Somebody here misses the spring, hey.' },
+      { who: 'michael', text: 'He put my SEA in a corridor. My sea, dread! In a CORRIDOR!' },
+      { who: 'sofia', text: 'Stay by the lamps. The shades only come when your light is low.' },
+      null,
+      { who: 'michael', text: 'One door left, dread. Whatever is in there, we go in as six.' },
+    ],
+    taunt: 'EVERY LIGHT GOES OUT IN THE END.',
+    tip: { who: 'sofia', text: 'Those are MY blossoms he is throwing. Swap to me. I am not calm any more.' },
   },
 ];
 

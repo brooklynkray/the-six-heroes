@@ -10,7 +10,7 @@ export type SfxName =
   | 'tag' | 'cheer' | 'charged' | 'talk'
   | 'splash' | 'stroke'
   | 'thunder' | 'sting' | 'whoosh' | 'thud' | 'doubleJump' | 'kick' | 'goal'
-  | 'honk' | 'rumble' | 'blizzard' | 'inhale' | 'dizzy' | 'crack' | 'beacon'
+  | 'honk' | 'rumble' | 'blizzard' | 'inhale' | 'dizzy' | 'crack' | 'beacon' | 'gong' | 'naga' | 'lantern'
   | 'jump' | 'land' | 'thud' | 'coin' | 'gem' | 'hit' | 'hurt' | 'die' | 'enemyDie'
   | 'sword' | 'hammer' | 'arrow' | 'magic' | 'chain' | 'shield' | 'smash' | 'volley' | 'nova' | 'fury'
   | 'potion' | 'key' | 'chest' | 'checkpoint' | 'gate' | 'roar' | 'slam' | 'icicle' | 'stomp'
@@ -433,6 +433,11 @@ class AudioEngine {
       case 'dizzy': for (let i = 0; i < 5; i++) this.tone(1300 + (i % 2) * 300, 0.1, 'sine', 0.14, 1500 + (i % 2) * 300, i * 0.11); break;
       case 'crack': this.hiss(0.25, 0.5, 1400); this.tone(700, 0.08, 'square', 0.16, 160); this.tone(90, 0.5, 'square', 0.35, 34, 0.06); break;
       case 'beacon': this.hiss(0.5, 0.3, 1200, 'bandpass'); this.arpeggio([392, 494, 587, 784], 0.08, 'triangle', 0.28); break;
+      // a temple gong: a low note and the ones that don't quite fit it
+      case 'gong': [98, 147, 233, 311].forEach((f, i) => this.tone(f, 2.6 - i * 0.45, 'sine', 0.3 - i * 0.05, f * 0.985)); this.hiss(0.1, 0.2, 1500, 'bandpass'); break;
+      // something very old, and very pleased to be asked
+      case 'naga': this.tone(70, 1.5, 'sawtooth', 0.22, 150); this.tone(105, 1.5, 'triangle', 0.3, 220); this.hiss(1.3, 0.25, 700, 'bandpass'); break;
+      case 'lantern': this.arpeggio([659, 784, 988, 1319], 0.045, 'triangle', 0.22); break;
       case 'thud': this.tone(110, 0.16, 'square', 0.25, 45); this.hiss(0.12, 0.25, 700); break;
       // a solid boot on leather
       case 'kick': this.tone(190, 0.09, 'triangle', 0.45, 70); this.hiss(0.05, 0.3, 1400); break;

@@ -107,8 +107,8 @@ export class LevelBuilder {
     return this.add('water', x0, bottom, { w: x1 - x0 + 1, to: top, dy: fall, phase });
   }
 
-  section(name: string, x0: number, x1: number, bg: Section['bg']): this {
-    this.secs.push({ name, x0, x1, bg });
+  section(name: string, x0: number, x1: number, bg: Section['bg'], world?: Section['world']): this {
+    this.secs.push(world ? { name, x0, x1, bg, world } : { name, x0, x1, bg });
     return this;
   }
 

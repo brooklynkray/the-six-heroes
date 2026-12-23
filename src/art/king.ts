@@ -30,6 +30,8 @@ interface Pose {
   cracks?: number;
   /** the hem streams sideways */
   sway?: number;
+  /** the crown is off: the man who was under it all along */
+  man?: 'tired' | 'awake';
 }
 
 function hand(p: Pix, x: number, y: number, dx: number, dy: number): void {
@@ -42,7 +44,7 @@ function hand(p: Pix, x: number, y: number, dx: number, dy: number): void {
   p.rect(x - 3, y - 2, 7, 5, BONE);
 }
 
-function drawKing({ low = 0, arms = 'down', eyes = 'calm', cracks = 0, sway = 0 }: Pose): Pix {
+function drawKing({ low = 0, arms = 'down', eyes = 'calm', cracks = 0, sway = 0, man }: Pose): Pix {
   const p = new Pix(KING_W, KING_H);
   const cx = 48;
   const b = low;
@@ -59,28 +61,45 @@ function drawKing({ low = 0, arms = 'down', eyes = 'calm', cracks = 0, sway = 0 
   p.ellipse(cx, 32 + b, 15, 17, ROBE_LIT);
   p.ellipse(cx + 1, 33 + b, 13, 16, ROBE);
   p.ellipse(cx, 35 + b, 10, 12, VOID);
-  // the eyes
-  for (const d of [-1, 1]) {
-    if (eyes === 'dim') {
-      p.hline(cx + d * 5 - 2, cx + d * 5 + 1, 35 + b, GOLD_DARK);
-      continue;
+  if (man) {
+    // no crown, no dark: only an old man who has not slept, or been spoken to, for a very long time
+    const y = 33 + b;
+    p.ellipse(cx, y - 2, 13, 14, 0xd8d4e8);
+    p.ellipse(cx, y, 10, 12, 0xe0b898);
+    p.ellipse(cx - 2, y - 2, 7, 8, 0xf0ccac);
+    p.poly([cx - 10, y + 2, cx + 10, y + 2, cx + 6, y + 17, cx, y + 23, cx - 6, y + 17], 0xece8f4);
+    p.poly([cx + 3, y + 5, cx + 10, y + 2, cx + 6, y + 17, cx, y + 23], 0xb8b0d0);
+    p.hline(cx - 3, cx + 3, y + 7, 0x8a4a40);
+    for (const d of [-1, 1]) {
+      p.hline(cx + d * 5 - 2, cx + d * 5 + 1, y - 5, 0xece8f4);
+      if (man === 'tired') p.hline(cx + d * 5 - 2, cx + d * 5 + 1, y - 1, 0x4a3040);
+      else { p.rect(cx + d * 5 - 1, y - 2, 2, 3, 0x3a5a8a); p.set(cx + d * 5 - 1, y - 2, 0xffffff); }
     }
-    const h = eyes === 'hot' ? 4 : 2;
-    p.rect(cx + d * 5 - 2, 33 + b - (h - 2) / 2, 4, h, EYE);
-    p.rect(cx + d * 5 - (h > 2 ? 1 : 0), 33 + b, h > 2 ? 2 : 1, h / 2, EYE_HOT);
-    p.set(cx + d * 7, 32 + b, EYE);
-    if (h > 2) for (let k = 1; k < 5; k++) p.set(cx + d * (7 + k), 32 + b - k, EYE);
+    p.rect(cx - 1, y, 3, 4, 0xd09a78);
+  } else {
+    // the eyes
+    for (const d of [-1, 1]) {
+      if (eyes === 'dim') {
+        p.hline(cx + d * 5 - 2, cx + d * 5 + 1, 35 + b, GOLD_DARK);
+        continue;
+      }
+      const h = eyes === 'hot' ? 4 : 2;
+      p.rect(cx + d * 5 - 2, 33 + b - (h - 2) / 2, 4, h, EYE);
+      p.rect(cx + d * 5 - (h > 2 ? 1 : 0), 33 + b, h > 2 ? 2 : 1, h / 2, EYE_HOT);
+      p.set(cx + d * 7, 32 + b, EYE);
+      if (h > 2) for (let k = 1; k < 5; k++) p.set(cx + d * (7 + k), 32 + b - k, EYE);
+    }
+    if (arms === 'wide' || arms === 'up') p.ellipse(cx, 43 + b, 3, 3, 0x5a2aa8);
+    // the crown, with one broken point
+    p.rect(cx - 14, 14 + b, 28, 6, GOLD);
+    p.hline(cx - 14, cx + 13, 14 + b, GOLD_LIT);
+    p.hline(cx - 14, cx + 13, 19 + b, GOLD_DARK);
+    for (const [x, h] of [[-12, 9], [-5, 12], [2, 13], [9, 4]] as const) {
+      p.poly([cx + x - 2, 14 + b, cx + x + 4, 14 + b, cx + x + 1, 14 - h + b], GOLD);
+      p.line(cx + x - 1, 13 + b, cx + x + 1, 14 - h + b, GOLD_LIT);
+    }
+    for (const x of [-9, 0, 9]) p.rect(cx + x - 1, 16 + b, 3, 2, 0x8a3aff);
   }
-  if (arms === 'wide' || arms === 'up') p.ellipse(cx, 43 + b, 3, 3, 0x5a2aa8);
-  // the crown, with one broken point
-  p.rect(cx - 14, 14 + b, 28, 6, GOLD);
-  p.hline(cx - 14, cx + 13, 14 + b, GOLD_LIT);
-  p.hline(cx - 14, cx + 13, 19 + b, GOLD_DARK);
-  for (const [x, h] of [[-12, 9], [-5, 12], [2, 13], [9, 4]] as const) {
-    p.poly([cx + x - 2, 14 + b, cx + x + 4, 14 + b, cx + x + 1, 14 - h + b], GOLD);
-    p.line(cx + x - 1, 13 + b, cx + x + 1, 14 - h + b, GOLD_LIT);
-  }
-  for (const x of [-9, 0, 9]) p.rect(cx + x - 1, 16 + b, 3, 2, 0x8a3aff);
   // the clasp: empty settings where the five Dawn Stones should be
   p.rect(cx - 12, 48 + b, 24, 4, GOLD_DARK);
   for (let i = -2; i <= 2; i++) p.rect(cx + i * 5 - 1, 49 + b, 2, 2, INK);
@@ -115,6 +134,7 @@ export function kingSheet(): SheetSpec {
     drawKing({ arms: 'point', eyes: 'hot' }),
     drawKing({ arms: 'wide', eyes: 'hot' }), drawKing({ arms: 'wide', eyes: 'hot', low: 2 }),
     drawKing({ low: 24, eyes: 'dim', cracks: 1 }), drawKing({ low: 26, eyes: 'dim', cracks: 2 }),
+    drawKing({ low: 24, man: 'tired' }), drawKing({ man: 'awake' }), drawKing({ man: 'awake', low: 1 }),
   ];
   return {
     frameW: KING_W, frameH: KING_H, frames,
@@ -126,6 +146,8 @@ export function kingSheet(): SheetSpec {
       throw: { start: 6, count: 1, fps: 1, repeat: 0 },
       roar: { start: 7, count: 2, fps: 8, repeat: -1 },
       hurt: { start: 9, count: 2, fps: 5, repeat: -1 },
+      bare: { start: 11, count: 1, fps: 1, repeat: -1 },
+      man: { start: 12, count: 2, fps: 2, repeat: -1 },
     },
   };
 }

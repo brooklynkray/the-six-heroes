@@ -310,7 +310,7 @@ export class ComicScene extends Phaser.Scene {
           const b = this.boss(492, 346, 276, 'roar');
           const full = b.scale;
           b.setScale(full * 0.4).setOrigin(0.5, 1);
-          const burst = { snowburst: 'dot-snow', plasma: 'dot-green', petals: 'dot-petal', splash: 'dot-cyan' }[th.boss.burst];
+          const burst = { snowburst: 'dot-snow', plasma: 'dot-green', soul: 'dot-soul', petals: 'dot-petal', splash: 'dot-cyan' }[th.boss.burst];
           c.add([b, this.add.particles(492, 190, burst, { speed: { min: 60, max: 260 }, lifespan: 1300, frequency: 30, scale: { start: 3, end: 0 } })]);
           this.tweens.add({ targets: b, scale: full, duration: 240, ease: 'Back.easeOut' });
           this.tweens.add({ targets: b, scale: full * 1.05, delay: 260, duration: 3600 });

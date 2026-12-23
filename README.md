@@ -1,6 +1,6 @@
 <h1 align="center">The Six Heroes</h1>
 
-<p align="center"><b>Four worlds. Four very angry bosses. One curry, going cold.</b></p>
+<p align="center"><b>Five worlds. Five very angry bosses. One curry, going cold.</b></p>
 
 <p align="center">
   <a href="https://brooklynkray.github.io/the-six-heroes/"><img src="docs/clips/gameplay.webp" alt="The game being played: outrunning an avalanche, Mount Fuji, all four bosses, a wall-jump climb and a swim through a sunken galleon" width="100%"></a>
@@ -26,6 +26,10 @@ There isn't a single image or sound file in here. **Every pixel, every note and 
 | **3. Mount Fuji** | **4. The Sunken Isle** |
 | ![Climbing Mount Fuji under pink blossom](docs/clips/fuji.webp) | ![Swimming through a wrecked galleon](docs/clips/isle.webp) |
 
+**5. The Hollow Castle**: the finale. Yes, that is all six of them riding a Naga.
+
+<p align="center"><img src="docs/clips/castle.webp" alt="All six heroes riding the Naga down the River of Lanterns, Sofia at the front" width="75%"></p>
+
 ## The bosses
 
 | **Grimfrost, the Frost Troll King** | **Vorlax, the Star Devourer** |
@@ -33,6 +37,10 @@ There isn't a single image or sound file in here. **Every pixel, every note and 
 | ![Grimfrost rolling as a giant snowball](docs/clips/grimfrost.webp) | ![Vorlax in his bubble](docs/clips/vorlax.webp) |
 | **Kagemaru, the Oni Shogun** | **Captain Dredge, the Drowned** |
 | ![Kagemaru on top of Mount Fuji](docs/clips/kagemaru.webp) | ![Captain Dredge and his ghost ship](docs/clips/dredge.webp) |
+
+**The Hollow King**, who has all their tricks and turns the lights off as well.
+
+<p align="center"><img src="docs/clips/king.webp" alt="Lighting the last lamp in the throne room, and the morning coming in" width="75%"></p>
 
 ## It thinks it's a film
 
@@ -49,6 +57,7 @@ An opening movie, films between the levels, and a comic page for every boss. The
 - **Fill the TEAM meter** by landing hits, then set off the **Six Heroes Strike**.
 - **Every boss is weak to one hero.** Your team mates will tell you who.
 - **Bring your coins to Michael's rum shop** and buy new moves: two for every hero, and two for the whole team.
+- **Sofia speaks Thai** when it matters, always with how to say it and what it means. เก่งมาก!
 - **Everyone talks like themselves.** Howzit bru, wha' happenin' dread, six seven, crack on: they all have something to
   shout when you swap, win, get hurt or stand about too long.
 - **The game saves at every checkpoint**, so you can close it and continue later.
@@ -118,6 +127,18 @@ button, watch the **tide** come and go, and look out for barracuda and jellyfish
 6. **Dredge's Harbour**: Captain Dredge swings his ship's anchor, floods the harbour so you fight under water, then calls in his ghost ship.
 
 ![The rum shop](docs/screenshots/level4-rumshop.png)
+
+## Level 5: The Hollow Castle
+
+Unlocked by beating level 4. The last Dawn Stone, and the one who took them all. Find **five dawn sparks** to open the throne gate.
+
+1. **The Dead Road** 2. **The Wings**: a stolen piece of all four worlds, one after another, joined by rifts
+3. **The Long Dark**: your light runs down. Run from lamp to lamp, and mind the eyes
+4. **The River of Lanterns**: Sofia floats a krathong and asks the **Phaya Naga** for a lift. Light the lanterns and wake the river
+5. **The Hollow Throne**: he fights with each stolen stone in turn. Knock it loose and grab it. Then he puts the lights out
+
+The river is a thank you to Thailand: **Loy Krathong** (candles floated on the water), **Yi Peng** (lanterns in the sky)
+and the **Naga fireballs** seen rising from the Mekong every year.
 
 Collect coins (25 coins heal a heart, 100 give an extra life), gems and potions. Open chests and find the secrets.
 

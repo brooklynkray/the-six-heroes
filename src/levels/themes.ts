@@ -4,12 +4,13 @@
  * of Phaser so tests can load it.
  */
 import type { HeroId } from '../characters/definitions';
+import type { WorldName } from './types';
 
-export type MusicName = 'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien' | 'sakura' | 'cave' | 'oni' | 'isle' | 'reef' | 'captain' | 'hollow' | 'camp';
+export type MusicName = 'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien' | 'sakura' | 'cave' | 'oni' | 'isle' | 'reef' | 'captain' | 'hollow' | 'dark' | 'river' | 'king' | 'camp';
 
 export interface BossTheme {
-  /** how the fight plays: the troll's stomp-and-charge, Vorlax's shield, or the Oni's sword duel */
-  fight?: 'troll' | 'frost' | 'shield' | 'oni' | 'tide';
+  /** how the fight plays: the troll's stomp-and-charge, Vorlax's shield, the Oni's sword duel, Dredge's tides, or the King and everything he stole */
+  fight?: 'troll' | 'frost' | 'shield' | 'oni' | 'tide' | 'king';
   /** sprite sheet; animations are `${texture}-idle`, `-walk`, ... */
   texture: string;
   /** shown on the health bar and as a toast when the fight starts */
@@ -18,6 +19,8 @@ export interface BossTheme {
   hp: number;
   /** the hero whose hits hurt him half as much again */
   weakTo: HeroId;
+  /** where he can be hit, in his picture (the usual boss shape, unless it says) */
+  body?: { w: number; h: number; ox: number; oy: number };
   /** multiplies his walking speed */
   speed: number;
   /** what he throws, and what rains from the ceiling */
@@ -26,7 +29,7 @@ export interface BossTheme {
   /** colour of the health bar */
   barColor: number;
   /** particle burst when he dies and when his hazards break */
-  burst: 'snowburst' | 'plasma' | 'petals' | 'splash';
+  burst: 'snowburst' | 'plasma' | 'petals' | 'splash' | 'soul';
   deathTint: number;
 }
 
@@ -41,9 +44,11 @@ export interface LevelTheme {
   inside: string;
   insideTint: number;
   cameraColor: number;
-  weather: 'snow' | 'stars' | 'petals' | 'rain';
+  weather: 'snow' | 'stars' | 'petals' | 'rain' | 'ash';
   /** how deep the shadows are, outside and in, and their colour */
   dark: { outside: number; inside: number; colour: number };
+  /** your light runs down in here (systems/gloom.ts) */
+  gloom?: boolean;
   /** water so cold that staying in it hurts */
   coldWater?: boolean;
   /** what crumbling slabs look like (Mount Fuji's stone, unless it says) */
@@ -253,3 +258,64 @@ export const ISLE: LevelTheme = {
     deathTint: 0x9affe0,
   },
 };
+
+export const HOLLOW: LevelTheme = {
+  tiles: 'tiles-hollow',
+  sky: 'bg-eclipse',
+  far: 'bg-ruins',
+  castle: 'bg-hollow',
+  castleTint: 0xffffff,
+  near: 'bg-thorns',
+  inside: 'bg-throne',
+  insideTint: 0xffffff,
+  cameraColor: 0x07040f,
+  dark: { outside: 0.26, inside: 0.5, colour: 0x05030c },
+  weather: 'ash',
+  climb: true,
+  coin: { texture: 'coin', name: 'COINS' },
+  relic: { texture: 'dawnspark', name: 'DAWN SPARK', plural: 'DAWN SPARKS', gate: 'THRONE GATE' },
+  mover: 'mover',
+  liftBeam: 'lift-beam',
+  liftPad: 'lift-pad',
+  motes: 'dot-ash',
+  torch: 'torch-space',
+  torchGlow: 'glow-pink',
+  bannerTint: 0x9a7ad0,
+  hanging: 'crystal',
+  enemyTint: { skeleton: 0xc0a0ff, bat: 0xa080ff },
+  shockwaveTint: 0xc090ff,
+  music: { outside: 'hollow', inside: 'dark', boss: 'king' },
+  victory: 'HAS BROUGHT THE MORNING BACK!',
+  boss: {
+    texture: 'king',
+    fight: 'king',
+    title: 'THE HOLLOW KING, LAST OF THE LIGHT',
+    defeated: 'THE KING CAN FEEL THE SUN!',
+    hp: 170,
+    weakTo: 'sofia',
+    body: { w: 44, h: 84, ox: 26, oy: 27 },
+    speed: 1,
+    projectile: 'soulfire',
+    rain: 'icicle',
+    barColor: 0xb06aff,
+    burst: 'soul',
+    deathTint: 0xffe0a0,
+  },
+};
+
+/** The part of the castle he never lets anybody see. */
+export const DARK: LevelTheme = { ...HOLLOW, gloom: true, insideTint: 0x8a7ab8, dark: { outside: 0.26, inside: 0.965, colour: 0x030208 } };
+
+/** Sofia's river: a warm full moon night, once somebody lights it. */
+export const RIVER: LevelTheme = {
+  ...HOLLOW,
+  sky: 'bg-river',
+  far: 'bg-temples',
+  castle: 'bg-lotus',
+  near: 'bg-reeds',
+  music: { ...HOLLOW.music, outside: 'river' },
+  dark: { outside: 0.2, inside: 0.5, colour: 0x05030c },
+};
+
+/** Whose world each piece of the castle was torn out of. */
+export const STOLEN: Record<WorldName, LevelTheme> = { winter: FROZEN, stars: SPACE, spring: SAKURA, sea: ISLE, dark: DARK, river: RIVER };

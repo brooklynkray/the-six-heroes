@@ -15,6 +15,7 @@
 import Phaser from 'phaser';
 import { Enemy, type EnemyHost } from './Enemy';
 import { DEPTH } from '../config';
+import type { HeroId } from '../characters/definitions';
 import type { BossTheme } from '../levels/themes';
 
 export interface BossHost extends EnemyHost {
@@ -38,7 +39,7 @@ export class Boss extends Enemy {
   /** times of recent hits, to punish standing still and spamming attacks */
   private recentHits: number[] = [];
   awake = false;
-  phase: 1 | 2 | 3 = 1;
+  phase = 1;
   /** Vorlax's energy shield is up (no damage gets through) */
   shielded = false;
 
@@ -50,7 +51,7 @@ export class Boss extends Enemy {
       hp: look.hp,
       contact: 1,
       score: 5000,
-      body: { w: 50, h: 76, ox: 21, oy: 19 },
+      body: look.body ?? { w: 50, h: 76, ox: 21, oy: 19 },
       stompable: false,
       weight: 0.12,
     });
@@ -76,6 +77,16 @@ export class Boss extends Enemy {
   /** Only the charge hurts on contact; touching him otherwise just pushes you off. */
   get dangerous(): boolean {
     return this.move === 'charge';
+  }
+
+  /** Is this the hero who hurts him most? */
+  isWeakTo(by: HeroId | null): boolean {
+    return by !== null && by === this.look.weakTo;
+  }
+
+  /** The hero went down: he gets some of his strength back, but never all of it. */
+  heroFell(): void {
+    this.hp = Math.max(this.hp, Math.ceil(this.cfg.hp * 0.5));
   }
 
   /** Start the fight (called by the arena trigger). */

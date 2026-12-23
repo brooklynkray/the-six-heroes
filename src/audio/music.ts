@@ -22,7 +22,7 @@ export interface Theme {
   vibrato?: number;
 }
 
-export const THEMES: Record<'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien' | 'sakura' | 'cave' | 'oni' | 'isle' | 'reef' | 'captain' | 'hollow' | 'camp', Theme> = {
+export const THEMES: Record<'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien' | 'sakura' | 'cave' | 'oni' | 'isle' | 'reef' | 'captain' | 'hollow' | 'dark' | 'river' | 'king' | 'camp', Theme> = {
   title: {
     bpm: 96,
     lead: 'G4 - - - D5 - - - C5 - B4 - A4 - - - | B4 - - - G4 - - - A4 - - - - - - - | G4 - - - D5 - - - E5 - D5 - C5 - B4 - | A4 - B4 - C5 - A4 - G4 - - - - - - -',
@@ -143,6 +143,37 @@ export const THEMES: Record<'title' | 'outside' | 'dungeon' | 'boss' | 'space' |
     arp: true,
     wave: 'triangle',
     vibrato: 20,
+  },
+  // ---- Level 5: The Hollow Castle
+  // a heartbeat, and not much else
+  dark: {
+    bpm: 66,
+    lead: 'D4 - - - . . . . Eb4 - - - . . . . | D4 - - - . . . . A3 - - - - - . . | F4 - - - . . . . E4 - - - Eb4 - - - | D4 - - - - - . . . . . . . . . .',
+    verse: 'A4 - - - . . . . Bb4 - - - . . . . | A4 - - - G#4 - - - A4 - - - - - . . | D5 - - - . . . . C#5 - - - A4 - - - | D4 - - - - - . . . . . . . . . .',
+    bass: 'D2 - D2 - - - - - D2 - D2 - - - - - | D2 - D2 - - - - - D2 - D2 - - - - - | Bb1 - Bb1 - - - - - A1 - A1 - - - - - | D2 - D2 - - - - - D2 - D2 - - - - -',
+    drums: 'k . k . . . . . . . . . . . . . | k . k . . . . . . . . . h . . .',
+    wave: 'sine',
+    vibrato: 26,
+  },
+  // five notes, plucked, over a slow river
+  river: {
+    bpm: 112,
+    lead: 'G4 - A4 - C5 - D5 - E5 - D5 - C5 - A4 - | G4 - A4 - C5 - A4 - G4 - - - E4 - - - | G4 - A4 - C5 - E5 - G5 - E5 - D5 - C5 - | D5 - E5 - D5 - A4 - C5 - - - - - - -',
+    verse: 'E5 - G5 - A5 - G5 - E5 - D5 - C5 - D5 - | E5 - - - D5 - C5 - A4 - - - G4 - - - | A4 - C5 - D5 - E5 - G5 - A5 - G5 - E5 - | D5 - C5 - A4 - D5 - C5 - - - - - - -',
+    bass: 'C2 - - - G2 - C3 - A1 - - - E2 - A2 - | F1 - - - C2 - F2 - C2 - - - G2 - C3 - | C2 - - - G2 - C3 - E2 - - - B2 - E3 - | G1 - - - D2 - G2 - C2 - - - G2 - C3 -',
+    drums: 'k . . h . . h . s . . h . . h . | k . . h . h . . s . . h . h h .',
+    wave: 'triangle',
+    pluck: true,
+    arp: true,
+  },
+  // everything he took, thrown back at once; the verse is the title tune, gone dark
+  king: {
+    bpm: 164,
+    lead: 'D5 - D5 F5 - E5 D5 - A4 - D5 - F5 - A5 - | Bb5 - A5 - F5 - D5 - C#5 - E5 - A4 - - - | D5 - D5 F5 - E5 D5 - A5 - G5 - F5 - E5 - | F5 - E5 - C#5 - A4 - D5 - - - - - . .',
+    verse: 'D4 - - - A4 - - - G4 - F4 - E4 - - - | F4 - - - D4 - - - E4 - - - - - - - | D5 - - - A5 - - - Bb5 - A5 - G5 - F5 - | E5 - F5 - G5 - E5 - D5 - - - - - - -',
+    driving: true,
+    bass: 'D2 D3 D2 D3 D2 D3 D2 D3 D2 D3 D2 D3 D2 D3 D2 D3 | Bb1 Bb2 Bb1 Bb2 Bb1 Bb2 Bb1 Bb2 A1 A2 A1 A2 A1 A2 A1 A2 | D2 D3 D2 D3 D2 D3 D2 D3 F2 F3 F2 F3 C2 C3 C2 C3 | A1 A2 A1 A2 A1 A2 A1 A2 D2 D3 D2 D3 D2 D3 D2 D3',
+    drums: 'k h s h k h s k k h s h k k s h | k h s h k h s k k k s h s s s s',
   },
   camp: {
     bpm: 92,

@@ -46,6 +46,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private wounds = { health: 0, ratio: 1 };
   /** depth of the hero's chest under water in pixels, or null on dry land (GameScene sets it) */
   waterDepth: number | null = null;
+  /** being carried: whoever is doing the carrying decides where the hero is (NagaRide) */
+  riding = false;
   private wasSwimming = false;
   private strokeAt = 0;
   private wall = newWallState();
@@ -190,6 +192,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (this.state !== 'normal' && now >= this.stateUntil && !this.slamming) {
       this.state = 'normal';
       body.setAllowGravity(!this.wasSwimming);
+    }
+
+    if (this.riding) {
+      body.setVelocity(0, 0);
+      return;
     }
 
     const ground = this.onGround;
@@ -601,6 +608,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   respawn(x: number, y: number): void {
+    this.riding = false;
     this.state = 'normal';
     this.health = this.maxHealth;
     this.body.checkCollision.none = false;

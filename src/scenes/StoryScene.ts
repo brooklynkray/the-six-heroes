@@ -13,6 +13,7 @@ import { storyFor, DAWN_STONES, type Line, type Shot } from '../story/story';
 import { text, wrap } from '../ui/text';
 import { addPanel } from '../art/textures';
 import { audio } from '../audio/Audio';
+import { thaiWords } from '../ui/thaiPop';
 import { MAP_NODES } from '../art/movie';
 import { LEVELS } from '../levels';
 
@@ -52,6 +53,7 @@ export class StoryScene extends Phaser.Scene {
   private full = '';
   private shown = 0;
   private leaving = false;
+  private thai: Phaser.GameObjects.Container | null = null;
   private wipe!: Phaser.GameObjects.Rectangle;
   /** where each shot's speaker stands out from the rest */
   private spot!: Phaser.GameObjects.Image;
@@ -70,6 +72,7 @@ export class StoryScene extends Phaser.Scene {
     this.full = '';
     this.shown = 0;
     this.leaving = false;
+    this.thai = null;
   }
 
   create(): void {
@@ -129,12 +132,23 @@ export class StoryScene extends Phaser.Scene {
     const hero = line.who in HEROES ? (line.who as HeroId) : null;
     this.portrait.setVisible(!!hero);
     if (hero) this.portrait.setTexture(`portrait-${hero}`);
-    this.bossFace.setVisible(line.who === 'boss' || line.who === 'king');
+    const guest = line.who.startsWith('guest') ? LEVELS[Number(line.who.slice(5)) - 1].theme.boss : null;
+    this.bossFace.setVisible(line.who === 'boss' || line.who === 'king' || !!guest);
+    if (guest) this.bossFace.setTexture(guest.texture).play(`${guest.texture}-idle`);
     if (line.who === 'boss') this.bossFace.setTexture(th.boss.texture).play(`${th.boss.texture}-idle`);
-    if (line.who === 'king') this.bossFace.setTexture('king').play('king-idle');
+    // (once the crown is off, it stays off)
+    if (line.who === 'king') this.bossFace.setTexture('king').play(this.film.level === LEVELS.length && this.film.part === 'outro' ? 'king-man' : 'king-idle');
     this.bossFace.setScale(line.who === 'king' ? 0.56 : 0.8);
     const narrator = line.who === 'story';
-    const name = hero ? HEROES[hero].name : line.who === 'boss' ? th.boss.title.split(',')[0] : line.who === 'king' ? 'The Hollow King' : '';
+    const name = hero ? HEROES[hero].name : line.who === 'boss' ? th.boss.title.split(',')[0] : line.who === 'king' ? 'The Hollow King' : guest ? guest.title.split(',')[0] : '';
+    this.thai?.destroy();
+    this.thai = null;
+    if (line.thai) {
+      // what she actually says, big, with how to say it and what it means
+      const c = (this.thai = thaiWords(this, line.thai, 1.5).setPosition(VIEW_W / 2, 124).setScale(0.4));
+      this.tweens.add({ targets: c, scale: 1, duration: 240, ease: 'Back.easeOut' });
+      audio.sfx('lantern');
+    }
     this.nameText.setText(name.toUpperCase());
     this.speech.setFont(narrator ? 'font-ice' : 'font').setX(narrator ? 60 : 140);
     this.full = wrap(line.text.toUpperCase(), narrator ? 56 : 48);
@@ -181,6 +195,10 @@ export class StoryScene extends Phaser.Scene {
     else if (shot === 'rumshop') this.rumShopShot();
     else if (shot === 'map') this.mapShot();
     else if (shot === 'camp') this.campShot();
+    else if (shot === 'gate') this.gateShot();
+    else if (shot === 'dawn') this.dawnShot();
+    else if (shot === 'feast') this.feastShot();
+    else if (shot === 'beaten' && th.boss.texture === 'king') this.kneelShot();
     else if (shot === 'boss' || shot === 'beaten') {
       this.heroes(70, 40, false, 1.5);
       const b = this.add.sprite(500, FEET, th.boss.texture).setOrigin(0.5, 1).setScale(2).setFlipX(true);
@@ -190,7 +208,7 @@ export class StoryScene extends Phaser.Scene {
         b.play(`${th.boss.texture}-hurt`);
         this.tweens.add({ targets: b, y: FEET + 8, alpha: 0.55, duration: 900, yoyo: true, repeat: -1 });
         // coming apart at the seams, and everybody pleased about it
-        const burst = { snowburst: 'dot-snow', plasma: 'dot-green', petals: 'dot-petal', splash: 'dot-cyan' }[th.boss.burst];
+        const burst = { snowburst: 'dot-snow', plasma: 'dot-green', soul: 'dot-soul', petals: 'dot-petal', splash: 'dot-cyan' }[th.boss.burst];
         this.stage.add(this.add.particles(500, FEET - 90, burst, { x: { min: -60, max: 60 }, y: { min: -70, max: 60 }, speed: { min: 20, max: 110 }, lifespan: 1100, frequency: 45, scale: { start: 2, end: 0 } }));
         this.cast.forEach((s, id) => s.play(`${id}-cheer`));
         audio.sfx('bossDown');
@@ -350,6 +368,80 @@ export class StoryScene extends Phaser.Scene {
     const ghost = this.add.sprite(430, FEET, th.boss.texture).setOrigin(0.5, 1).setScale(1.1).setFlipX(true).setAlpha(0.6).play(`${th.boss.texture}-idle`);
     this.stage.add(ghost);
     this.tweens.add({ targets: ghost, y: FEET - 5, yoyo: true, repeat: -1, duration: 1300, ease: 'Sine.easeInOut' });
+  }
+
+  /** Outside his gate. You can see the eyes. You can't see whose they are. */
+  private gateShot(): void {
+    this.heroes(150, 66, false, 1.8);
+    this.stage.add(this.add.rectangle(0, 0, VIEW_W, FEET, 0x020106, 0.8).setOrigin(0));
+    for (const [x, y, s] of [[40, 90, 2], [604, 120, 2.5], [560, 60, 1.5], [90, 170, 1.5], [330, 58, 2], [470, 96, 1.2]] as const) {
+      const e = this.add.image(x, y, 'shade-eyes').setScale(s);
+      this.stage.add(e);
+      this.tweens.add({ targets: e, scaleY: 0, yoyo: true, repeat: -1, duration: 90, repeatDelay: 1500 + x * 3, delay: x * 4 });
+    }
+    const lamp = this.add.image(382, FEET - 30, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setScale(4, 2.6).setAlpha(0.55);
+    this.stage.add(lamp);
+    this.tweens.add({ targets: lamp, alpha: 0.35, yoyo: true, repeat: -1, duration: 380 });
+  }
+
+  /** On his knees, with the crown on the floor, and six people wondering what to do about it. */
+  private kneelShot(): void {
+    this.stage.add(this.add.tileSprite(0, FEET - 360, VIEW_W, 360, 'bg-morning').setOrigin(0));
+    this.heroes(70, 46, false, 1.5);
+    this.cast.forEach((s) => s.setFlipX(false));
+    this.stage.add([
+      this.add.image(492, FEET - 60, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setScale(4).setAlpha(0.5),
+      this.add.sprite(500, FEET, 'king').setOrigin(0.5, 1).setScale(1.7).setFlipX(true).play('king-bare'),
+      this.add.image(404, FEET - 4, 'crown').setOrigin(0.5, 1).setScale(1.6).setAngle(-14),
+    ]);
+  }
+
+  /** The first sunrise in a very long time. Seven of them watching it, now. */
+  private dawnShot(): void {
+    const sky = this.add.image(0, 0, 'bg-dawn').setOrigin(0);
+    const sun = this.add.image(320, FEET + 20, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setScale(3).setAlpha(0);
+    this.stage.add([sky, sun, this.add.rectangle(0, FEET - 1, VIEW_W, 200, 0x3a1c34).setOrigin(0)]);
+    this.tweens.add({ targets: sky, alpha: { from: 0, to: 1 }, duration: 2600 });
+    this.tweens.add({ targets: sun, y: 170, scale: 8, alpha: 0.8, duration: 5200, ease: 'Sine.easeOut' });
+    this.stage.add(this.add.sprite(566, FEET, 'king').setOrigin(0.5, 1).setScale(1.3).setFlipX(true).play('king-man').setTint(0xffd8b0));
+    this.heroes(84, 74, false, 1.8);
+    this.cameras.main.flash(900, 255, 236, 180);
+    audio.sfx('gong');
+    audio.playMusic('camp');
+  }
+
+  /** One very long table: six friends, four bosses, and a king who came in for his dinner. */
+  private feastShot(): void {
+    this.stage.add(this.add.tileSprite(0, FEET - 360, VIEW_W, 360, 'bg-morning').setOrigin(0).setTint(0xb088a8));
+    this.stage.add(this.add.particles(0, 0, 'khom', { frame: [1, 2], x: { min: 0, max: VIEW_W }, y: { min: 60, max: 170 }, lifespan: 9000, speedY: { min: -9, max: -3 }, scale: { min: 0.4, max: 0.8 }, alpha: { values: [0, 1, 1, 0] }, frequency: 700, advance: 8000 }));
+    LEVELS.slice(0, 4).forEach((l, i) => {
+      const t = l.theme.boss.texture;
+      const x = [52, 200, 446, 590][i];
+      const s = this.add.sprite(x, FEET - 22, t).setOrigin(0.5, 1).setScale(1.15).setFlipX(x > 320).setAlpha(t === 'captain' ? 0.75 : 1).play(`${t}-idle`);
+      this.stage.add(s);
+      this.tweens.add({ targets: s, y: s.y - 4, yoyo: true, repeat: -1, duration: 700 + i * 130, ease: 'Sine.easeInOut' });
+    });
+    this.stage.add(this.add.sprite(322, FEET - 20, 'king').setOrigin(0.5, 1).setScale(1.25).play('king-man').setTint(0xffe4c8));
+    const seat: Record<HeroId, number> = { floyd: 100, alisha: 146, brooklyn: 262, sofia: 384, mimi: 500, michael: 544 };
+    for (const id of CAST) {
+      const s = this.add.sprite(seat[id], FEET - 12, `hero-${id}`).setOrigin(0.5, 1).setScale(1.45).setFlipX(seat[id] > 322).play({ key: `${id}-idle`, startFrame: seat[id] % 4 });
+      this.stage.add(s);
+      this.cast.set(id, s);
+    }
+    // the table, the cloth, and rather a lot of food
+    const g = this.add.graphics();
+    g.fillStyle(0x7a2a30).fillRect(14, FEET - 26, VIEW_W - 28, 26).fillStyle(0xf0e0c8).fillRect(10, FEET - 30, VIEW_W - 20, 7).fillStyle(0xf4c542).fillRect(14, FEET - 9, VIEW_W - 28, 2);
+    this.stage.add(g);
+    for (let i = 0; i < 13; i++) {
+      const x = 38 + i * 47;
+      this.stage.add(this.add.image(x, FEET - 28, 'ramen').setOrigin(0.5, 1).setScale(1.2));
+      if (i % 3 === 1) {
+        this.stage.add(this.add.sprite(x + 23, FEET - 28, 'krathong').setOrigin(0.5, 1).setScale(0.8).play('krathong-burn'));
+        this.stage.add(this.add.image(x + 23, FEET - 42, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setScale(1.1).setAlpha(0.7));
+      }
+    }
+    this.stage.add(this.add.particles(0, FEET - 42, 'dot-dust', { x: { min: 30, max: 610 }, speedY: { min: -18, max: -8 }, lifespan: 1900, frequency: 90, scale: { start: 0.8, end: 2 }, alpha: { start: 0.3, end: 0 } }));
+    audio.playMusic('camp');
   }
 
   /** The Hollow King: an empty robe with a crown and burning eyes. */

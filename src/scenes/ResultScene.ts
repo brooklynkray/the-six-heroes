@@ -46,7 +46,7 @@ export class ResultScene extends Phaser.Scene {
     const next = won && !stats.lastLevel ? levelDef(stats.level + 1) : null;
     if (next && settings().unlocked < next.n) saveSettings({ unlocked: next.n });
 
-    this.add.image(0, 0, won ? theme.sky : theme.inside).setOrigin(0).setAlpha(won ? 1 : 0.7);
+    this.add.image(0, 0, won ? (stats.lastLevel ? 'bg-dawn' : theme.sky) : theme.inside).setOrigin(0).setAlpha(won ? 1 : 0.7);
     if (won) {
       this.add.particles(0, -10, 'dot-gold', {
         x: { min: 0, max: VIEW_W }, lifespan: 4000, speedY: { min: 40, max: 90 }, speedX: { min: -30, max: 30 },
@@ -93,7 +93,7 @@ export class ResultScene extends Phaser.Scene {
     const run = stats.canContinue ? loadRun() : null;
     if (run) items.unshift({ label: 'TRY AGAIN FROM THE CHECKPOINT', onSelect: () => this.scene.start('game', { resume: run }) });
     if (won && stats.lastLevel) {
-      text(this, VIEW_W / 2, 70, `ALL ${LEVELS.length} LEVELS BEATEN! MORE COMING SOON...`, { font: 'gold', align: 'center' });
+      text(this, VIEW_W / 2, 70, `ALL ${LEVELS.length} LEVELS BEATEN! THE MORNING IS BACK!`, { font: 'gold', align: 'center' });
     }
     this.menu = new Menu(this, VIEW_W / 2, items.length > 4 ? 248 : 252, items, { gap: items.length > 4 ? 14 : 16 });
     if (won) {

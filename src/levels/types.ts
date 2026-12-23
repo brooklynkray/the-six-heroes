@@ -64,6 +64,11 @@ export type EntityType =
   | 'avalanche' // crossing column x sets it off; it chases you for `dx` columns
   | 'climb' // a shaft `w` wide, from row y up to row `to`, narrow enough to wall jump up (drawn by the walls; tells the level checks)
   | 'decor' // scenery: `text` names the drawing
+  // Level 5: The Hollow Castle
+  | 'rift' // a tear in the air where one stolen world stops and the next begins (rows `to`..y)
+  | 'brazier' // an unlit lamp in the Long Dark: touch it and it burns
+  | 'shade' // lives in the dark: comes for you when your light is low (`range` is its drift in tiles)
+  | 'river' // where Sofia calls the Naga: it carries her `dx` columns to the far bank
   | 'tree' // a big sakura tree (decoration); `variant` 0-2
   | 'torii'; // a torii gate (decoration)
 
@@ -96,7 +101,11 @@ export interface Section {
   x1: number;
   /** Background set used while the camera is in this section. */
   bg: 'outside' | 'dungeon';
+  /** a piece of somebody else's world: its ground, sky, weather, music and machinery (themes.ts, STOLEN) */
+  world?: WorldName;
 }
+
+export type WorldName = 'winter' | 'stars' | 'spring' | 'sea' | 'dark' | 'river';
 
 /**
  * The shape every level shares: an outside part on a surface, a shaft down,

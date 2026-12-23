@@ -16,6 +16,8 @@
  * Level 4: under water you can swim to any open space next to you, and leap
  * out from the surface at high tide (the tide always comes back in).
  *
+ * Level 5: the Naga carries you from one bank of the river to the other.
+ *
  * Level 2 machinery counts too: a gravity lift carries you from its foot to
  * its top (where you hover and can step sideways, but not jump again), and a
  * moving platform is something to stand on at either end of its trip, riding
@@ -115,6 +117,8 @@ export function reachable(l: LevelData, sx: number, sy: number): Set<number> {
         ride(e.x + i, y, e.x + i, Math.max(e.to!, y - 1));
         hover.add(key(e.x + i, y));
       }
+    } else if (e.type === 'river') {
+      ride(e.x, e.y, e.x + e.dx!, e.y);
     } else if (e.type === 'drum') {
       for (const dx of [-1, 0, 1]) ride(e.x + dx, e.y, e.x, e.to!);
     } else if (e.type === 'lift') {

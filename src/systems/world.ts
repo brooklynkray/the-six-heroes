@@ -30,7 +30,7 @@ export interface GameWorld {
   spawnHatTrick(x: number, y: number, dir: number, damage: number, shots?: number): void;
   /** A wave that goes through everyone in its way: Brooklyn's blade of light, or Floyd's aftershock along the floor. */
   spawnWave(x: number, y: number, dir: number, damage: number, by: HeroId): void;
-  fx(kind: 'spark' | 'slash' | 'dust' | 'step' | 'puff' | 'shockwave' | 'ring-lotus' | 'ring-frost' | 'snowburst' | 'plasma' | 'petals' | 'smoke' | 'heal' | 'splash' | 'bubbles' | 'inhale' | 'frost', x: number, y: number, flip?: boolean): void;
+  fx(kind: 'spark' | 'slash' | 'dust' | 'step' | 'puff' | 'shockwave' | 'ring-lotus' | 'ring-frost' | 'snowburst' | 'soul' | 'plasma' | 'petals' | 'smoke' | 'heal' | 'splash' | 'bubbles' | 'inhale' | 'frost', x: number, y: number, flip?: boolean): void;
   shake(intensity: number, ms: number): void;
   hitStop(ms: number): void;
   /** The camera jolts the way a blow lands, by this many pixels. */

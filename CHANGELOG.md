@@ -6,6 +6,26 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.18.0] - 2026-12-23: The Hollow Castle
+
+The last level. The story is finished, and so is the curry.
+
+### Level 5: The Hollow Castle
+- Eight areas, the longest level in the game. The Hollow King has stolen a piece of every world: step through a rift and the sky, the weather, the ground and the rules all change around you.
+- **The Long Dark**: the light you carry runs down, and shades hunt whoever is running low. Light the lamps to keep them off, or light one right beside them.
+- **The River of Lanterns**: Sofia's big moment. She floats a krathong, wakes the Phaya Naga, and all six heroes ride him down the river. Hold jump to climb, hold attack to fire, and use her special for the Naga fireballs. Every lantern you light wakes up a bit more of the far bank.
+- **The Hollow King**: a fight in five stages. Nothing hurts him until you grab the Dawn Stone he has dropped. Falling only costs you the stage you were on. The last stage is for everybody.
+
+### Sofia speaks Thai
+- Every phrase appears in Thai, with how to say it and what it means in English.
+
+### The ending
+- A last film, end credits with everybody in them, and a comic page for the King with a line from every hero.
+
+### Also
+- Five levels now fit on the level screen.
+- Three new tunes: one for the dark, one for the river, one for him.
+
 ## [1.17.1] - 2026-12-23: Straight Into the Film
 
 - The opening movie now starts by itself as soon as the game opens, instead of waiting behind a PRESS ANY BUTTON screen.

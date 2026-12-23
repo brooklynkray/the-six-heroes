@@ -81,6 +81,21 @@ export const COMICS: readonly BossComic[] = [
       mimi: 'Not the calamari beard. I am DECEASED.',
     },
   },
+  {
+    place: 'The Hollow Throne. The longest table in the world, set for nobody.',
+    deal: 'He gave everyone else a bad deal. He gave himself the worst one.',
+    wake: 'The candles go out, one after another, all the way to you.',
+    thud: 'DOOOOM!',
+    sound: 'ENOUGH!',
+    lip: {
+      brooklyn: 'Yo. Nice table. When did you last use it?',
+      floyd: 'Bru. Even my uncle has more mates than you.',
+      alisha: 'Lekker crown. Shame about the everything, hey.',
+      sofia: 'You are not empty. You are only hungry.',
+      michael: 'Come out of the dark, dread. We not leaving.',
+      mimi: 'Bro is a dressing gown with trust issues.',
+    },
+  },
 ];
 
 export const comicFor = (level: number): BossComic | undefined => COMICS[level - 1];

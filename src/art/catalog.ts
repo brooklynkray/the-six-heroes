@@ -16,6 +16,8 @@ import * as FR from './frost';
 import { kingSheet, crownFrame } from './king';
 import * as HO from './hollow';
 import * as MV from './movie';
+import * as NG from './naga';
+import { THAI_PHRASES, thaiFrame } from './thai';
 import { drawPortrait, PORTRAIT_W, PORTRAIT_H } from './portraits';
 
 export interface CatalogEntry {
@@ -179,7 +181,8 @@ export function catalog(): CatalogEntry[] {
   out.push(frames('brazier', HO.brazierFrames(), { burn: { start: 1, count: 4, fps: 9, repeat: -1 } }));
   out.push(frames('dawnspark', HO.sparkFrames(), { spin: { start: 0, count: 4, fps: 7, repeat: -1 } }));
   out.push(frames('soulfire', [HO.soulfireFrame()]));
-  out.push(frames('hand', [HO.handFrame()]));
+  out.push(frames('hand', [HO.handFrame()], { move: { start: 0, count: 1, fps: 1, repeat: -1 } }));
+  out.push(frames('dot-soul', [W.dot(0xb88aff, 3)]));
   out.push(frames('dot-ash', [W.dot(0x8a7ab0, 2)]));
   out.push(frames('bg-eclipse', [HO.eclipseSky(640, 360)]));
   out.push(frames('bg-dawn', [HO.dawnSky(640, 360)]));
@@ -188,6 +191,20 @@ export function catalog(): CatalogEntry[] {
   out.push(frames('bg-thorns', [HO.thornLayer(960, 130)]));
   out.push(frames('bg-throne', [HO.throneHall(512, 360)]));
   out.push(frames('bg-morning', [HO.throneHall(512, 360, true)]));
+  // Sofia's river
+  out.push(frames('naga-head', NG.nagaHeadFrames()));
+  out.push(frames('naga-body', NG.nagaBodyFrames()));
+  out.push(frames('khom', NG.khomFrames(), { move: { start: 0, count: 1, fps: 1, repeat: -1 }, lit: { start: 1, count: 2, fps: 7, repeat: -1 } }));
+  out.push(frames('krathong', NG.krathongFrames(), { burn: { start: 0, count: 2, fps: 6, repeat: -1 } }));
+  out.push(frames('dread', NG.dreadFrames(), { move: { start: 0, count: 4, fps: 6, repeat: -1 } }));
+  out.push(frames('rift', NG.riftFrames(), { move: { start: 0, count: 4, fps: 9, repeat: -1 } }));
+  out.push(frames('bg-river', [NG.riverSky(640, 360)]));
+  out.push(frames('bg-temples', [NG.templesLayer(960, 200, false)]));
+  out.push(frames('bg-temples-lit', [NG.templesLayer(960, 200, true)]));
+  out.push(frames('bg-lotus', [NG.villageLayer(960, 220, false)]));
+  out.push(frames('bg-lotus-lit', [NG.villageLayer(960, 220, true)]));
+  out.push(frames('bg-reeds', [NG.reedsLayer(960, 130)]));
+  for (const k of THAI_PHRASES) out.push(frames(`th-${k}`, [thaiFrame(k)]));
   // the films
   out.push(frames('kitchen', [MV.kitchenRoom(640, 298)]));
   out.push(frames('cooker', MV.cookerFrames(), { burn: { start: 0, count: 2, fps: 6, repeat: -1 } }));
