@@ -13,7 +13,7 @@ export interface EnemyHost {
   hurtPlayer(amount: number, fromX: number): void;
   onEnemyKilled(e: Enemy): void;
   sfx(name: import('../audio/Audio').SfxName): void;
-  fx(kind: 'spark' | 'snowburst' | 'plasma' | 'petals' | 'dust' | 'splash', x: number, y: number): void;
+  fx(kind: 'spark' | 'snowburst' | 'plasma' | 'petals' | 'dust' | 'splash' | 'inhale' | 'frost', x: number, y: number, flip?: boolean): void;
   /** Drop a heart pickup that heals the hero. */
   dropHeart(x: number, y: number): void;
 }
@@ -69,6 +69,11 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   get stompable(): boolean {
     return this.cfg.stompable !== false;
+  }
+
+  /** Too heavy (or too quick) for wooden planks just now: falls straight through them. */
+  get passesPlanks(): boolean {
+    return false;
   }
 
   /** Passing through, like a ghost: it can't be touched or hit right now. */

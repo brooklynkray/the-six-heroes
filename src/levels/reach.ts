@@ -109,6 +109,12 @@ export function reachable(l: LevelData, sx: number, sy: number): Set<number> {
         ride(ax, ay, bx, by);
         ride(bx, by, ax, ay);
       }
+    } else if (e.type === 'climb') {
+      // wall jumps carry you from anywhere in the shaft to its top
+      for (let i = 0; i < w; i++) for (let y = e.to!; y <= e.y; y++) {
+        ride(e.x + i, y, e.x + i, Math.max(e.to!, y - 1));
+        hover.add(key(e.x + i, y));
+      }
     } else if (e.type === 'drum') {
       for (const dx of [-1, 0, 1]) ride(e.x + dx, e.y, e.x, e.to!);
     } else if (e.type === 'lift') {

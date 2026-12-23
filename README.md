@@ -16,12 +16,13 @@ through **The Frozen Kingdom**, **The Star Citadel** (a castle floating in space
 
 ![Title screen](docs/screenshots/title.png)
 
-| Choose your hero | The Snake Dungeon |
+| Choose your hero | Level 1: outrun the avalanche |
 |---|---|
-| ![Select](docs/screenshots/select.png) | ![Dungeon](docs/screenshots/play-dungeon.png) |
+| ![Select](docs/screenshots/select.png) | ![Floyd running from an avalanche](docs/screenshots/level1-avalanche.png) |
 | **Level 2: The Star Citadel** | **Choose your quest** |
 | ![The Star Citadel](docs/screenshots/level2-sky-bridges.png) | ![Level select](docs/screenshots/level-select.png) |
-
+| **The Frozen Village** | **Grimfrost, rolled into a snowball** |
+| ![The snowed-in village](docs/screenshots/level1-village.png) | ![Grimfrost rolling as a giant snowball](docs/screenshots/level1-grimfrost.png) |
 | **All six heroes strike together** | **The Hollow King** |
 | ![Team strike](docs/screenshots/team-strike.png) | ![Story film](docs/screenshots/story-king.png) |
 | **Every boss makes an entrance** | **Level 3: Mount Fuji** |
@@ -34,6 +35,8 @@ through **The Frozen Kingdom**, **The Star Citadel** (a castle floating in space
 - **Swap heroes whenever you like.** They share their hearts, and whoever jumps in knocks nearby enemies back.
 - **Fill the TEAM meter** by landing hits, then set off the **Six Heroes Strike**.
 - **Every boss is weak to one hero.** Your team mates will tell you who.
+- **Everyone talks like themselves.** Howzit bru, wha' happenin' dread, six seven, crack on: they all have something to
+  shout when you swap, win, get hurt or stand about too long.
 - **The game saves at every checkpoint**, so you can close it and continue later.
 - **Three stars on every level**: finish it, find every secret, lose no lives. Finish a level with one hero alone
   and their face goes on its card.
@@ -54,11 +57,14 @@ broken chains celebrate freedom and resistance to slavery. He is a hero, never a
 
 ## Level 1: The Frozen Kingdom
 
-1. **The Castle Entrance**: learn to run, jump and fight
-2. **The Frozen Courtyard**: slippery ice, falling icicles, bats
-3. **The Snake Dungeon**: snakes, skeletons and spiders
-4. **The Underground Chambers**: find the gate key; a secret room hides behind a cracked wall
-5. **Grimfrost's Throne**: a three-phase boss fight
+Five beacons have gone out. Light them all to melt the ice gate.
+
+1. **The Frozen Village**: learn to run, jump and fight, and mind the penguins
+2. **The Frozen Lake**: cracking ice and drifting floes, over water too cold to stay in
+3. **Avalanche Ridge**: climb the mountain, then outrun it on the way back down
+4. **The Ice Caves**: learn the wall jump, and find the wall that isn't there
+5. **The Great Hall**: past the frozen guards to the last beacon
+6. **Grimfrost's Throne**: a boss who rolls himself into a snowball, breathes frost and brings the floor down
 
 ## Level 2: The Star Citadel
 

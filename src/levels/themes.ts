@@ -9,7 +9,7 @@ export type MusicName = 'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'st
 
 export interface BossTheme {
   /** how the fight plays: the troll's stomp-and-charge, Vorlax's shield, or the Oni's sword duel */
-  fight?: 'troll' | 'shield' | 'oni' | 'tide';
+  fight?: 'troll' | 'frost' | 'shield' | 'oni' | 'tide';
   /** sprite sheet; animations are `${texture}-idle`, `-walk`, ... */
   texture: string;
   /** shown on the health bar and as a toast when the fight starts */
@@ -42,6 +42,10 @@ export interface LevelTheme {
   insideTint: number;
   cameraColor: number;
   weather: 'snow' | 'stars' | 'petals' | 'rain';
+  /** water so cold that staying in it hurts */
+  coldWater?: boolean;
+  /** what crumbling slabs look like (Mount Fuji's stone, unless it says) */
+  crumble?: string;
   /**
    * A climbing level: the backgrounds stay in view as you go up (rather than
    * sinking away below a fixed horizon), and a section's own `bg` decides
@@ -73,22 +77,25 @@ export interface LevelTheme {
 }
 
 export const FROZEN: LevelTheme = {
-  tiles: 'tiles',
+  tiles: 'tiles-frost',
   sky: 'bg-sky',
   far: 'bg-mountains-far',
   castle: 'bg-castle',
   castleTint: 0xffffff,
   near: 'bg-pines',
-  inside: 'bg-dungeon',
-  insideTint: 0x7880a8,
+  inside: 'bg-icehall',
+  insideTint: 0xffffff,
   cameraColor: 0x0b0d26,
   weather: 'snow',
+  climb: true,
+  coldWater: true,
+  crumble: 'thin-ice',
   coin: { texture: 'coin', name: 'COINS' },
-  relic: { texture: 'core', name: 'STAR CORE', plural: 'STAR CORES', gate: 'GATE' },
-  mover: 'mover',
+  relic: { texture: 'beacon', name: 'BEACON LIT', plural: 'BEACONS', gate: 'ICE GATE' },
+  mover: 'floe',
   liftBeam: 'lift-beam',
   liftPad: 'lift-pad',
-  motes: 'dot-gold',
+  motes: 'dot-ice',
   torch: 'torch',
   torchGlow: 'glow-torch',
   bannerTint: 0xffffff,
@@ -98,10 +105,11 @@ export const FROZEN: LevelTheme = {
   music: { outside: 'outside', inside: 'dungeon', boss: 'boss' },
   victory: 'HAS SAVED THE FROZEN KINGDOM!',
   boss: {
+    fight: 'frost',
     texture: 'boss',
     title: 'GRIMFROST, THE FROST TROLL KING',
     defeated: 'GRIMFROST IS DEFEATED!',
-    hp: 60,
+    hp: 130,
     weakTo: 'floyd',
     speed: 1,
     projectile: 'boulder',

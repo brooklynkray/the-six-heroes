@@ -98,7 +98,7 @@ export class HudScene extends Phaser.Scene {
     this.coinText = text(this, VIEW_W - 8, 20, '', { align: 'right' });
     this.keyIcon = this.add.image(VIEW_W - 96, 23, 'key').setVisible(false);
     this.coreIcons = [];
-    for (let i = 0; i < g.coresTotal; i++) this.coreIcons.push(this.add.image(VIEW_W - 84 - (g.coresTotal - 1 - i) * 16, 23, g.theme.relic.texture, 0).setAlpha(0.3).setTint(0x4a4a6a));
+    for (let i = 0; i < g.coresTotal; i++) this.coreIcons.push(this.add.image(VIEW_W - 84 - (g.coresTotal - 1 - i) * 16, 23, g.theme.relic.texture, g.theme.relic.texture === 'beacon' ? 1 : 0).setAlpha(0.3).setTint(0x4a4a6a));
     text(this, VIEW_W / 2, 6, g.level.name, { align: 'center', font: 'ice' }).setAlpha(0.8);
 
     // boss bar

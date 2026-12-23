@@ -6,9 +6,33 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.13.0] - 2026-12-23: Run!
+
+Level 1 has been rebuilt from nothing, and the heroes have found their voices.
+
+### Level 1: The Frozen Kingdom, all new
+- **An avalanche.** Climb the mountain, hear a noise, and run. It speeds up when you get away and it does not care about your knees.
+- **Six new places**: a snowed-in village, a lake of cracking ice, the mountain, the ice caves, the great hall and the throne room.
+- **Five beacons** to relight instead of a key. They stay lit.
+- **Penguins in tin hats** who slide at you on their bellies and then sit there seeing stars. **Frostlings** who hide in the snow and throw it at you.
+- A shaft that teaches the wall jump, with a prize at the top. The lake is freezing, so don't hang about in it.
+
+### Grimfrost, a proper boss now
+- He rolls himself into a giant snowball and bounces off the walls until he is too dizzy to stand. Hit him then: it counts double.
+- He breathes frost along the floor. Get behind him or get up high.
+- For the last part he jumps so hard that the floor breaks, and everybody finishes the fight in the cavern below.
+
+### Voices
+- Every hero now talks like themselves, in the story and in the middle of a fight: South African for Floyd and Alisha, Grenadian for Michael, northern ex Army with a bit of roadman for Brooklyn, and fluent internet for Mimi.
+- They shout when they swap in, win, get hurt, find treasure or get bored of waiting for you. 197 lines in all.
+
+### Every level
+- The camera sits higher, so you see more sky and less floor, and it looks down when you fall.
+- Rock fades into the dark away from the path, so the way through stands out.
+
 ## [1.12.0] - 2026-12-23: Heavier, Smoother, Higher
 
-The heroes have been redrawn from the ground up. Every hero went from 22 frames of animation to 76.
+The heroes have been redrawn from the ground up. Every hero went from 22 frames of animation to 83.
 
 ### New moves
 - **Wall slide and wall jump.** Push into a wall as you fall to slide down it, then jump to kick off. Zigzag up between two walls. The same wall won't take you twice in a row.

@@ -58,6 +58,12 @@ export type EntityType =
   | 'fish' // a barracuda: patrols `range` tiles under water, then darts at you
   | 'jelly' // a jellyfish: drifts up and down `range` tiles
   | 'palm' // a palm tree (decoration)
+  // Level 1: The Frozen Kingdom
+  | 'penguin' // a penguin guard: marches, then slides at you on its belly
+  | 'frostling' // hides in a snowdrift, pops up and lobs snowballs
+  | 'avalanche' // crossing column x sets it off; it chases you for `dx` columns
+  | 'climb' // a shaft `w` wide, from row y up to row `to`, narrow enough to wall jump up (drawn by the walls; tells the level checks)
+  | 'decor' // scenery: `text` names the drawing
   | 'tree' // a big sakura tree (decoration); `variant` 0-2
   | 'torii'; // a torii gate (decoration)
 

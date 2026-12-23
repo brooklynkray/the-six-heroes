@@ -10,6 +10,7 @@ export type SfxName =
   | 'tag' | 'cheer' | 'charged' | 'talk'
   | 'splash' | 'stroke'
   | 'thunder' | 'sting' | 'whoosh' | 'thud' | 'doubleJump' | 'kick' | 'goal'
+  | 'honk' | 'rumble' | 'blizzard' | 'inhale' | 'dizzy' | 'crack' | 'beacon'
   | 'jump' | 'land' | 'thud' | 'coin' | 'gem' | 'hit' | 'hurt' | 'die' | 'enemyDie'
   | 'sword' | 'hammer' | 'arrow' | 'magic' | 'chain' | 'shield' | 'smash' | 'volley' | 'nova' | 'fury'
   | 'potion' | 'key' | 'chest' | 'checkpoint' | 'gate' | 'roar' | 'slam' | 'icicle' | 'stomp'
@@ -311,6 +312,13 @@ class AudioEngine {
       case 'whoosh': this.hiss(0.35, 0.25, 1800, 'bandpass'); break;
       case 'splash': this.hiss(0.3, 0.3, 900, 'bandpass'); break;
       case 'stroke': this.hiss(0.14, 0.14, 500, 'lowpass'); break;
+      case 'honk': this.tone(330, 0.09, 'sawtooth', 0.2, 260); this.tone(300, 0.16, 'sawtooth', 0.22, 210, 0.11); break;
+      case 'rumble': this.tone(48, 0.9, 'sawtooth', 0.35, 62); this.hiss(0.9, 0.4, 260); break;
+      case 'blizzard': this.hiss(1.4, 0.4, 1800, 'bandpass'); this.hiss(1.4, 0.25, 5200, 'highpass'); break;
+      case 'inhale': this.hiss(0.8, 0.22, 900, 'bandpass'); this.tone(180, 0.8, 'sine', 0.16, 520); break;
+      case 'dizzy': for (let i = 0; i < 5; i++) this.tone(1300 + (i % 2) * 300, 0.1, 'sine', 0.14, 1500 + (i % 2) * 300, i * 0.11); break;
+      case 'crack': this.hiss(0.25, 0.5, 1400); this.tone(700, 0.08, 'square', 0.16, 160); this.tone(90, 0.5, 'square', 0.35, 34, 0.06); break;
+      case 'beacon': this.hiss(0.5, 0.3, 1200, 'bandpass'); this.arpeggio([392, 494, 587, 784], 0.08, 'triangle', 0.28); break;
       case 'thud': this.tone(110, 0.16, 'square', 0.25, 45); this.hiss(0.12, 0.25, 700); break;
       // a solid boot on leather
       case 'kick': this.tone(190, 0.09, 'triangle', 0.45, 70); this.hiss(0.05, 0.3, 1400); break;

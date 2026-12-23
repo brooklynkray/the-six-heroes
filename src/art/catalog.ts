@@ -12,6 +12,7 @@ import * as W from './world';
 import * as SP from './space';
 import * as SK from './sakura';
 import * as IS from './isle';
+import * as FR from './frost';
 import { kingFrames } from './king';
 import { drawPortrait, PORTRAIT_W, PORTRAIT_H } from './portraits';
 
@@ -86,6 +87,21 @@ export function catalog(): CatalogEntry[] {
   out.push(frames('ribbon', [T.ribbon(300)]));
   out.push(frames('bg-pines', [W.pineLayer(960, 130)]));
   out.push(frames('bg-dungeon', [W.dungeonWall(512, 360)]));
+  // Level 1: The Frozen Kingdom
+  out.push({ name: 'tiles-frost', pix: FR.frostTileset(), frameW: W.T, frameH: W.T });
+  out.push(spec('penguin', FR.penguinSheet()));
+  out.push(spec('frostling', FR.frostlingSheet()));
+  out.push(frames('beacon', FR.beaconFrames(), { spin: { start: 1, count: 4, fps: 10, repeat: -1 } }));
+  out.push(frames('avalanche', FR.avalancheFrames(), { roll: { start: 0, count: 4, fps: 12, repeat: -1 } }));
+  out.push(frames('trollball', [FR.trollballFrame()]));
+  out.push(frames('snowball', [FR.snowballFrame()]));
+  for (const w of [3]) out.push(frames(`floe-${w}`, [FR.floeFrame(w)]));
+  out.push(frames('thin-ice', FR.thinIceFrames()));
+  out.push(frames('cottage', [FR.cottageFrame()]));
+  for (const [i, seed] of [601, 617, 631].entries()) out.push(frames(`pine-${i}`, [FR.pineFrame(seed)]));
+  out.push(frames('lamp', [FR.lampFrame()]));
+  out.push(frames('statue', [FR.statueFrame()]));
+  out.push(frames('bg-icehall', [FR.iceHall(512, 360)]));
   // Level 2: The Star Citadel
   out.push({ name: 'tiles-space', pix: SP.spaceTileset(), frameW: W.T, frameH: W.T });
   out.push(spec('alien', SP.alienSheet()));

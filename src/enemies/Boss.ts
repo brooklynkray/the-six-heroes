@@ -70,6 +70,9 @@ export class Boss extends Enemy {
     return this.phase === 3;
   }
 
+  /** hearts lost when his charge hits you */
+  readonly ramDamage: number = 2;
+
   /** Only the charge hurts on contact; touching him otherwise just pushes you off. */
   get dangerous(): boolean {
     return this.move === 'charge';

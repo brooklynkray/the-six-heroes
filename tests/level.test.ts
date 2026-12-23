@@ -4,7 +4,7 @@ import { reachable, isReachable, canStand } from '../src/levels/reach';
 import { SOLID } from '../src/levels/types';
 
 const SECTIONS: Record<string, string[]> = {
-  'frozen-kingdom': ['The Castle Entrance', 'The Frozen Courtyard', 'The Snake Dungeon', 'The Underground Chambers', "Grimfrost's Throne"],
+  'frozen-kingdom': ['The Frozen Village', 'The Frozen Lake', 'Avalanche Ridge', 'The Ice Caves', 'The Great Hall', "Grimfrost's Throne"],
   'star-citadel': ['The Launch Bay', 'The Moon Spire', 'The Sky Bridges', 'The Gravity Vaults', 'The Starlight Engine', "Vorlax's Throne"],
   'mount-fuji': ['The Sakura Village', 'The Bamboo Steps', 'The Windy Ridge', 'The Lava Caves', 'The Cloud Path', "Kagemaru's Crater"],
   'sunken-isle': ['The Spice Beach', 'The Broken Galleon', 'The Tide Flats', 'The Drowned Caves', 'The Storm Reef', "Dredge's Harbour"],

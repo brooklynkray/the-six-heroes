@@ -1,9 +1,11 @@
 /**
  * Level 1: The Frozen Kingdom.
  *
- * One continuous map in five sections. The surface (castle entrance and
- * frozen courtyard) drops down a shaft into the dungeon, which runs through
- * the snake dungeon and the underground chambers to Grimfrost's throne.
+ * It teaches everything the heroes can do, one thing at a time, on the way
+ * from a snowed-in village, over a lake of cracking ice, up a mountain and
+ * back down it a good deal faster (the avalanche), through the ice caves and
+ * into the troll king's great hall. Five beacons have gone out: light them
+ * all and the ice gate melts.
  *
  * Rules the tests enforce (tests/level.test.ts):
  *  - every required jump is at most 3 tiles up and 4 tiles across,
@@ -13,180 +15,253 @@
 import { LevelBuilder } from './builder';
 import type { LevelData } from './types';
 
-export const SURFACE = 19; // first solid row of the surface
-export const FLOOR = 44; // first solid row of the dungeon floor
-export const DUNGEON_TOP = 27; // dungeon ceiling row
+/** first solid row of the ground nearly everywhere */
+const GROUND = 50;
+/** the cavern under the throne room, where the last part of the fight is */
+export const CAVERN = 64;
+const SUMMIT = 30;
 
 export function buildFrozenKingdom(): LevelData {
-  const W = 432;
-  const H = 48;
+  const W = 490;
+  const H = 70;
   const b = new LevelBuilder(W, H);
-  const S = SURFACE - 1; // feet row on the surface
-  const F = FLOOR - 1; // feet row on the dungeon floor
+  const F = GROUND - 1; // feet row on the ground
+  const decor = (name: string, x: number, y = F) => b.add('decor', x, y, { text: name });
 
-  // ------------------------------------------------------------------ shape
-  b.ground(0, 167, SURFACE, '#');
-  b.fill(0, 0, 0, SURFACE - 1, '#'); // left boundary
-  // the whole underground is rock, then we carve the dungeon out of it
-  b.fill(160, SURFACE + 1, W - 1, H - 1, 'D');
-  b.fill(168, 0, W - 1, SURFACE, 'D');
-  b.air(164, DUNGEON_TOP + 1, W - 3, FLOOR - 1);
-  b.air(164, SURFACE, 167, DUNGEON_TOP); // the shaft down
+  // ================================================ 1. THE FROZEN VILLAGE
+  b.section('The Frozen Village', 0, 79, 'outside');
+  b.ground(0, 92, GROUND);
+  b.fill(0, 0, 0, GROUND, '#');
+  decor('cottage', 7);
+  decor('pine-1', 2);
+  decor('lamp', 12);
+  b.add('start', 4, F);
+  b.add('sign', 6, F, { text: '@move' });
+  b.add('sign', 14, F, { text: '@jump' });
+  decor('pine-0', 16);
+  b.block(18, F - 1, 4, 2);
+  b.coins(18, 21, F - 3);
+  decor('pine-2', 25);
+  b.air(27, GROUND, 29, GROUND + 1).spikes(27, 29, GROUND + 2);
+  b.coinArc(26, F - 2, 5, 2);
+  decor('cottage', 35);
+  b.add('sign', 31, F, { text: '@attack' });
+  b.add('penguin', 41, F);
+  decor('lamp', 40);
+  // up on the roofs
+  b.plank(43, F - 2, 3);
+  decor('cottage', 49);
+  b.plank(46, F - 5, 7);
+  b.coins(47, 51, F - 6);
+  b.plank(55, F - 6, 3);
+  b.add('gem', 56, F - 8);
+  b.add('bat', 53, F - 11, { range: 4 });
+  decor('pine-1', 57);
+  b.add('sign', 59, F, { text: 'FIVE BEACONS HAVE GONE OUT. LIGHT THEM ALL TO MELT THE ICE GATE!' });
+  b.add('core', 62, F);
+  b.add('sign', 65, F, { text: '@special' });
+  b.add('frostling', 70, F);
+  decor('snowman', 67);
+  b.add('checkpoint', 74, F);
+  b.add('sign', 77, F, { text: '@swap' });
+  decor('pine-0', 79);
 
-  // ============================================== 1. THE CASTLE ENTRANCE
-  b.section('The Castle Entrance', 0, 69, 'outside');
-  b.add('start', 3, S);
-  b.add('banner', 2, S - 3);
-  b.add('torch', 5, S);
-  b.add('sign', 7, S, { text: '@move' });
-  b.add('sign', 12, S, { text: '@jump' });
-  b.block(15, 17, 4, 2);
-  b.coins(15, 18, 15);
-  b.add('torch', 21, S);
-  b.add('sign', 20, S, { text: 'MIND THE SPIKES!' });
-  b.air(23, SURFACE, 25, SURFACE + 1).spikes(23, 25, SURFACE + 2);
-  b.coinArc(22, 16, 5, 2);
-  b.add('sign', 28, S, { text: '@attack' });
-  b.add('snake', 33, S);
-  b.plank(36, 16, 4);
-  b.plank(41, 13, 4);
-  b.coins(41, 44, 12);
-  b.add('gem', 43, 10);
-  b.add('torch', 39, S);
-  b.block(47, 17, 2, 2);
-  b.add('skeleton', 52, S);
-  b.add('chest', 56, S);
-  b.add('banner', 58, S - 3);
-  b.add('sign', 60, S, { text: '@special' });
-  b.add('checkpoint', 63, S);
-  b.add('sign', 66, S, { text: '@swap' });
-  b.add('torch', 67, S);
+  // ================================================== 2. THE FROZEN LAKE
+  b.section('The Frozen Lake', 80, 150, 'outside');
+  b.fill(82, GROUND, 95, GROUND, 'I');
+  b.add('sign', 81, F, { text: 'ICE! YOU WILL SLIDE' });
+  b.add('penguin', 90, F);
+  b.coins(84, 89, F - 2);
+  // the basin: thin ice over very cold water
+  b.ground(93, 139, GROUND + 12);
+  b.fill(93, GROUND, 95, H - 1, '#').fill(93, GROUND, 95, GROUND, 'I');
+  b.water(96, 138, GROUND + 1, GROUND + 11);
+  b.crumble(97, GROUND, 4);
+  b.coins(97, 100, F - 1);
+  b.crumble(103, GROUND, 4);
+  b.add('bat', 105, F - 7, { range: 6 });
+  b.mover(109, GROUND, 3, 5, 0);
+  b.coins(111, 115, F - 2);
+  // the island
+  b.fill(119, GROUND, 124, H - 1, '#');
+  b.add('core', 121, F);
+  decor('pine-2', 123);
+  b.crumble(126, GROUND, 3);
+  b.crumble(131, GROUND, 3);
+  b.mover(134, GROUND - 1, 3, 0, -3);
+  b.add('bat', 129, F - 8, { range: 5 });
+  b.coins(131, 133, F - 2);
+  // something shiny on the lake bed, for anyone quick
+  b.fill(105, GROUND + 8, 112, GROUND + 8, '#');
+  b.add('chest', 109, GROUND + 11, { secret: true });
+  b.coins(107, 111, GROUND + 6, true);
+  b.add('gem', 116, GROUND + 10, { secret: true });
+  b.ground(139, 153, GROUND);
+  b.add('checkpoint', 142, F);
+  decor('lamp', 145);
+  b.add('sign', 147, F, { text: 'STEEP MOUNTAIN. LOOSE SNOW. PLEASE DO NOT SHOUT' });
+  decor('pine-1', 150);
 
-  // ============================================ 2. THE FROZEN COURTYARD
-  b.section('The Frozen Courtyard', 70, 163, 'outside');
-  b.fill(72, SURFACE, 84, SURFACE, 'I');
-  b.add('sign', 71, S, { text: 'ICE! YOU WILL SLIDE' });
-  b.add('snowman', 77, S);
-  b.coins(74, 83, 16);
-  b.add('bat', 82, 13, { range: 6 });
-  // wide spike pit with an ice stepping stone
-  b.air(88, SURFACE, 94, SURFACE + 1).spikes(88, 94, SURFACE + 2);
-  b.block(90, 17, 3, 1, 'I');
-  b.coins(90, 92, 15);
-  // stone bridge overhead, icicles hanging under it
-  b.block(98, 10, 14, 2);
-  for (const x of [101, 104, 107, 110]) b.add('icicle', x, 12);
-  b.coins(99, 110, 17);
-  b.add('sign', 96, S, { text: 'LOOK UP...' });
-  b.add('snake', 108, S);
-  // stairs of stone up and over a spiked trench
-  b.block(116, 16, 3, 3);
-  b.block(120, 13, 4, 6);
-  b.coins(120, 122, 11);
-  b.spikes(124, 126, S);
-  b.block(127, 14, 4, 5);
-  b.add('bat', 125, 10, { range: 5 });
-  // optional high cache above the stairs
-  b.plank(132, 11, 3);
-  b.coins(132, 134, 10, true);
-  b.add('gem', 133, 8, { secret: true });
-  b.add('frostSnake', 139, S);
-  b.add('torch', 143, S);
-  b.add('skeleton', 147, S);
-  b.add('snowman', 150, S);
-  b.add('checkpoint', 153, S);
-  b.add('bat', 157, 12, { range: 6 });
-  b.add('banner', 159, S - 3);
-  b.add('sign', 161, S, { text: 'THE SNAKE DUNGEON LIES BELOW' });
+  // ======================================================= 3. THE AVALANCHE
+  b.section('Avalanche Ridge', 151, 268, 'outside');
+  // the way up: steps cut in the rock
+  let x = 154;
+  for (let top = GROUND - 3; top >= SUMMIT; top -= 3) {
+    b.ground(x, x + 4, top);
+    x += 5;
+  }
+  const crest = x; // 189
+  b.ground(crest, crest + 12, SUMMIT - 1);
+  b.add('frostling', 171, 37);
+  b.add('penguin', 176, 34);
+  b.add('bat', 167, 33, { range: 5 });
+  b.coins(160, 162, 41);
+  b.coins(180, 182, 29);
+  decor('pine-0', 157, 46);
+  decor('pine-2', 182, 31);
+  decor('pine-1', crest + 1, SUMMIT - 2);
+  b.add('checkpoint', crest + 3, SUMMIT - 2);
+  b.add('sign', crest + 6, SUMMIT - 2, { text: 'WHAT WAS THAT NOISE?' });
+  b.add('avalanche', crest + 9, SUMMIT - 2, { dx: 64 });
+  // and the way down, at a run
+  const run: [number, number, 'gap' | null][] = [
+    [8, 31, null], [8, 33, null], [3, 0, 'gap'], [10, 35, null], [7, 38, null], [3, 0, 'gap'], [10, 40, null], [7, 43, null], [3, 0, 'gap'], [9, 46, null],
+  ];
+  x = crest + 13;
+  let top = SUMMIT - 1;
+  for (const [w, t, kind] of run) {
+    if (kind === 'gap') {
+      b.ground(x, x + w - 1, top + 5).spikes(x, x + w - 1, top + 4);
+      b.coinArc(x - 1, top - 2, w + 2, 2);
+    } else {
+      top = t;
+      b.ground(x, x + w - 1, top);
+      if (w >= 9) b.block(x + 5, top - 1, 1, 1); // a boulder to hop
+      b.coins(x + 1, x + 3, top - 2);
+    }
+    x += w;
+  }
+  b.ground(x, 300, GROUND); // 270
+  decor('pine-0', 212, 32);
+  decor('pine-2', 234, 37);
+  decor('pine-1', 251, 42);
 
-  // ============================================== 3. THE SNAKE DUNGEON
-  b.section('The Snake Dungeon', 164, 264, 'dungeon');
-  b.add('torch', 170, F - 2);
-  b.add('snake', 176, F);
-  b.add('snake', 183, F);
-  b.coins(172, 180, F - 2);
-  // spike pit with a plank in the middle
-  b.air(188, FLOOR, 193, FLOOR + 1).spikes(188, 193, FLOOR + 2);
-  b.plank(190, 41, 2);
-  b.add('torch', 186, F - 2);
-  // narrow stepping stones over a spiked floor
-  b.spikes(198, 215, FLOOR);
-  b.block(198, 41, 2, 1, 'D');
-  b.block(202, 39, 2, 1, 'D');
-  b.block(206, 40, 2, 1, 'D');
-  b.block(210, 38, 3, 1, 'D');
-  b.coins(202, 203, 37);
-  b.coins(210, 211, 36);
-  b.add('torch', 214, F - 3);
-  b.add('skeleton', 222, F);
-  b.add('potion', 226, F);
-  b.add('checkpoint', 230, F);
-  b.add('torch', 233, F - 2);
-  b.add('spider', 237, DUNGEON_TOP + 1, { range: 10 });
-  b.add('snake', 241, F);
-  b.add('chest', 245, F);
-  b.add('spider', 249, DUNGEON_TOP + 1, { range: 8 });
-  b.add('snake', 251, F);
-  b.add('bat', 254, 36, { range: 5 });
-  b.block(257, 41, 8, 3, 'D');
-  b.add('skeleton', 261, 40);
-  b.coins(258, 263, 38);
+  // ======================================================= 4. THE ICE CAVES
+  b.section('The Ice Caves', 269, 366, 'dungeon');
+  // the cliff: solid all the way up, with a cave mouth at its foot
+  b.fill(273, 0, W - 1, H - 1, 'D');
+  b.fill(273, 0, 275, 45, '#');
+  b.air(273, 46, 275, F);
+  b.air(276, 39, 306, F);
+  b.add('torch', 277, F);
+  b.add('checkpoint', 279, F);
+  b.fill(282, GROUND, 290, GROUND, 'I');
+  for (const ix of [284, 287, 290]) b.add('icicle', ix, 39);
+  b.add('sign', 281, F, { text: 'LOOK UP...' });
+  b.coins(283, 290, F - 1);
+  b.add('frostSnake', 294, F);
+  // the shaft: wall jump up it for a hidden larder
+  b.add('sign', 298, F, { text: '@wall' });
+  b.air(300, 24, 303, 38);
+  // its walls hang low enough to jump at
+  b.fill(298, 39, 299, 45, 'D').fill(304, 39, 305, 45, 'D');
+  b.add('climb', 300, F, { w: 4, to: 23 });
+  b.air(300, 20, 316, 23);
+  for (const cy of [45, 41, 37, 33, 29]) b.add('coin', cy % 8 === 5 ? 300 : 303, cy, { secret: true });
+  b.add('chest', 311, 23, { secret: true });
+  b.add('gem', 308, 22, { secret: true });
+  b.add('potion', 314, 23, { secret: true });
+  b.add('torch', 306, 23);
+  // a chasm, crossed by whatever will hold you
+  b.air(307, 38, 366, F);
+  b.air(309, GROUND, 327, GROUND + 5).spikes(309, 327, GROUND + 6);
+  b.plank(311, F, 3);
+  b.crumble(316, F - 1, 3);
+  b.plank(321, F - 2, 3);
+  b.crumble(325, F, 2);
+  b.coins(316, 323, F - 4);
+  b.add('spider', 319, 38, { range: 5 });
+  b.add('torch', 330, F);
+  b.add('skeleton', 333, F);
+  // the shelf, a beacon, and a wall that isn't there
+  b.plank(334, F - 2, 3);
+  b.plank(338, F - 5, 3);
+  b.block(342, 41, 14, 1, 'D');
+  b.add('core', 345, 40);
+  b.add('frostling', 350, 40);
+  b.fill(356, 38, 366, 41, 'D');
+  b.air(358, 38, 365, 40);
+  b.fill(356, 38, 357, 40, 'G');
+  b.add('chest', 363, 40, { secret: true });
+  b.coins(359, 362, 39, true);
+  b.add('frostSnake', 344, F);
+  b.add('spider', 351, 42, { range: 4 });
+  b.add('snake', 356, F);
+  b.coins(346, 354, F - 1);
 
-  // ======================================= 4. THE UNDERGROUND CHAMBERS
-  b.section('The Underground Chambers', 265, 384, 'dungeon');
-  // chamber A: the spike hall, hop across planks and stones
-  b.spikes(266, 298, FLOOR);
-  b.plank(266, 41, 3);
-  b.block(271, 39, 2, 1, 'D');
-  b.plank(275, 37, 3);
-  b.block(280, 39, 2, 1, 'D');
-  b.plank(284, 36, 4);
-  b.add('key', 286, 35);
-  b.add('sign', 268, 40, { text: 'FIND THE KEY TO OPEN THE GATE' });
-  b.block(290, 39, 2, 1, 'D');
-  b.plank(294, 41, 3);
-  b.add('bat', 278, 33, { range: 6 });
-  b.add('bat', 292, 34, { range: 5 });
-  b.add('spider', 282, DUNGEON_TOP + 1, { range: 6 });
-  b.add('torch', 288, 33);
-  // chamber B: a high shelf and a hidden room behind a false wall
-  b.add('frostSnake', 304, F);
-  b.add('skeleton', 312, F);
-  b.plank(318, 41, 3);
-  b.plank(322, 38, 3);
-  b.block(327, 35, 15, 1, 'D');
-  b.coins(328, 340, 34);
-  b.add('snake', 334, 34);
-  b.fill(342, DUNGEON_TOP + 1, 354, 34, 'D');
-  b.air(344, DUNGEON_TOP + 2, 353, 34);
-  b.fill(342, DUNGEON_TOP + 2, 343, 34, 'G');
-  b.block(342, 35, 13, 1, 'D');
-  b.coins(345, 352, 31, true);
-  b.add('chest', 350, 34, { secret: true });
-  b.add('potion', 346, 34, { secret: true });
-  b.add('gem', 348, 32, { secret: true });
-  b.add('torch', 352, 33);
-  b.add('skeleton', 336, F);
-  b.add('frostSnake', 346, F);
-  // chamber C: checkpoint and the locked gate
-  b.add('checkpoint', 359, F);
-  b.add('torch', 362, F - 2);
-  b.add('spider', 366, DUNGEON_TOP + 1, { range: 9 });
-  b.add('frostSnake', 370, F);
-  b.add('torch', 376, F - 2);
-  b.add('gate', 381, F);
+  // ======================================================= 5. THE GREAT HALL
+  b.section('The Great Hall', 367, 442, 'dungeon');
+  b.air(367, 30, 440, F);
+  b.fill(367, 30, 367, 45, 'D');
+  b.add('checkpoint', 370, F);
+  b.add('core', 374, F);
+  for (const sx of [379, 386, 393]) decor('statue', sx);
+  b.fill(377, GROUND, 396, GROUND, 'I');
+  b.add('penguin', 383, F);
+  b.add('penguin', 392, F);
+  b.coins(378, 394, F - 3);
+  b.add('banner', 376, F - 9);
+  b.add('banner', 389, F - 9);
+  b.add('banner', 402, F - 9);
+  // the broken floor
+  b.air(399, GROUND, 412, GROUND + 3).spikes(399, 412, GROUND + 4);
+  b.mover(400, F, 3, 4, 0);
+  b.crumble(409, F - 1, 3);
+  b.add('bat', 406, F - 8, { range: 5 });
+  // up to the gallery for the last beacon
+  b.plank(416, F - 2, 3);
+  b.plank(412, F - 5, 3);
+  b.plank(415, F - 8, 3);
+  b.block(419, 39, 14, 1, 'D');
+  b.add('skeleton', 424, 38);
+  b.add('torch', 421, 38);
+  b.add('core', 430, 38);
+  b.coins(422, 428, 36);
+  b.add('skeleton', 423, F);
+  b.add('frostling', 429, F);
+  b.add('checkpoint', 434, F);
+  b.add('torch', 432, F);
+  b.add('gate', 438, F);
 
-  // =========================================== 5. GRIMFROST'S THRONE
-  b.section("Grimfrost's Throne", 385, W - 1, 'dungeon');
-  b.add('bossTrigger', 392, F);
-  b.add('gate', 386, F, { text: 'boss' });
-  b.plank(395, 39, 4);
-  b.plank(405, 36, 4);
-  b.plank(416, 39, 4);
-  b.add('torch', 389, F - 3);
-  b.add('torch', 427, F - 3);
-  b.add('boss', 418, F);
-  b.add('exit', 425, F);
+  // ================================================== 6. GRIMFROST'S THRONE
+  b.section("Grimfrost's Throne", 443, W - 1, 'dungeon');
+  const L = 443;
+  const R = W - 3;
+  b.fill(441, 0, 442, 46, 'D');
+  b.air(441, 47, 442, F);
+  b.air(L, 28, R, F);
+  // the floor is two tiles thick, over a very long drop
+  b.air(L, GROUND + 2, R, CAVERN - 1);
+  b.add('gate', L, F, { text: 'boss' });
+  b.add('bossTrigger', L + 5, F);
+  decor('statue', L + 4);
+  decor('statue', R - 4);
+  b.plank(L + 7, F - 3, 5);
+  b.plank(L + 20, F - 6, 5);
+  b.plank(L + 33, F - 3, 5);
+  b.add('torch', L + 2, F);
+  b.add('torch', R - 1, F);
+  b.add('banner', L + 12, F - 13);
+  b.add('banner', L + 32, F - 13);
+  b.add('boss', L + 33, F);
+  b.add('exit', L + 40, F);
+  // down below
+  b.plank(L + 6, CAVERN - 4, 5);
+  b.plank(L + 20, CAVERN - 7, 5);
+  b.plank(L + 34, CAVERN - 4, 5);
+  b.add('torch', L + 3, CAVERN - 1);
+  b.add('torch', L + 22, CAVERN - 1);
+  b.add('torch', R - 2, CAVERN - 1);
 
-  return b.build('frozen-kingdom', 'The Frozen Kingdom', { surface: SURFACE, dungeonTop: DUNGEON_TOP, floor: FLOOR, undergroundX: 165 });
+  return b.build('frozen-kingdom', 'The Frozen Kingdom', { surface: GROUND, dungeonTop: 28, floor: GROUND, undergroundX: 273 });
 }
