@@ -49,6 +49,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private wasSwimming = false;
   private strokeAt = 0;
   private wall = newWallState();
+  /** crossing between two close walls, or hanging on one: tapping jump is all it takes */
+  private leaping = false;
+  /** how long the player has been steering away from the wall they hang on */
+  private letGo = 0;
   private steerLockUntil = 0;
   /** the pose shown until this moment: a landing or a somersault */
   private flourishUntil = 0;
@@ -205,6 +209,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     // --- horizontal movement
     let dir = c.axis();
+    if (this.leaping) dir = this.leap(dir, ground, dtMs);
     if (this.state === 'hurt') dir = 0;
     const locked = now < this.steerLockUntil;
     let top = this.def.speed * (this.swimming ? SWIM.speed : 1);
@@ -224,10 +229,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const w = stepWall(this.wall, {
       pressed: this.state === 'normal' && c.pressed('jump'),
       touching: this.state === 'normal' && !swam && !locked ? this.wallAhead(dir) : 0,
+      leaping: this.leaping,
     }, ground || swam, body.velocity.y, dtMs);
     if (w.slide) {
       const ice = this.world.cellAt(this.wallX(this.wall.side), this.y - 14) === 'I';
-      body.setVelocityY(Math.min(body.velocity.y, ice ? PHYSICS.wallSlideIce : PHYSICS.wallSlide));
+      body.setVelocityY(Math.min(body.velocity.y, this.leaping ? PHYSICS.wallCling : ice ? PHYSICS.wallSlideIce : PHYSICS.wallSlide));
       if (now > this.stepAt) {
         this.stepAt = now + 110;
         this.world.fx('dust', this.x + this.wall.side * (this.def.body.w / 2 + 1), this.y - 4);
@@ -237,13 +243,22 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.facing = w.jumpFrom > 0 ? -1 : 1;
       body.setVelocity(this.facing * PHYSICS.wallJumpPush, -PHYSICS.wallJumpVelocity);
       this.steerLockUntil = now + PHYSICS.wallJumpLockMs;
+      this.letGo = 0;
+      this.leaping = !!this.world.climbAt(this.x, this.y);
       this.jump.rising = true;
       this.flourishUntil = 0;
       this.world.sfx('jump');
       this.world.fx('puff', this.x - this.facing * 8, this.y - 6);
     }
-    const j = swam || w.jumpFrom ? { jump: false, cut: false, double: false } : stepJump(this.jump, { pressed: canJump && c.pressed('jump'), held: c.held('jump') }, ground, body.velocity.y, dtMs);
+    // on the way across, a press is saved for the wall: never spent on a double jump
+    const j = swam || w.jumpFrom || (this.leaping && !ground) ? { jump: false, cut: false, double: false } : stepJump(this.jump, { pressed: canJump && c.pressed('jump'), held: c.held('jump') }, ground, body.velocity.y, dtMs);
     if (j.jump && j.double) {
+      // between two close walls: over to the one you face
+      if (this.state === 'normal' && this.world.climbAt(this.x, this.y)) {
+        this.leaping = true;
+        this.letGo = 0;
+        body.setVelocityX(this.facing * PHYSICS.wallJumpPush);
+      }
       // never slower than you are already going: a drum's launch must not be cut short
       body.setVelocityY(Math.min(body.velocity.y, -PHYSICS.doubleJumpVelocity));
       this.world.sfx('doubleJump');
@@ -255,7 +270,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     } else if (j.jump) {
       body.setVelocityY(-PHYSICS.jumpVelocity);
       this.world.sfx('jump');
-    } else if (j.cut) {
+    } else if (j.cut && !this.world.climbAt(this.x, this.y)) {
       body.setVelocityY(body.velocity.y * PHYSICS.jumpCutMultiplier);
     }
 
@@ -287,6 +302,28 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (now < this.stepAt) return;
     this.stepAt = now + every;
     this.world.fx('step', this.x - this.facing * 5, this.y);
+  }
+
+  /** Steering while leaping: on to the next wall and hang on to it, and out by yourself at the top. */
+  private leap(dir: -1 | 0 | 1, ground: boolean, dtMs: number): -1 | 0 | 1 {
+    const shaft = this.world.climbAt(this.x, this.y);
+    const busy = this.state !== 'normal' && this.state !== 'attack';
+    // steering away has to be meant: a thumb still holding the last direction is not
+    this.letGo = dir === -this.facing && this.wallAhead(this.facing) ? this.letGo + dtMs : 0;
+    if (!shaft || ground || busy || this.swimming || this.letGo > PHYSICS.wallLetGoMs) {
+      this.leaping = false;
+      return dir;
+    }
+    // chest over the edge at the top: scramble out
+    if (this.facing === shaft.out && this.y >= shaft.top && this.y < shaft.top + 26 && (this.facing > 0 ? this.body.blocked.right : this.body.blocked.left)) {
+      this.body.setVelocityY(Math.min(this.body.velocity.y, -230));
+    }
+    if (this.y >= shaft.top) return this.facing;
+    // over the top: one last leap, towards the way out
+    if (this.facing !== shaft.out) {
+      this.body.setVelocity(shaft.out * PHYSICS.wallJumpPush, Math.min(this.body.velocity.y, -240));
+    }
+    return shaft.out;
   }
 
   private wallX(side: number): number {
@@ -570,6 +607,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.body.reset(x, y);
     this.wasSwimming = false;
     this.wall = newWallState();
+    this.leaping = false;
     this.steerLockUntil = this.flourishUntil = 0;
     this.waterDepth = null;
     this.body.setAllowGravity(true);

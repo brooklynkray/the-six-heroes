@@ -7,7 +7,7 @@ import Phaser from 'phaser';
 import { VIEW_W, VIEW_H } from '../config';
 import { HEROES, type HeroId } from '../characters/definitions';
 import { Controls } from '../systems/controls';
-import { settings, saveSettings } from '../systems/settings';
+import { addSkip } from '../ui/skip';
 import { levelDef } from '../levels';
 import { storyFor, DAWN_STONES, type Line, type Shot } from '../story/story';
 import { text, wrap } from '../ui/text';
@@ -25,13 +25,9 @@ export interface FilmData {
   next: { scene: string; data?: object };
 }
 
-/** The films were remade in v1.16: the new ids let everybody see them again. */
-export const filmId = (level: number, part: FilmPart): string => `${level}-${part}-remake`;
-
-/** Go to `next`, by way of the film if the player has not seen it yet. */
+/** Go to `next` by way of the film. It plays every time: SKIP is there for anybody who has seen it enough. */
 export function withFilm(scene: Phaser.Scene, film: FilmData): void {
-  if (settings().films.includes(filmId(film.level, film.part))) scene.scene.start(film.next.scene, film.next.data);
-  else scene.scene.start('story', film);
+  scene.scene.start('story', film);
 }
 
 const CAST: HeroId[] = ['floyd', 'alisha', 'mimi', 'brooklyn', 'sofia', 'michael'];
@@ -102,12 +98,7 @@ export class StoryScene extends Phaser.Scene {
     this.speech = text(this, 140, BOX_Y - 16, '', { scale: 1.5 });
     this.more = text(this, 584, BOX_Y + 28, '>', { font: 'gold', align: 'right' });
     this.tweens.add({ targets: this.more, x: 588, yoyo: true, repeat: -1, duration: 300 });
-    const skip = text(this, VIEW_W - 12, 12, 'SKIP >>', { font: 'ice', align: 'right' }).setInteractive({ useHandCursor: true });
-    skip.input!.hitArea.setTo(-24, -14, skip.width + 48, skip.height + 28);
-    skip.on('pointerup', (_p: unknown, _x: unknown, _y: unknown, e: Phaser.Types.Input.EventData) => {
-      e.stopPropagation();
-      this.leave();
-    });
+    addSkip(this, () => this.leave());
     this.input.on('pointerup', () => this.advance());
 
     this.controls = new Controls(this);
@@ -375,8 +366,6 @@ export class StoryScene extends Phaser.Scene {
   private leave(): void {
     if (this.leaving) return;
     this.leaving = true;
-    const id = filmId(this.film.level, this.film.part);
-    if (!settings().films.includes(id)) saveSettings({ films: [...settings().films, id] });
     this.cameras.main.fadeOut(350);
     this.time.delayedCall(370, () => this.scene.start(this.film.next.scene, this.film.next.data));
   }

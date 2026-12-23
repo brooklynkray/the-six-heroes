@@ -6,6 +6,21 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.17.0] - 2026-12-23: Big Entrances
+
+### Every boss gets a comic page
+- Walk into a boss's arena and a comic page slams down over the game, one panel at a time: where you are, some lip from whoever you are playing, what the Hollow King promised him, something enormous getting up, and then the boss, who does not fit in his panel.
+- Every hero has their own line for every boss: 24 in all.
+- Then the page is torn away, he roars, and it is time to FIGHT!
+
+### The films always play
+- The opening movie, the film before and after each level and the comic pages now play every time, on replays and restarts too. Picking a run up from a checkpoint still goes straight back in.
+- SKIP is on screen the whole time, and names the right button for a keyboard or a gamepad.
+- The opening movie can be started and moved along with a gamepad.
+
+### Easier wall jumping
+- In the Level 1 shaft you only need the jump button. Stand between the walls and keep tapping: you leap from wall to wall, hang on, and climb out at the top by yourself. No arrow keys, and tapping a little early still counts.
+
 ## [1.16.0] - 2026-12-23: The Movie
 
 ### An opening movie

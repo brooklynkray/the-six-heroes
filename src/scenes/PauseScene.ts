@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { VIEW_W, VIEW_H } from '../config';
 import { Controls, clearVirtualPad } from '../systems/controls';
+import { withFilm } from './StoryScene';
 import { Menu } from '../ui/Menu';
 import { text } from '../ui/text';
 import { addPanel } from '../art/textures';
@@ -55,7 +56,7 @@ export class PauseScene extends Phaser.Scene {
     this.scene.stop();
     this.scene.stop('hud');
     this.scene.stop('game');
-    this.scene.start('game', { hero, level });
+    withFilm(this, { level, part: 'intro', next: { scene: 'game', data: { hero, level } } });
   }
 
   private quit(): void {

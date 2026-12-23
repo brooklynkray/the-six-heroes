@@ -32,7 +32,6 @@ describe('records in the settings', () => {
     const s = parseSettings(JSON.stringify({ unlocked: 3, bestScore: 5 }));
     expect(s.unlocked).toBe(3);
     expect(s.stars).toEqual({});
-    expect(s.films).toEqual([]);
   });
   it('keeps good records and drops nonsense', () => {
     const s = parseSettings(JSON.stringify({ stars: { 1: 7, 2: 99, x: 1 }, times: { 1: 1234, 2: -4 }, solo: { 1: ['mimi', 'mario', 'mimi'] }, films: ['1-intro', 4] }));
@@ -41,6 +40,7 @@ describe('records in the settings', () => {
     expect(Object.keys(s.stars)).toEqual(['1', '2']);
     expect(s.times).toEqual({ 1: 1234 });
     expect(s.solo[1]).toEqual(['mimi']);
-    expect(s.films).toEqual(['1-intro']);
+    // the list of films already seen, from before they always played, is dropped
+    expect(s).not.toHaveProperty('films');
   });
 });

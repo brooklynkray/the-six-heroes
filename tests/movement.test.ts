@@ -116,6 +116,17 @@ describe('walls', () => {
     air(s, 1);
     expect(air(s, 1, true).jumpFrom).toBe(1);
   });
+  it('saves an early press for the next wall when leaping between two', () => {
+    const s = newWallState();
+    const leap = (touching: -1 | 0 | 1, pressed = false) => stepWall(s, { pressed, touching, leaping: true }, false, -150, 16);
+    expect(leap(0, true).jumpFrom).toBe(0);
+    leap(0);
+    // still rising as he arrives, and off he goes again
+    expect(leap(1).jumpFrom).toBe(1);
+    // the press is spent
+    expect(leap(-1).jumpFrom).toBe(0);
+    expect(leap(-1, true).jumpFrom).toBe(-1);
+  });
   it('forgets the last wall on landing', () => {
     const s = newWallState();
     air(s, 1);

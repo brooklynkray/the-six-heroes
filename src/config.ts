@@ -44,6 +44,12 @@ export const PHYSICS = {
   wallJumpPush: 185,
   /** Steering is ignored for this long after a wall jump, so it always clears the wall. */
   wallJumpLockMs: 130,
+  /** Between two close walls you leap across on your own and hang on: top falling speed while you do. */
+  wallCling: 45,
+  /** ...a jump pressed this long before you get there still counts... */
+  wallBufferMs: 240,
+  /** ...and you only let go if you steer away for this long. */
+  wallLetGoMs: 350,
 } as const;
 
 export const START_LIVES = 3;

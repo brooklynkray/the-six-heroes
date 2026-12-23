@@ -84,7 +84,7 @@ export class ResultScene extends Phaser.Scene {
     if (won) this.showStars(earned, stats.solo ? `${def.name} DID IT ALONE!` : 'SIX HEROES, ONE TEAM!');
 
     const items: MenuItem[] = [
-      { label: 'PLAY AGAIN', onSelect: () => this.scene.start('game', { hero: stats.hero, level: stats.level }) },
+      { label: 'PLAY AGAIN', onSelect: () => withFilm(this, { level: stats.level, part: 'intro', next: { scene: 'game', data: { hero: stats.hero, level: stats.level } } }) },
       { label: 'CHOOSE ANOTHER HERO', onSelect: () => this.scene.start('select') },
       { label: 'TITLE SCREEN', onSelect: () => this.scene.start('title') },
     ];

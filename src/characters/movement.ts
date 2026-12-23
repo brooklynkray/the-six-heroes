@@ -99,36 +99,41 @@ export interface WallState {
   side: -1 | 0 | 1;
   /** the wall last jumped from: it can't be used again until you land or reach another, so no climbing one wall forever */
   used: -1 | 0 | 1;
+  /** ms left in which a jump pressed on the way across will fire on arrival */
+  buffer: number;
 }
 
 export function newWallState(): WallState {
-  return { grace: 0, side: 0, used: 0 };
+  return { grace: 0, side: 0, used: 0, buffer: 0 };
 }
 
 /**
  * Wall sliding and wall jumping. `touching` is the wall the hero is pushing
- * into (0 for none). Returns whether to slide, and which wall to jump off.
+ * into (0 for none). `leaping` is for close walls, where the hero crosses on
+ * their own and hangs on: a jump then counts even on the way up, or pressed a
+ * little early, so tapping jump is all it takes. Returns whether to slide, and which wall to jump off.
  */
 export function stepWall(
   s: WallState,
-  input: { pressed: boolean; touching: -1 | 0 | 1 },
+  input: { pressed: boolean; touching: -1 | 0 | 1; leaping?: boolean },
   onGround: boolean,
   vy: number,
   dtMs: number,
 ): { slide: boolean; jumpFrom: -1 | 0 | 1 } {
   if (onGround) {
     s.used = s.side = 0;
-    s.grace = 0;
+    s.grace = s.buffer = 0;
     return { slide: false, jumpFrom: 0 };
   }
   const slide = input.touching !== 0 && vy > 20;
-  if (slide) {
+  s.buffer = input.pressed && input.leaping ? PHYSICS.wallBufferMs : Math.max(0, s.buffer - dtMs);
+  if (slide || (input.leaping && input.touching !== 0)) {
     s.side = input.touching;
     s.grace = PHYSICS.coyoteMs;
   } else s.grace = Math.max(0, s.grace - dtMs);
-  if (input.pressed && s.grace > 0 && s.side !== 0 && s.side !== s.used) {
+  if ((input.pressed || s.buffer > 0) && s.grace > 0 && s.side !== 0 && s.side !== s.used) {
     s.used = s.side;
-    s.grace = 0;
+    s.grace = s.buffer = 0;
     return { slide: false, jumpFrom: s.side };
   }
   return { slide, jumpFrom: 0 };

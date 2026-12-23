@@ -39,7 +39,7 @@ import { storyFor } from '../story/story';
 import { withFilm } from './StoryScene';
 
 /** How long a boss's entrance lasts, and how close the camera goes. */
-const INTRO_MS = 2700;
+const INTRO_MS = 1900;
 const INTRO_ZOOM = 2;
 /** The six-hero strike: how long it takes and what it does to everyone on screen. */
 const STRIKE_MS = 1900;
@@ -227,6 +227,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   // --- the boss's big moments
   private introUntil = 0;
   private introStarted = 0;
+  /** the comic page is up: nothing moves until he has made his entrance */
+  private bossAwaited = false;
   private slowUntil = 0;
   private bossTipped = false;
   private visited = new Set<string>();
@@ -289,6 +291,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.savedThisRun = false;
     this.taken = new Set();
     this.introUntil = this.introStarted = this.slowUntil = 0;
+    this.bossAwaited = false;
     this.bossTipped = false;
     this.visited = new Set();
   }
@@ -1584,6 +1587,17 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.fx('heal', p.x, p.y - 20);
   }
 
+  climbAt(x: number, y: number): { top: number; out: -1 | 1 } | null {
+    for (const e of this.level.entities) {
+      if (e.type !== 'climb') continue;
+      const right = e.x + (e.w ?? 1);
+      if (x < e.x * TILE || x >= right * TILE || y > (e.y + 1) * TILE || y < (e.to! - 4) * TILE) continue;
+      const row = (e.to! + 0.5) * TILE;
+      return { top: (e.to! + 1) * TILE, out: SOLID.has(this.cellAt((right + 0.5) * TILE, row)) ? -1 : 1 };
+    }
+    return null;
+  }
+
   cellAt(x: number, y: number): string {
     const tx = Math.floor(x / TILE);
     const ty = Math.floor(y / TILE);
@@ -2305,6 +2319,18 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     // frame the arena so the floor sits near the bottom of the screen
     this.cameras.main.setBounds(arenaLeft - 2 * TILE, floor + 3 * TILE - VIEW_H, arenaRight - arenaLeft + 4 * TILE, VIEW_H);
     this.respawn = { x: arenaLeft + 3 * TILE, y: floor };
+    this.bossAwaited = true;
+    this.player.invulnUntil = Infinity;
+    // the comic page comes down over the game; when it is torn away, there he is
+    this.events.once(Phaser.Scenes.Events.RESUME, () => this.time.delayedCall(1, () => this.bossEntrance()));
+    clearVirtualPad();
+    this.scene.launch('comic', { level: this.levelNo, hero: this.heroId });
+    this.scene.pause();
+  }
+
+  private bossEntrance(): void {
+    if (!this.boss || this.levelDone) return;
+    this.bossAwaited = false;
     audio.playMusic(this.theme.music.boss);
     // his entrance: the camera closes in on him while his name goes up
     this.introStarted = this.time.now;
@@ -2314,7 +2340,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     cam.stopFollow();
     cam.pan(this.boss.x, this.boss.y - 40, 550, 'Sine.easeInOut');
     cam.zoomTo(INTRO_ZOOM, 550, 'Sine.easeInOut');
-    this.events.emit('boss-intro', this.theme.boss.title, storyFor(this.levelNo).taunt);
+    this.events.emit('boss-intro');
     this.time.delayedCall(550, () => {
       if (!this.introUntil || !this.boss) return;
       this.boss.play(`${this.theme.boss.texture}-roar`, true);
@@ -2391,8 +2417,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     if (this.time.now < this.strikeUntil) return;
 
     const p = this.player;
-    const intro = this.introUntil > 0;
-    if (intro) {
+    const intro = this.introUntil > 0 || this.bossAwaited;
+    if (this.introUntil > 0) {
       const skip = this.time.now > this.introStarted + 500 && (this.controls.pressed('attack') || this.controls.pressed('confirm') || this.controls.pressed('jump'));
       if (skip || this.time.now > this.introUntil) this.endBossIntro();
     } else if (!this.levelDone) this.teamControls();

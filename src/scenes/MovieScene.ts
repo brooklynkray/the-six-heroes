@@ -1,6 +1,6 @@
 /**
- * The opening movie: about a minute, the first time anybody plays (and from
- * the title menu after that). A list of shots; each one builds its set, says
+ * The opening movie: about a minute, every time the game is opened (and from
+ * the title menu). A list of shots; each one builds its set, says
  * its lines and cleans up after itself. Any button moves on a line, SKIP or
  * BACK goes straight to the title. The words are in story/movie.ts.
  */
@@ -9,7 +9,8 @@ import { VIEW_W, VIEW_H } from '../config';
 import { HEROES, HERO_ORDER, type HeroId } from '../characters/definitions';
 import { LEVELS } from '../levels';
 import { Controls, isTouchDevice } from '../systems/controls';
-import { settings, saveSettings } from '../systems/settings';
+import { inputMode } from '../systems/inputMode';
+import { addSkip } from '../ui/skip';
 import { autoFullscreen } from '../systems/fullscreen';
 import { guideNeeded, guideOpen, showGuide } from '../ui/fullscreenGuide';
 import { audio, type SfxName } from '../audio/Audio';
@@ -17,7 +18,6 @@ import { text, wrap } from '../ui/text';
 import { WINDOW } from '../art/movie';
 import { MOVIE, type MovieLine, type MovieShot } from '../story/movie';
 
-export const MOVIE_ID = 'movie';
 const BAR = 30;
 const BOTTOM = 62;
 /** bottom of the picture, above the black bar */
@@ -63,12 +63,7 @@ export class MovieScene extends Phaser.Scene {
     this.face = this.add.image(46, FLOOR + 30, 'portrait-brooklyn').setScale(0.56).setDepth(52).setVisible(false);
     this.speaker = text(this, 84, FLOOR + 8, '', { font: 'gold', depth: 52 });
     this.words = text(this, VIEW_W / 2, FLOOR + 14, '', { scale: 1.5, depth: 52 });
-    const skip = text(this, VIEW_W - 12, 11, 'SKIP >>', { font: 'ice', align: 'right', depth: 60 }).setInteractive({ useHandCursor: true });
-    skip.input!.hitArea.setTo(-24, -12, skip.width + 48, skip.height + 26);
-    skip.on('pointerup', (_p: unknown, _x: unknown, _y: unknown, e: Phaser.Types.Input.EventData) => {
-      e.stopPropagation();
-      this.leave();
-    });
+    addSkip(this, () => this.leave());
     // browsers only allow sound once you have pressed something
     const start = text(this, VIEW_W / 2, 212, isTouchDevice() ? 'TAP TO BEGIN' : 'PRESS ANY BUTTON', { font: 'gold', scale: 2, align: 'center' });
     this.card = this.add.container(0, 0, [
@@ -163,6 +158,8 @@ export class MovieScene extends Phaser.Scene {
   update(): void {
     this.controls.update();
     if (this.controls.pressed('back') || this.controls.pressed('pause')) this.leave();
+    // keys and taps arrive as events; a gamepad has to be asked
+    if (inputMode() === 'pad' && (this.controls.pressed('confirm') || this.controls.pressed('attack'))) this.press();
     if (!this.started || this.leaving) return;
     for (const f of this.each) f(this.time.now);
     if (this.time.now > this.nextAt) this.advance();
@@ -174,7 +171,6 @@ export class MovieScene extends Phaser.Scene {
     audio.unlock();
     audio.playMusic(null);
     this.timers.forEach((t) => t.remove());
-    if (!settings().films.includes(MOVIE_ID)) saveSettings({ films: [...settings().films, MOVIE_ID] });
     this.cameras.main.fadeOut(500);
     this.time.delayedCall(520, () => this.scene.start('title'));
   }

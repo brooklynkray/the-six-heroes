@@ -19,8 +19,6 @@ export interface Settings {
   stars: Record<number, number>;
   times: Record<number, number>;
   solo: Record<number, HeroId[]>;
-  /** story films already watched ("1-intro") */
-  films: string[];
   /** coins brought home and not yet spent, and what they have bought (see upgrades.ts) */
   purse: number;
   upgrades: string[];
@@ -43,7 +41,6 @@ export const DEFAULTS: Settings = {
   stars: {},
   times: {},
   solo: {},
-  films: [],
   purse: 0,
   upgrades: [],
 };
@@ -92,7 +89,6 @@ export function parseSettings(raw: string | null): Settings {
     stars,
     times: byLevel(o.times, (x) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : null)),
     solo: byLevel(o.solo, (x) => (Array.isArray(x) ? [...new Set(x.filter(isHeroId))] : null)),
-    films: Array.isArray(o.films) ? o.films.filter((x): x is string => typeof x === 'string') : [],
     purse: Math.floor(nonNeg(o.purse, 0)),
     upgrades: Array.isArray(o.upgrades) ? [...new Set(o.upgrades.filter((x): x is string => typeof x === 'string' && KNOWN.has(x)))] : [],
   };

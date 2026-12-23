@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { STORY } from '../src/story/story';
 import { MOVIE, MAX_MOVIE_LINE } from '../src/story/movie';
+import { COMICS, MAX_LIP, MAX_CAPTION } from '../src/story/comics';
 import { LEVELS } from '../src/levels';
 import { FONT_CHARS } from '../src/art/font';
 import { HERO_ORDER } from '../src/characters/definitions';
@@ -46,5 +47,25 @@ describe('the opening movie', () => {
     const ms = MOVIE.reduce((t, s) => t + (s.ms ?? 500) + s.lines.reduce((n, l) => n + (l.ms ?? 1500 + l.text.length * 48), 0), 0);
     expect(ms).toBeGreaterThan(45000);
     expect(ms).toBeLessThan(80000);
+  });
+});
+
+describe('the comic pages', () => {
+  it('has one for every boss, with something to say for every hero', () => {
+    expect(COMICS.length).toBe(LEVELS.length);
+    const seen = new Set<string>();
+    for (const c of COMICS) {
+      for (const t of [c.place, c.deal, c.wake]) expect(t.length, t).toBeLessThanOrEqual(MAX_CAPTION);
+      for (const t of [c.thud, c.sound]) expect(t.length, t).toBeLessThanOrEqual(8);
+      for (const id of HERO_ORDER) {
+        const t = c.lip[id];
+        expect(t.length, t).toBeLessThanOrEqual(MAX_LIP);
+        // the bubble is fifteen letters wide: a longer word would stick out of it
+        for (const w of t.split(' ')) expect(w.length, w).toBeLessThanOrEqual(15);
+        expect(seen.has(t), t).toBe(false);
+        seen.add(t);
+      }
+      for (const t of [c.place, c.deal, c.wake, c.thud, c.sound, ...Object.values(c.lip)]) for (const ch of t.toUpperCase()) if (ch !== ' ') expect(FONT_CHARS, ch).toContain(ch);
+    }
   });
 });

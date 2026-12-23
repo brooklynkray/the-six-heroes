@@ -218,23 +218,19 @@ export class HudScene extends Phaser.Scene {
     this.tweens.add({ targets: c, alpha: 0, delay: 1500, duration: 300, onComplete: () => c.destroy() });
   }
 
-  /** The boss's name, title and a word from the villain, between two black bars. */
-  private bossCard(title: string, taunt: string): void {
+  /** His name was on the comic page: now two black bars, and the bell. */
+  private bossCard(): void {
     // clear the screen for him
     this.hidden = this.children.list.filter((o) => (o as unknown as Phaser.GameObjects.Components.Visible).visible);
     for (const o of this.hidden) (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(false);
-    const [name, rank = ''] = title.split(', ');
     const c = this.add.container(0, 0).setDepth(DEPTH.hud + 20);
     const top = this.add.rectangle(0, -40, VIEW_W, 40, 0x000000).setOrigin(0);
-    const bottom = this.add.rectangle(0, VIEW_H, VIEW_W, 84, 0x000000, 0.9).setOrigin(0);
-    const n = text(this, -300, 286, name, { font: 'gold', scale: 4 });
-    const r = text(this, VIEW_W + 300, 318, rank, { font: 'ice', scale: 1.5 });
-    const say = text(this, 40, 338, `"${taunt}"`).setAlpha(0);
-    c.add([top, bottom, n, r, say]);
-    this.tweens.add({ targets: top, y: 0, duration: 300 });
-    this.tweens.add({ targets: bottom, y: VIEW_H - 84, duration: 300 });
-    this.tweens.add({ targets: [n, r], x: 40, delay: 450, duration: 350, ease: 'Cubic.easeOut' });
-    this.tweens.add({ targets: say, alpha: 1, delay: 950, duration: 200 });
+    const bottom = this.add.rectangle(0, VIEW_H, VIEW_W, 40, 0x000000).setOrigin(0);
+    const fight = text(this, VIEW_W / 2, 270, 'FIGHT!', { font: 'gold', scale: 5 }).setOrigin(0.5).setScale(14).setAlpha(0);
+    c.add([top, bottom, fight]);
+    this.tweens.add({ targets: top, y: 0, duration: 250 });
+    this.tweens.add({ targets: bottom, y: VIEW_H - 40, duration: 250 });
+    this.tweens.add({ targets: fight, scale: 5, alpha: 1, delay: 1050, duration: 170, ease: 'Quad.easeIn', onComplete: () => audio.sfx('slam') });
     this.card = c;
   }
 

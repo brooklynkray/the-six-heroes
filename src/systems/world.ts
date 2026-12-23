@@ -39,4 +39,6 @@ export interface GameWorld {
   heal(amount: number): void;
   /** Tile-material under a world point ('#', 'I', 'D', '=', '^' or '.'). */
   cellAt(x: number, y: number): string;
+  /** The wall-jumping shaft this place is in, if any: where its top is, and which way is out up there. */
+  climbAt(x: number, y: number): { top: number; out: -1 | 1 } | null;
 }

@@ -31,6 +31,8 @@ through **The Frozen Kingdom**, **The Star Citadel** (a castle floating in space
 | ![Swimming through the wrecked galleon](docs/screenshots/level4-galleon.png) | ![Captain Dredge and his ghost ship](docs/screenshots/level4-dredge.png) |
 | **An opening movie, and films between the levels** | **Supper round the fire** |
 | ![Who stole the morning](docs/screenshots/movie-king.png) | ![Supper](docs/screenshots/film-supper.png) |
+| **Every boss gets a comic page** | **He does not fit in his panel** |
+| ![The deal he made](docs/screenshots/comic-deal.png) | ![Vorlax bursts out of the page](docs/screenshots/comic-vorlax.png) |
 | **Spend your coins at Michael's rum shop** | **Mind the weather** |
 | ![Buying new moves at the rum shop](docs/screenshots/rum-shop.png) | ![Lightning striking the beach](docs/screenshots/level4-lightning.png) |
 
@@ -117,7 +119,7 @@ Collect coins (25 coins heal a heart, 100 give an extra life), gems and potions.
 | Action | Keyboard | Gamepad | Touch |
 |---|---|---|---|
 | Move | A / D or ← → | Stick / D-pad | Left and right buttons |
-| Jump (hold for higher, press again in the air to **double jump**, keep pressing to **swim**, press it while sliding down a wall to **wall jump**) | Space, W or ↑ | A | JUMP |
+| Jump (hold for higher, press again in the air to **double jump**, keep pressing to **swim**, keep tapping it in a narrow shaft to **wall jump** to the top) | Space, W or ↑ | A | JUMP |
 | Attack | J or X | X | HIT |
 | Special (when POW is full) | K or C | Y | POW |
 | Swap hero | Q / E, or 1 to 6 | LB / LT | SWAP, or tap a face |
