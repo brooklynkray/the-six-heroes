@@ -6,6 +6,11 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.18.1] - 2026-12-23: The Trailer
+
+- A full trailer with all five worlds, on its own page: https://brooklynkray.github.io/the-six-heroes/trailer/
+- Links to the game now show a picture and a proper description when you share them.
+
 ## [1.18.0] - 2026-12-23: The Hollow Castle
 
 The last level. The story is finished, and so is the curry.

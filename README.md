@@ -3,7 +3,7 @@
 <p align="center"><b>Five worlds. Five very angry bosses. One curry, going cold.</b></p>
 
 <p align="center">
-  <a href="https://brooklynkray.github.io/the-six-heroes/"><img src="docs/clips/gameplay.webp" alt="The game being played: outrunning an avalanche, Mount Fuji, all four bosses, a wall-jump climb and a swim through a sunken galleon" width="100%"></a>
+  <a href="https://brooklynkray.github.io/the-six-heroes/"><img src="docs/clips/gameplay.webp" alt="The game being played: outrunning an avalanche, Mount Fuji, the bosses, a swim through a sunken galleon, and all six heroes riding a Naga into battle" width="100%"></a>
 </p>
 
 <h3 align="center"><a href="https://brooklynkray.github.io/the-six-heroes/">▶ Play it now, free, in your browser</a></h3>
@@ -17,6 +17,10 @@ Six heroes, five friends and Mimi, the youngest, who helped make the game, are g
 There isn't a single image or sound file in here. **Every pixel, every note and every explosion is made by code.**
 
 <p align="center"><img src="docs/clips/heroes.png" alt="The six heroes: Brooklyn, Floyd, Alisha, Sofia, Michael and Mimi" width="100%"></p>
+
+## Watch the trailer
+
+<p align="center"><a href="https://brooklynkray.github.io/the-six-heroes/trailer/"><img src="docs/trailer.jpg" alt="Watch the trailer: Sofia leads the others into battle on the back of the Naga" width="75%"></a></p>
 
 ## The worlds
 

@@ -2,7 +2,7 @@
   "name": "the-six-heroes",
   "private": true,
   "license": "UNLICENSED",
-  "version": "1.18.0",
+  "version": "1.18.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
