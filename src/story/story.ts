@@ -7,8 +7,8 @@ import type { HeroId } from '../characters/definitions';
 
 export type Speaker = HeroId | 'boss' | 'king' | 'story';
 
-/** What is on stage: the heroes marching, standing together, facing the boss, the stone, or the Hollow King. */
-export type Shot = 'march' | 'team' | 'boss' | 'beaten' | 'stone' | 'king';
+/** What is on stage: the heroes marching, standing together, facing the boss, the stone, the Hollow King, the ghost ship in a storm, or the rum shop. */
+export type Shot = 'march' | 'team' | 'boss' | 'beaten' | 'stone' | 'king' | 'ship' | 'rumshop';
 
 export interface Line {
   who: Speaker;
@@ -106,6 +106,44 @@ export const STORY: readonly LevelStory[] = [
     ],
     taunt: 'TURN BACK. MY SWORD DOES NOT SLEEP.',
     tip: { who: 'sofia', text: 'A good spirit is trapped in there. My light can reach it!' },
+  },
+  {
+    intro: [
+      { who: 'story', shot: 'stone', text: 'The fourth Dawn Stone kept a spice island afloat. Now the sea wants it back.' },
+      { who: 'michael', shot: 'march', text: 'Smell that? Nutmeg, salt and rain. That is home, and he is drowning it.' },
+      { who: 'floyd', shot: 'march', text: 'Sun, sea and a rum shop. I may never fight again.' },
+      { who: 'alisha', shot: 'march', text: 'You had one rum on our honeymoon and proposed to me. We were already married.' },
+      { who: 'story', shot: 'ship', text: 'Out in the storm sails a ship that sank three hundred years ago.' },
+      { who: 'mimi', shot: 'ship', text: 'Dad. That boat has holes in it. Big ones.' },
+      { who: 'brooklyn', shot: 'ship', text: 'Seen worse in the army. Sailed in worse, too.' },
+      { who: 'boss', shot: 'boss', text: 'Three hundred years at sea, and not one drop left in the barrel!' },
+      { who: 'brooklyn', shot: 'boss', text: 'Dead, soaking wet and out of rum. No wonder he is in a mood.' },
+      { who: 'michael', shot: 'team', text: 'Nobody sinks my island. Follow me, and mind the tide.' },
+    ],
+    outro: [
+      { who: 'boss', shot: 'beaten', text: 'Sunk again... Tell me, lad. Is the rum shop still open?' },
+      { who: 'michael', shot: 'beaten', text: 'For you, Captain? First one is on the house. Then you rest.' },
+      { who: 'sofia', shot: 'stone', text: 'Four stones. Listen, the whole island is singing.' },
+      { who: 'story', shot: 'rumshop', text: 'And so the oldest bar tab in the Caribbean was finally settled.' },
+      { who: 'boss', shot: 'rumshop', text: 'It goes straight through me these days. But the THOUGHT is lovely.' },
+      { who: 'floyd', shot: 'rumshop', text: 'I have made a decision. This barrel and I are getting married.' },
+      { who: 'alisha', shot: 'rumshop', text: 'Good luck to it. It has not heard you snore yet.' },
+      { who: 'mimi', shot: 'team', text: 'I swam further than Dad. Write that down, somebody.' },
+      { who: 'brooklyn', shot: 'team', text: 'I was guarding the rear. My knees have retired without telling me.' },
+      { who: 'king', shot: 'king', text: 'Four stones. Then bring them to me. I have waited for you in the dark.' },
+      { who: 'floyd', shot: 'team', text: 'Creepy. So... one for the road?' },
+      { who: 'alisha', shot: 'team', text: 'That is what you said four worlds ago, my love.' },
+    ],
+    banter: [
+      { who: 'michael', text: 'Jump to swim, and keep on jumping. Floyd, that means legs.' },
+      { who: 'floyd', text: 'A ship full of rum, and it is ALL sea water. This is a crime scene.' },
+      { who: 'brooklyn', text: 'The tide goes out, the tide comes in. Like my hairline, minus the coming in.' },
+      { who: 'sofia', text: 'Jellyfish. Beautiful, silent, and they sting. I respect that.' },
+      { who: 'alisha', text: 'Wind, rain and wet boots. Lovely holiday, Michael. Five stars.' },
+      null,
+    ],
+    taunt: 'WHO DRANK MY RUM?',
+    tip: { who: 'michael', text: 'He fears the chains that he died in. Swap to me, I have plenty!' },
   },
 ];
 

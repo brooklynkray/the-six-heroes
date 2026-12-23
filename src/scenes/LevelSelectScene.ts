@@ -6,7 +6,7 @@ import Phaser from 'phaser';
 import { VIEW_W, VIEW_H } from '../config';
 import { Controls, inputMode } from '../systems/controls';
 import { formatTime } from '../ui/text';
-import { text } from '../ui/text';
+import { text, wrap } from '../ui/text';
 import { addPanel } from '../art/textures';
 import { audio } from '../audio/Audio';
 import { settings } from '../systems/settings';
@@ -16,7 +16,7 @@ import { LEVELS } from '../levels';
 import { HERO_ORDER, type HeroId } from '../characters/definitions';
 
 const GAP = 14;
-/** cards share the width: two big ones, or three a little narrower */
+/** cards share the width: two big ones, or four narrow ones */
 const CARD_W = Math.min(236, Math.floor((VIEW_W - GAP * (LEVELS.length + 1)) / LEVELS.length));
 const CARD_H = 196;
 
@@ -67,7 +67,7 @@ export class LevelSelectScene extends Phaser.Scene {
       else boss.setTint(0x000000).setAlpha(0.8);
       text(this, cx, cy + 46, `LEVEL ${lv.n}`, { font: 'ice', align: 'center' });
       text(this, cx, cy + 60, lv.name, { font: open ? 'gold' : 'white', align: 'center' }).setAlpha(open ? 1 : 0.6);
-      text(this, cx, cy + 76, open ? lv.blurb : `BEAT LEVEL ${lv.n - 1} TO UNLOCK`, { align: 'center' }).setAlpha(open ? 0.85 : 0.6);
+      text(this, cx, cy + 74, wrap(open ? lv.blurb : `BEAT LEVEL ${lv.n - 1} TO UNLOCK`, Math.floor((CARD_W - 12) / 6)), { align: 'center' }).setCenterAlign().setAlpha(open ? 0.85 : 0.6);
       if (!open) text(this, cx, cy - 26, 'LOCKED', { font: 'white', scale: 2, align: 'center' });
       if (open) this.addRecord(cx, cy, lv.n);
       const frame = this.add.rectangle(cx, cy, CARD_W + 6, CARD_H + 6).setStrokeStyle(2, 0xf4c542).setVisible(false);

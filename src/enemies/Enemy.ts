@@ -13,7 +13,7 @@ export interface EnemyHost {
   hurtPlayer(amount: number, fromX: number): void;
   onEnemyKilled(e: Enemy): void;
   sfx(name: import('../audio/Audio').SfxName): void;
-  fx(kind: 'spark' | 'snowburst' | 'plasma' | 'petals' | 'dust', x: number, y: number): void;
+  fx(kind: 'spark' | 'snowburst' | 'plasma' | 'petals' | 'dust' | 'splash', x: number, y: number): void;
   /** Drop a heart pickup that heals the hero. */
   dropHeart(x: number, y: number): void;
 }

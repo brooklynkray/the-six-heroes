@@ -30,6 +30,9 @@ const HIGH = 0.3;
 const FALLEN = 0.45;
 const LOW = 0.85;
 
+/** How deep Captain Dredge floods his harbour, in pixels: over your head, but the top ledges stay dry. */
+export const FLOOD_DEPTH = 112;
+
 export interface WaterArea {
   x0: number;
   x1: number;

@@ -13,6 +13,9 @@
  * Level 3: crumbling slabs count as planks, and a taiko drum throws you from
  * beside or on top of it up to its apex, where you can still jump.
  *
+ * Level 4: under water you can swim to any open space next to you, and leap
+ * out from the surface at high tide (the tide always comes back in).
+ *
  * Level 2 machinery counts too: a gravity lift carries you from its foot to
  * its top (where you hover and can step sideways, but not jump again), and a
  * moving platform is something to stand on at either end of its trip, riding
@@ -62,6 +65,15 @@ export function free(l: LevelData, x: number, y: number): boolean {
 
 export function canStand(l: LevelData, x: number, y: number): boolean {
   return free(l, x, y) && STANDABLE.has(cell(l, x, y + 1)) && cell(l, x, y) !== '=';
+}
+
+/** Is a hero with feet in row y under water here, at high tide? 'top' is near enough the surface to leap out. */
+function water(l: LevelData, x: number, y: number): 'deep' | 'top' | null {
+  for (const e of l.entities) {
+    if (e.type !== 'water' || x < e.x || x >= e.x + (e.w ?? 1) || y > e.y || y < e.to! + 1) continue;
+    return y <= e.to! + 1 ? 'top' : 'deep';
+  }
+  return null;
 }
 
 const key = (x: number, y: number) => y * 10000 + x;
@@ -114,6 +126,9 @@ export function reachable(l: LevelData, sx: number, sy: number): Set<number> {
   while (queue.length) {
     const [x, y] = queue.shift()!;
     for (const [tx, ty] of rides.get(key(x, y)) ?? []) push(tx, ty);
+    const wet = water(l, x, y);
+    if (wet) for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) if (water(l, nx, ny) && free(l, nx, ny)) push(nx, ny);
+    if (wet === 'deep') continue;
     // clear space above for a jump? (none when hovering at the top of a lift)
     let up = 0;
     const maxUp = hover.has(key(x, y)) && !canStand(l, x, y) ? 1 : MAX_U;
@@ -138,6 +153,11 @@ export function reachable(l: LevelData, sx: number, sy: number): Set<number> {
         if (canStand(l, nx, ny)) {
           push(nx, ny);
           if (ny >= y) break; // first landing spot when falling
+        }
+        // falling into water: from there you swim
+        if (ny > y && free(l, nx, ny) && water(l, nx, ny)) {
+          push(nx, ny);
+          break;
         }
         // falling through a lift beam carries you up instead
         if (ny > y && free(l, nx, ny)) {

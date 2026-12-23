@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PHYSICS } from '../src/config';
-import { SWIM, TIDE_PERIOD, depthIn, stepSwim, strokeTiles, surfaceY, tideAt, type WaterArea } from '../src/systems/water';
+import { buildSunkenIsle } from '../src/levels/sunkenIsle';
+import { FLOOD_DEPTH, SWIM, TIDE_PERIOD, depthIn, stepSwim, strokeTiles, surfaceY, tideAt, type WaterArea } from '../src/systems/water';
 
 const sea: WaterArea = { x0: 0, x1: 160, high: 100, low: 180, bottom: 300, phase: 0 };
 const idle = { pressed: false, held: false, sinceStroke: 9999, depth: 60 };
@@ -50,6 +51,23 @@ describe('depth', () => {
     expect(depthIn(sea, 80, 90, 0)).toBe(-10);
     expect(depthIn(sea, 200, 130, 0)).toBeNull();
     expect(depthIn(sea, 80, 301, 0)).toBeNull();
+  });
+});
+
+describe('the Sunken Isle', () => {
+  const isle = buildSunkenIsle();
+  it('floods the harbour over your head, but leaves the top ledges dry', () => {
+    const gate = isle.entities.find((e) => e.type === 'gate' && e.text === 'boss')!;
+    const ledges = isle.grid.flatMap((row, y) => (row.slice(gate.x).includes('=') ? [(isle.layout.floor - y) * 16] : []));
+    expect(FLOOD_DEPTH).toBeGreaterThan(48);
+    expect(Math.min(...ledges)).toBeLessThan(FLOOD_DEPTH);
+    expect(Math.max(...ledges)).toBeGreaterThan(FLOOD_DEPTH);
+  });
+  it('keeps every sea creature in water at high tide', () => {
+    for (const e of isle.entities.filter((o) => o.type === 'fish' || o.type === 'jelly')) {
+      const w = isle.entities.find((o) => o.type === 'water' && e.x >= o.x && e.x < o.x + o.w! && e.y > o.to! && e.y <= o.y);
+      expect(w, `${e.type} at ${e.x},${e.y}`).toBeTruthy();
+    }
   });
 });
 

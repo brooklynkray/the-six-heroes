@@ -11,6 +11,7 @@ import { snakeSheet, skeletonSheet, batSheet, spiderSheet, bossSheet, type Sheet
 import * as W from './world';
 import * as SP from './space';
 import * as SK from './sakura';
+import * as IS from './isle';
 import { kingFrames } from './king';
 import { drawPortrait, PORTRAIT_W, PORTRAIT_H } from './portraits';
 
@@ -131,6 +132,25 @@ export function catalog(): CatalogEntry[] {
   out.push(frames('bg-pagodas', [SK.pagodaLayer(960, 220)]));
   out.push(frames('bg-blossoms', [SK.blossomLayer(960, 130)]));
   out.push(frames('bg-volcano', [SK.volcanoWall(512, 360)]));
+  // Level 4: The Sunken Isle
+  out.push({ name: 'tiles-isle', pix: IS.isleTileset(), frameW: W.T, frameH: W.T });
+  out.push(spec('captain', IS.captainSheet()));
+  out.push(spec('fish', IS.fishSheet()));
+  out.push(spec('jelly', IS.jellySheet()));
+  out.push(frames('nutmeg', IS.nutmegFrames(), { spin: { start: 0, count: 4, fps: 6, repeat: -1 } }));
+  out.push(frames('palm', [IS.palmFrame()]));
+  for (const w of [3]) out.push(frames(`raft-${w}`, [IS.raftFrame(w)]));
+  out.push(frames('cannonball', [IS.cannonballFrame()]));
+  out.push(frames('anchor', [IS.anchorFrame()]));
+  out.push(frames('rain', [IS.rainFrame()]));
+  out.push(frames('rum', [IS.rumFrame()]));
+  out.push(frames('rum-shop', [IS.rumShopFrame()]));
+  out.push(frames('ghost-ship', [IS.ghostShipFrame()]));
+  out.push(frames('bg-storm', [IS.stormSky(640, 360)]));
+  out.push(frames('bg-isles', [IS.islesLayer(960, 200)]));
+  out.push(frames('bg-wrecks', [IS.wrecksLayer(960, 220)]));
+  out.push(frames('bg-palms', [IS.palmsLayer(960, 130)]));
+  out.push(frames('bg-reef', [IS.reefWall(512, 360)]));
   out.push(frames('king', kingFrames(), { idle: { start: 0, count: 2, fps: 2, repeat: -1 } }));
   out.push(...portraitCatalog());
   return out;

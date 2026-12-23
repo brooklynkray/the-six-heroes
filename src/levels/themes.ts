@@ -5,11 +5,11 @@
  */
 import type { HeroId } from '../characters/definitions';
 
-export type MusicName = 'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien' | 'sakura' | 'cave' | 'oni';
+export type MusicName = 'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien' | 'sakura' | 'cave' | 'oni' | 'isle' | 'reef' | 'captain';
 
 export interface BossTheme {
   /** how the fight plays: the troll's stomp-and-charge, Vorlax's shield, or the Oni's sword duel */
-  fight?: 'troll' | 'shield' | 'oni';
+  fight?: 'troll' | 'shield' | 'oni' | 'tide';
   /** sprite sheet; animations are `${texture}-idle`, `-walk`, ... */
   texture: string;
   /** shown on the health bar and as a toast when the fight starts */
@@ -26,7 +26,7 @@ export interface BossTheme {
   /** colour of the health bar */
   barColor: number;
   /** particle burst when he dies and when his hazards break */
-  burst: 'snowburst' | 'plasma' | 'petals';
+  burst: 'snowburst' | 'plasma' | 'petals' | 'splash';
   deathTint: number;
 }
 
@@ -41,7 +41,7 @@ export interface LevelTheme {
   inside: string;
   insideTint: number;
   cameraColor: number;
-  weather: 'snow' | 'stars' | 'petals';
+  weather: 'snow' | 'stars' | 'petals' | 'rain';
   /**
    * A climbing level: the backgrounds stay in view as you go up (rather than
    * sinking away below a fixed horizon), and a section's own `bg` decides
@@ -194,5 +194,48 @@ export const SAKURA: LevelTheme = {
     barColor: 0xff5a7a,
     burst: 'petals',
     deathTint: 0xff9ac8,
+  },
+};
+
+export const ISLE: LevelTheme = {
+  tiles: 'tiles-isle',
+  sky: 'bg-storm',
+  far: 'bg-isles',
+  castle: 'bg-wrecks',
+  castleTint: 0xffffff,
+  near: 'bg-palms',
+  inside: 'bg-reef',
+  insideTint: 0xffffff,
+  cameraColor: 0x061a2a,
+  weather: 'rain',
+  climb: true,
+  coin: { texture: 'coin', name: 'DOUBLOONS' },
+  relic: { texture: 'nutmeg', name: 'GOLDEN NUTMEG', plural: 'GOLDEN NUTMEGS', gate: 'HARBOUR GATE' },
+  mover: 'raft',
+  liftBeam: 'updraft',
+  liftPad: 'vent',
+  motes: 'dot-cyan',
+  torch: 'torch',
+  torchGlow: 'glow-torch',
+  bannerTint: 0xffffff,
+  hanging: 'rock',
+  // drowned sailors and wreck-dwellers
+  enemyTint: { skeleton: 0x9affd8, snake: 0xffb07a, bat: 0x9ad0ff, spider: 0xff9a7a },
+  shockwaveTint: 0x7ae8ff,
+  music: { outside: 'isle', inside: 'reef', boss: 'captain' },
+  victory: 'HAS RAISED THE SUNKEN ISLE!',
+  boss: {
+    texture: 'captain',
+    fight: 'tide',
+    title: 'CAPTAIN DREDGE, THE DROWNED',
+    defeated: 'CAPTAIN DREDGE IS SUNK!',
+    hp: 130,
+    weakTo: 'michael',
+    speed: 1,
+    projectile: 'cannonball',
+    rain: 'anchor',
+    barColor: 0x4affc8,
+    burst: 'splash',
+    deathTint: 0x9affe0,
   },
 };

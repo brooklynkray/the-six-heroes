@@ -18,6 +18,8 @@ import { Snake, Skeleton, Bat, Spider } from '../enemies/kinds';
 import { Boss, type BossHost } from '../enemies/Boss';
 import { Vorlax, type VorlaxHost } from '../enemies/Vorlax';
 import { Oni, type OniHost } from '../enemies/Oni';
+import { Dredge, type DredgeHost } from '../enemies/Dredge';
+import { Barracuda, Jellyfish } from '../enemies/sea';
 import { depthIn, surfaceY, type WaterArea } from '../systems/water';
 import { GhostSamurai, Ninja, LanternGhost, type JapanHost } from '../enemies/japan';
 import { audio, type SfxName } from '../audio/Audio';
@@ -98,7 +100,7 @@ interface Gate {
   entityId: number;
 }
 
-export class GameScene extends Phaser.Scene implements GameWorld, BossHost, VorlaxHost, OniHost, JapanHost {
+export class GameScene extends Phaser.Scene implements GameWorld, BossHost, VorlaxHost, OniHost, JapanHost, DredgeHost {
   player!: Player;
   level!: LevelData;
   controls!: Controls;
@@ -149,6 +151,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private lasers: Laser[] = [];
   private crumbles: Crumble[] = [];
   private waters: Water[] = [];
+  private arenaWater: Water | null = null;
   private crumbleGroup!: Phaser.Physics.Arcade.StaticGroup;
   private drums: Drum[] = [];
   private drumLaunch = false;
@@ -208,6 +211,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.lasers = [];
     this.crumbles = [];
     this.waters = [];
+    this.arenaWater = null;
     this.drums = [];
     this.drumLaunch = false;
     this.winds = [];
@@ -581,6 +585,39 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       }).setScrollFactor(0).setDepth(DEPTH.weather).setAlpha(0);
       return;
     }
+    if (this.theme.weather === 'rain') {
+      // a tropical storm: slanting rain, and lightning a long way off
+      this.snow = this.add.particles(0, -14, 'rain', {
+        x: { min: 0, max: VIEW_W + 160 },
+        lifespan: 900,
+        speedY: { min: 430, max: 520 },
+        speedX: { min: -130, max: -110 },
+        quantity: 2,
+        frequency: 26,
+        alpha: { min: 0.25, max: 0.6 },
+      }).setScrollFactor(0).setDepth(DEPTH.weather);
+      this.motes = this.add.particles(0, VIEW_H + 4, 'dot-ice', {
+        x: { min: 0, max: VIEW_W },
+        lifespan: 6000,
+        speedY: { min: -20, max: -50 },
+        speedX: { min: -6, max: 6 },
+        frequency: 190,
+        alpha: { start: 0.7, end: 0 },
+        scale: { min: 0.3, max: 0.8 },
+      }).setScrollFactor(0).setDepth(DEPTH.weather).setAlpha(0);
+      const flash = this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0xd8e8ff, 1).setOrigin(0).setScrollFactor(0).setDepth(DEPTH.near + 2).setAlpha(0);
+      this.time.addEvent({
+        delay: 13000,
+        loop: true,
+        callback: () => {
+          if (this.insideT > 0.3 || this.bossActive) return;
+          // one soft glow behind the scenery: no strobing
+          this.tweens.add({ targets: flash, alpha: { from: 0.28, to: 0 }, duration: 900, ease: 'Quad.easeOut' });
+          this.time.delayedCall(700, () => this.sfx('thunder'));
+        },
+      });
+      return;
+    }
     if (this.theme.weather === 'stars') {
       // space: tiny stars drifting past, twinkling
       this.snow = this.add.particles(VIEW_W + 10, 0, 'dot-white', {
@@ -751,7 +788,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       }
       case 'boss': {
         const fight = this.theme.boss.fight;
-        this.boss = fight === 'shield' ? new Vorlax(this, x, y, this.theme.boss) : fight === 'oni' ? new Oni(this, x, y, this.theme.boss) : new Boss(this, x, y, this.theme.boss);
+        this.boss = fight === 'shield' ? new Vorlax(this, x, y, this.theme.boss) : fight === 'oni' ? new Oni(this, x, y, this.theme.boss) : fight === 'tide' ? new Dredge(this, x, y, this.theme.boss) : new Boss(this, x, y, this.theme.boss);
         this.addEnemy(this.boss);
         break;
       }
@@ -833,6 +870,15 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       case 'lantern':
         this.addEnemy(new LanternGhost(this, x, y, e.range));
         break;
+      case 'fish':
+        this.addEnemy(new Barracuda(this, x, y, e.range));
+        break;
+      case 'jelly':
+        this.addEnemy(new Jellyfish(this, x, y, e.range));
+        break;
+      case 'palm':
+        this.add.image(x, y, 'palm').setOrigin(0.5, 1).setDepth(DEPTH.decorBack - 2);
+        break;
       case 'crumble':
         for (let i = 0; i < (e.w ?? 1); i++) {
           const cx = (e.x + i) * TILE + 8;
@@ -874,10 +920,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       case 'water': {
         const high = e.to! * TILE;
         const area: WaterArea = { x0: e.x * TILE, x1: (e.x + (e.w ?? 1)) * TILE, high, low: high + (e.dy ?? 0) * TILE, bottom: (e.y + 1) * TILE, phase: e.phase ?? 0 };
-        const w = area.x1 - area.x0;
-        const body = this.add.rectangle(area.x0, high, w, area.bottom - high, 0x1a8ab8, 0.38).setOrigin(0).setDepth(DEPTH.fx + 3);
-        const line = this.add.rectangle(area.x0, high, w, 2, 0x9ff0ff, 0.85).setOrigin(0).setDepth(DEPTH.fx + 4);
-        this.waters.push({ area, body, line, foam: this.add.graphics().setDepth(DEPTH.fx + 4) });
+        this.addWater(area);
         break;
       }
       case 'tree':
@@ -898,7 +941,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
 
   private buildColliders(): void {
     this.physics.add.collider(this.player, this.layer);
-    this.physics.add.collider(this.enemies, this.layer, undefined, (o) => !(o as Enemy).flying || (o as Enemy) instanceof Spider);
+    this.physics.add.collider(this.enemies, this.layer, undefined, (o) => !(o as Enemy).flying || o instanceof Spider || o instanceof Barracuda || o instanceof Jellyfish);
     for (const g of this.gates) {
       this.physics.add.collider(this.player, g.sprite, () => this.tryOpenGate(g));
       this.physics.add.collider(this.enemies, g.sprite);
@@ -1490,6 +1533,28 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     }
   }
 
+  private addWater(area: WaterArea): Water {
+    const w = area.x1 - area.x0;
+    const body = this.add.rectangle(area.x0, area.high, w, area.bottom - area.high, 0x1a8ab8, 0.27).setOrigin(0).setDepth(DEPTH.fx + 3);
+    const line = this.add.rectangle(area.x0, area.high, w, 2, 0x9ff0ff, 0.85).setOrigin(0).setDepth(DEPTH.fx + 4);
+    const water = { area, body, line, foam: this.add.graphics().setDepth(DEPTH.fx + 4) };
+    this.waters.push(water);
+    return water;
+  }
+
+  /** The surface of the water at this spot, or null where there is none. */
+  waterTop(x: number, y: number): number | null {
+    for (const w of this.waters) if (depthIn(w.area, x, y, this.time.now) !== null) return surfaceY(w.area, this.time.now);
+    return null;
+  }
+
+  /** Captain Dredge calls the tide: the arena fills to height y (the floor means dry). */
+  floodArena(y: number): void {
+    const { left, right, floor } = this.arena;
+    this.arenaWater ??= this.addWater({ x0: left, x1: right, high: floor, low: floor, bottom: floor, phase: 0 });
+    this.arenaWater.area.high = this.arenaWater.area.low = Math.min(floor, y);
+  }
+
   /** The tide comes and goes, and the hero learns how deep they are. */
   private updateWaters(now: number): void {
     const p = this.player;
@@ -1498,11 +1563,12 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     for (const w of this.waters) {
       const y = surfaceY(w.area, now);
       const { x0, x1, bottom } = w.area;
-      w.body.setPosition(x0, y).setSize(x1 - x0, bottom - y);
+      w.body.setPosition(x0, y).setSize(x1 - x0, bottom - y).setVisible(bottom - y > 2);
+      w.line.setVisible(bottom - y > 2);
       w.line.setPosition(x0, y);
       const view = this.cameras.main.worldView;
       w.foam.clear();
-      if (x1 > view.x && x0 < view.right) {
+      if (x1 > view.x && x0 < view.right && bottom - y > 2) {
         // little crests running along the surface
         w.foam.fillStyle(0xe8fcff, 0.9);
         for (let x = Math.max(x0, Math.floor(view.x / 8) * 8); x < Math.min(x1, view.right); x += 8) {
@@ -1534,7 +1600,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   }
 
   spawnIcicleRain(x: number): void {
-    const top = this.theme.boss.fight === 'shield' || this.theme.boss.fight === 'oni' ? this.cameras.main.worldView.y - 8 : (this.level.layout.dungeonTop + 1) * TILE;
+    const top = this.theme.boss.fight && this.theme.boss.fight !== 'troll' ? this.cameras.main.worldView.y - 8 : (this.level.layout.dungeonTop + 1) * TILE;
     const shadow = this.add.image(x, this.arena.floor, 'shadow').setDepth(DEPTH.decorBack).setAlpha(0);
     this.tweens.add({ targets: shadow, alpha: 0.8, scaleX: { from: 0.4, to: 1 }, duration: 600 });
     this.time.delayedCall(650, () => {

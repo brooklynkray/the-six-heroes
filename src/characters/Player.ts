@@ -198,7 +198,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const canJump = this.state === 'normal' || this.state === 'attack';
     const j = swam ? { jump: false, cut: false, double: false } : stepJump(this.jump, { pressed: canJump && c.pressed('jump'), held: c.held('jump') }, ground, body.velocity.y, dtMs);
     if (j.jump && j.double) {
-      body.setVelocityY(-PHYSICS.doubleJumpVelocity);
+      // never slower than you are already going: a drum's launch must not be cut short
+      body.setVelocityY(Math.min(body.velocity.y, -PHYSICS.doubleJumpVelocity));
       this.world.sfx('doubleJump');
       this.world.fx('puff', this.x, this.y);
       // a quick flip of the sprite sells the double jump

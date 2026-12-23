@@ -6,6 +6,32 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.11.0] - 2026-12-23: The Sunken Isle
+
+Level 4 is here. Michael's home, a Caribbean spice island, is being dragged under the sea, and the captain responsible has been dead for three hundred years and is still angry about the rum.
+
+### Level 4: The Sunken Isle
+- **You can swim.** Press jump to swim up, as often as you like, and jump again at the surface to leap out. Nobody runs out of breath.
+- **The tide comes and goes.** Swim over the coral at high tide, or wait and walk along the sea bed.
+- **Six places to explore**: a spice beach with something hidden under it, a wrecked galleon, the tide flats, drowned caves, a reef in a storm, and the harbour.
+- **New in the water**: barracuda that open their jaws before they dart (and flop about looking silly when the tide goes out), and jellyfish that sting from every side.
+- **Five golden nutmegs** open the harbour gate.
+
+### A new boss: Captain Dredge, the Drowned
+- He slams a ship's anchor, and it sticks. That's your chance.
+- He **floods the whole harbour** and the fight carries on under water. When the tide drains, he's left high and dry.
+- For the final phase, his ghost ship sails in and opens fire.
+- One hero knows exactly what he's afraid of.
+
+### Films and banter
+- New films before and after the level, with a ghost ship in a storm and a well-earned stop at the rum shop.
+- The heroes' jokes are a bit more grown-up this time. Nothing worse than you'd hear in a pub at teatime.
+- Three new pieces of music: a steel-pan calypso, the deep, and a sea shanty gone wrong.
+
+### Fixed
+- Pressing jump just after bouncing on a drum cut the bounce short. Now it never slows you down.
+- If you've already won stars on the last level, a new level opens straight away instead of asking you to beat it again.
+
 ## [1.10.0] - 2026-12-23: Six heroes, one team
 
 The biggest update so far. You no longer play as one hero: you play as **all six**.

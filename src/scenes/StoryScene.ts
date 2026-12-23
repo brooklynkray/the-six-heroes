@@ -154,6 +154,8 @@ export class StoryScene extends Phaser.Scene {
     const th = levelDef(this.film.level).theme;
     if (shot === 'king') this.kingShot();
     else if (shot === 'stone') this.stoneShot();
+    else if (shot === 'ship') this.shipShot();
+    else if (shot === 'rumshop') this.rumShopShot();
     else if (shot === 'boss' || shot === 'beaten') {
       this.heroes(70, 40, false, 1.5);
       const b = this.add.sprite(500, FEET, th.boss.texture).setOrigin(0.5, 1).setScale(2).setFlipX(true);
@@ -190,6 +192,50 @@ export class StoryScene extends Phaser.Scene {
       if (i >= won) s.setTint(0x3a3a5a).setAlpha(0.6);
       this.stage.add(s);
     }
+  }
+
+  /** The ghost ship, rising and falling on a black sea, with the rain coming in sideways. */
+  private shipShot(): void {
+    this.stage.add(this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x061028, 0.6).setOrigin(0));
+    const glow = this.add.image(330, 150, 'glow-ice').setBlendMode(Phaser.BlendModes.ADD).setScale(5).setAlpha(0.7).setTint(0x4affc8);
+    const ship = this.add.image(390, FEET + 8, 'ghost-ship').setOrigin(0.5, 1).setScale(1.15).setAngle(-4);
+    const wave = (y: number, c: number, amp: number, ms: number) => {
+      const g = this.add.graphics({ fillStyle: { color: c } });
+      for (let x = -80; x < VIEW_W + 80; x += 4) g.fillRect(x, Math.round(y + Math.sin(x * 0.045) * amp + Math.sin(x * 0.11) * 2), 4, 120);
+      this.tweens.add({ targets: g, x: 60, y: 5, yoyo: true, repeat: -1, duration: ms, ease: 'Sine.easeInOut' });
+      return g;
+    };
+    const rain = this.add.particles(0, 0, 'rain', { x: { min: 0, max: VIEW_W + 200 }, y: 0, lifespan: 800, speedY: 480, speedX: -190, quantity: 3, frequency: 22, alpha: 0.5 });
+    const bolt = this.add.image(120, 40, 'lightning').setOrigin(0.5, 0).setScale(3.4).setAlpha(0);
+    this.stage.add([bolt, glow, wave(214, 0x1c4a68, 5, 2600), ship, wave(228, 0x123450, 7, 2100), wave(242, 0x081c34, 5, 1700), rain]);
+    this.tweens.add({ targets: ship, x: 300, duration: 14000, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: ship, angle: 4, y: FEET - 6, yoyo: true, repeat: -1, duration: 1900, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: glow, alpha: 0.35, yoyo: true, repeat: -1, duration: 1500 });
+    this.tweens.add({ targets: bolt, alpha: { from: 1, to: 0 }, delay: 500, duration: 700 });
+    this.time.delayedCall(700, () => this.shot === 'ship' && audio.sfx('thunder'));
+  }
+
+  /** The rum shop, everyone at the bar, and one customer you can see through. */
+  private rumShopShot(): void {
+    this.stage.add(this.add.rectangle(0, 0, VIEW_W, FEET, 0x2a1030, 0.4).setOrigin(0));
+    const lamp = this.add.image(196, 170, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setScale(4).setAlpha(0.8);
+    this.stage.add([
+      this.add.image(596, FEET, 'palm').setOrigin(0.5, 1).setScale(1.4),
+      this.add.image(150, FEET, 'rum-shop').setOrigin(0.5, 1).setScale(1.9),
+      lamp,
+      this.add.image(296, FEET, 'rum').setOrigin(0.5, 1).setScale(1.5),
+    ]);
+    this.tweens.add({ targets: lamp, alpha: 0.6, yoyo: true, repeat: -1, duration: 700 });
+    const x: Record<HeroId, number> = { floyd: 334, alisha: 376, brooklyn: 60, sofia: 100, mimi: 480, michael: 220 };
+    for (const id of CAST) {
+      const s = this.add.sprite(x[id], FEET, `hero-${id}`).setOrigin(0.5, 1).setScale(1.5).setFlipX(id === 'floyd' || id === 'alisha' || id === 'mimi').play(`${id}-idle`);
+      this.stage.add(s);
+      this.cast.set(id, s);
+    }
+    const th = levelDef(this.film.level).theme;
+    const ghost = this.add.sprite(430, FEET, th.boss.texture).setOrigin(0.5, 1).setScale(1.1).setFlipX(true).setAlpha(0.6).play(`${th.boss.texture}-idle`);
+    this.stage.add(ghost);
+    this.tweens.add({ targets: ghost, y: FEET - 5, yoyo: true, repeat: -1, duration: 1300, ease: 'Sine.easeInOut' });
   }
 
   /** The Hollow King: an empty robe with a crown and burning eyes. */

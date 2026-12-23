@@ -18,7 +18,7 @@ export interface Theme {
   vibrato?: number;
 }
 
-export const THEMES: Record<'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien' | 'sakura' | 'cave' | 'oni', Theme> = {
+export const THEMES: Record<'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien' | 'sakura' | 'cave' | 'oni' | 'isle' | 'reef' | 'captain', Theme> = {
   title: {
     bpm: 96,
     lead: 'G4 - - - D5 - - - C5 - B4 - A4 - - - | B4 - - - G4 - - - A4 - - - - - - - | G4 - - - D5 - - - E5 - D5 - C5 - B4 - | A4 - B4 - C5 - A4 - G4 - - - - - - -',
@@ -94,6 +94,31 @@ export const THEMES: Record<'title' | 'outside' | 'dungeon' | 'boss' | 'space' |
     lead: 'E5 - F5 - E5 - B4 - C5 - B4 - A4 - - - | E5 - F5 - A5 - B5 - C6 - B5 - A5 - F5 - | E5 E5 - F5 - E5 - C5 - B4 - A4 - B4 - - | C5 - B4 - F4 - B4 - E4 - - - . . . .',
     bass: 'E2 E3 E2 E3 E2 E3 E2 E3 F2 F3 F2 F3 F2 F3 F2 F3 | E2 E3 E2 E3 E2 E3 E2 E3 A1 A2 A1 A2 B1 B2 B1 B2 | C2 C3 C2 C3 C2 C3 C2 C3 B1 B2 B1 B2 B1 B2 B1 B2 | A1 A2 A1 A2 F1 F2 F1 F2 E2 E3 E2 E3 E2 E3 E2 E3',
     drums: 'k . k . s . k k k . k . s s k .',
+  },
+  // ---- Level 4: The Sunken Isle (a steel-pan calypso, then the deep, then a shanty gone wrong)
+  isle: {
+    bpm: 116,
+    lead: 'G4 - C5 E5 - G5 - E5 C5 - D5 E5 - C5 - - | A4 - C5 F5 - A5 - F5 G5 - F5 E5 - D5 - - | G4 - C5 E5 - G5 - E5 A5 - G5 E5 - C5 - - | D5 - F5 E5 - D5 - B4 C5 - - - . . . .',
+    bass: 'C2 - - G2 - - C3 - C2 - - G2 - - E2 - | F2 - - C3 - - F2 - G2 - - D3 - - G2 - | C2 - - G2 - - C3 - A2 - - E2 - - A2 - | D2 - - G2 - - B2 - C2 - - G2 - - C2 -',
+    drums: 'k . h s . h k . k . h s . h s h',
+    arp: true,
+    wave: 'triangle',
+    pluck: true,
+  },
+  reef: {
+    bpm: 72,
+    lead: 'E5 - - - - - B4 - C5 - - - A4 - - - | F4 - - - A4 - - - G4 - - - - - . . | E5 - - - - - G5 - A5 - - - E5 - - - | D5 - - - B4 - - - A4 - - - - - . .',
+    bass: 'A1 - - - - - - - F2 - - - - - - - | D2 - - - - - - - E2 - - - - - - - | A1 - - - - - - - F2 - - - - - - - | E2 - - - - - - - A1 - - - - - - -',
+    drums: 'k . . . . . . . . . h . . . . . | . . . . k . . . . . h . . . h .',
+    arp: true,
+    wave: 'sine',
+    vibrato: 14,
+  },
+  captain: {
+    bpm: 178,
+    lead: 'D5 - D5 D5 - E5 F5 - D5 A4 - - | C5 - C5 C5 - D5 E5 - C5 G4 - - | D5 - D5 D5 - E5 F5 - G5 A5 - F5 | E5 - C5 A4 - C#5 D5 - - D5 - . | A5 - A5 G5 - F5 G5 - E5 C5 - - | F5 - F5 E5 - D5 E5 - C#5 A4 - - | D5 - F5 A5 - F5 Bb5 - A5 G5 - E5 | F5 - E5 C#5 - A4 D5 - - - - .',
+    bass: 'D2 - A2 D3 - A2 D2 - A2 D3 - A2 | C2 - G2 C3 - G2 C2 - G2 C3 - G2 | D2 - A2 D3 - A2 F2 - C3 F3 - C3 | A1 - E2 A2 - E2 D2 - A2 D3 - A2 | F2 - C3 F3 - C3 C2 - G2 C3 - G2 | D2 - A2 D3 - A2 A1 - E2 A2 - E2 | D2 - A2 D3 - A2 G2 - D3 G3 - D3 | A1 - E2 A2 - E2 D2 - A2 D2 - A2',
+    drums: 'k . h s . h k . k s . h | k . h s . h k k k s s s',
   },
 };
 

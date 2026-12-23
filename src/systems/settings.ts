@@ -65,6 +65,9 @@ export function parseSettings(raw: string | null): Settings {
   } catch {
     return { ...DEFAULTS };
   }
+  const stars = byLevel(o.stars, (x) => (typeof x === 'number' && Number.isInteger(x) && x > 0 ? x & ALL_STARS : null));
+  // beating what was the last level unlocks the next one, even if it was added to the game later
+  const beaten = Math.max(0, ...Object.keys(stars).map(Number));
   return {
     music: clamp01(o.music, DEFAULTS.music),
     sfx: clamp01(o.sfx, DEFAULTS.sfx),
@@ -75,10 +78,10 @@ export function parseSettings(raw: string | null): Settings {
     touch: o.touch === 'on' || o.touch === 'off' ? o.touch : 'auto',
     // players who beat level 1 before progress was saved (they have a best
     // time) get level 2 straight away
-    unlocked: typeof o.unlocked === 'number' && Number.isFinite(o.unlocked) && o.unlocked >= 1
+    unlocked: Math.max(beaten + 1, typeof o.unlocked === 'number' && Number.isFinite(o.unlocked) && o.unlocked >= 1
       ? Math.floor(o.unlocked)
-      : nonNeg(o.bestTimeMs, 0) > 0 ? 2 : 1,
-    stars: byLevel(o.stars, (x) => (typeof x === 'number' && Number.isInteger(x) && x > 0 ? x & ALL_STARS : null)),
+      : nonNeg(o.bestTimeMs, 0) > 0 ? 2 : 1),
+    stars,
     times: byLevel(o.times, (x) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : null)),
     solo: byLevel(o.solo, (x) => (Array.isArray(x) ? [...new Set(x.filter(isHeroId))] : null)),
     films: Array.isArray(o.films) ? o.films.filter((x): x is string => typeof x === 'string') : [],

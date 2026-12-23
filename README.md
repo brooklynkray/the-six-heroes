@@ -7,7 +7,7 @@
 
 A medieval fantasy pixel-art platformer starring six heroes: five friends and Mimi, the youngest hero, who helped make the game.
 The **Hollow King** has stolen the five Dawn Stones that keep every world warm. Swap between all six heroes as you fight
-through **The Frozen Kingdom**, **The Star Citadel** (a castle floating in space) and **Mount Fuji** to win them back.
+through **The Frozen Kingdom**, **The Star Citadel** (a castle floating in space), **Mount Fuji** and **The Sunken Isle** to win them back.
 
 **▶ Play it in your browser:** https://brooklynkray.github.io/the-six-heroes/
 
@@ -26,6 +26,8 @@ through **The Frozen Kingdom**, **The Star Citadel** (a castle floating in space
 | ![Team strike](docs/screenshots/team-strike.png) | ![Story film](docs/screenshots/story-king.png) |
 | **Every boss makes an entrance** | **Level 3: Mount Fuji** |
 | ![Boss entrance](docs/screenshots/boss-entrance.png) | ![Mount Fuji](docs/screenshots/level3-fuji.png) |
+| **Level 4: The Sunken Isle** | **Captain Dredge's ghost ship** |
+| ![Swimming through the wrecked galleon](docs/screenshots/level4-galleon.png) | ![Captain Dredge and his ghost ship](docs/screenshots/level4-dredge.png) |
 
 ## Six heroes, one team
 
@@ -87,6 +89,16 @@ bounce you, **crumbling slabs**, **gusts of wind** and vents of hot air. Find **
 1. **The Sakura Village** 2. **The Bamboo Steps** 3. **The Windy Ridge** 4. **The Lava Caves** 5. **The Cloud Path**
 6. **Kagemaru's Crater**: the Oni Shogun guards his front with his sword, splits into three and calls down a storm.
 
+## Level 4: The Sunken Isle
+
+Unlocked by beating level 3. Michael's home, a Caribbean spice island, is being pulled under the sea. **Swim** with the jump
+button, watch the **tide** come and go, and look out for barracuda and jellyfish. Find **five golden nutmegs** to open the harbour gate.
+
+1. **The Spice Beach** 2. **The Broken Galleon** 3. **The Tide Flats** 4. **The Drowned Caves** 5. **The Storm Reef**
+6. **Dredge's Harbour**: Captain Dredge swings his ship's anchor, floods the harbour so you fight under water, then calls in his ghost ship.
+
+![The rum shop](docs/screenshots/level4-rumshop.png)
+
 Collect coins (25 coins heal a heart, 100 give an extra life), gems and potions. Open chests and find the secrets.
 
 ## Controls
@@ -94,7 +106,7 @@ Collect coins (25 coins heal a heart, 100 give an extra life), gems and potions.
 | Action | Keyboard | Gamepad | Touch |
 |---|---|---|---|
 | Move | A / D or ← → | Stick / D-pad | Left and right buttons |
-| Jump (hold for higher, press again in the air to **double jump**) | Space, W or ↑ | A | JUMP |
+| Jump (hold for higher, press again in the air to **double jump**, keep pressing to **swim**) | Space, W or ↑ | A | JUMP |
 | Attack | J or X | X | HIT |
 | Special (when POW is full) | K or C | Y | POW |
 | Swap hero | Q / E, or 1 to 6 | LB / LT | SWAP, or tap a face |

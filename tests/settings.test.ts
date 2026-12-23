@@ -28,6 +28,10 @@ describe('settings', () => {
     expect(parseSettings(JSON.stringify({ bestTimeMs: 0 })).unlocked).toBe(1);
     expect(parseSettings(JSON.stringify({ bestTimeMs: 250000 })).unlocked).toBe(2);
   });
+  it('opens a new level for players who had already beaten the one before it', () => {
+    expect(parseSettings(JSON.stringify({ unlocked: 3, stars: { 1: 1, 2: 1, 3: 5 } })).unlocked).toBe(4);
+    expect(parseSettings(JSON.stringify({ unlocked: 3, stars: { 1: 1, 2: 1 } })).unlocked).toBe(3);
+  });
   it('keeps a saved unlock and rejects nonsense', () => {
     expect(parseSettings(JSON.stringify({ unlocked: 2 })).unlocked).toBe(2);
     expect(parseSettings(JSON.stringify({ unlocked: -3 })).unlocked).toBe(1);

@@ -55,6 +55,9 @@ export type EntityType =
   | 'wind' // gusts across columns x..x+w-1, rows `to`..y, blowing in direction `dx` (+1 right, -1 left)
   // Level 4: The Sunken Isle
   | 'water' // water across columns x..x+w-1, from its surface (row `to`) down to row y; `dy` is how many rows the tide drops it
+  | 'fish' // a barracuda: patrols `range` tiles under water, then darts at you
+  | 'jelly' // a jellyfish: drifts up and down `range` tiles
+  | 'palm' // a palm tree (decoration)
   | 'tree' // a big sakura tree (decoration); `variant` 0-2
   | 'torii'; // a torii gate (decoration)
 
