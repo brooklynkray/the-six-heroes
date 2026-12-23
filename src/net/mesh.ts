@@ -41,7 +41,7 @@ export class Mesh {
   private heard = new Map<string, number>();
   private pings = new Map<string, number>();
   private wanted: string[] = [];
-  private farAt = 0;
+  private farAt = new Map<string, number>();
 
   /** `direct` false: never open direct lines (to test the slow way round). */
   constructor(readonly code: string, readonly me: string, private onMessage: (from: string, kind: string, body: unknown) => void, private onUp: () => void, private direct = true) {
@@ -152,8 +152,8 @@ export class Mesh {
     if (!far.length) return;
     if (fast) {
       const now = performance.now();
-      if (now - this.farAt < FAR_EVERY_MS) return;
-      this.farAt = now;
+      if (now - (this.farAt.get(kind) ?? 0) < FAR_EVERY_MS) return;
+      this.farAt.set(kind, now);
     }
     this.cast(kind, body, far);
   }

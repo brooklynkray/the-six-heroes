@@ -9,6 +9,9 @@ import type { Player } from '../characters/Player';
 export interface EnemyHost {
   readonly gameScene: Phaser.Scene;
   player: Player;
+  /** playing together: the hero on this screen, when `player` is whoever is nearest */
+  here?: Player;
+  hurtHere?(amount: number, fromX: number): void;
   cellAt(x: number, y: number): string;
   hurtPlayer(amount: number, fromX: number): void;
   onEnemyKilled(e: Enemy): void;

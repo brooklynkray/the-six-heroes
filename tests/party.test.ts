@@ -4,14 +4,14 @@ import { HERO_ORDER } from '../src/characters/definitions';
 import { LEVELS } from '../src/levels';
 import { MAX_BARK } from '../src/story/voices';
 import { SHOUTS, SHOUT_KINDS, SHOUT_LABELS } from '../src/story/shouts';
-import { believe, change, cleanName, codeFrom, freeHero, FRESH, hostOf, leave, newCode, openRoom, packPos, places, readAct, readPos, readRoom, readStatus, sayGo, sit, startRun, toLobby, Track, type Pos, type Room, type Seat } from '../src/net/wire';
+import { believe, change, cleanName, codeFrom, freeHero, FRESH, hostOf, leave, newCode, openRoom, packPos, places, packFoe, readAct, readFoes, readPos, readRoom, readStatus, sayGo, setLevel, setMode, sit, startRun, toLobby, Track, type Pos, type Room, type Seat } from '../src/net/wire';
 
 const seat = (id: string, hero: Seat['hero'] = 'brooklyn'): Seat => ({ id: `${id}aaaaaaa`, name: id.toUpperCase(), hero, ready: false });
 const A = 'aaaaaaaa';
 const B = 'baaaaaaa';
 const C = 'caaaaaaa';
 const three = (): Room => sit(sit(openRoom(seat('a'), 1), seat('b', 'sofia'))!, seat('c', 'michael'))!;
-const pos = (t: number, x: number, more: Partial<Pos> = {}): Pos => ({ t, x, y: 100, vx: 100, vy: 0, hero: 'sofia', anim: 'run', n: 1, left: false, dead: false, riding: false, busy: false, run: 1, at: 0.25, ...more });
+const pos = (t: number, x: number, more: Partial<Pos> = {}): Pos => ({ t, x, y: 100, vx: 100, vy: 0, hero: 'sofia', anim: 'run', n: 1, left: false, dead: false, riding: false, busy: false, down: false, hp: 1, run: 1, at: 0.25, ...more });
 
 describe('party codes and names', () => {
   it('makes codes that read back, typed any way or as a whole link', () => {
@@ -183,5 +183,33 @@ describe('what friends call out', () => {
     expect(readAct({ k: 'shout', hero: 'mimi', m: 0, i: 1, text: 'rude' })).toEqual({ k: 'shout', hero: 'mimi', m: 0, i: 1 });
     expect(readAct({ k: 'shot', shot: 'arrow', x: 1, y: 2, vx: 3, vy: 4 })).toEqual({ k: 'shot', shot: 'arrow', x: 1, y: 2, vx: 3, vy: 4 });
     for (const bad of [null, {}, { k: 'shout', hero: 'mimi', m: 9, i: 0 }, { k: 'shout', hero: 'mimi', m: 0, i: 9 }, { k: 'shot', shot: 'nuke', x: 1, y: 1, vx: 1, vy: 1 }, { k: 'shot', shot: 'arrow', x: Infinity, y: 1, vx: 1, vy: 1 }]) expect(readAct(bad)).toBeNull();
+  });
+});
+
+describe('playing together', () => {
+  const foe = { id: 7, seq: 2, t: 1000, run: 1, x: 10.5, y: 20, vx: 3, vy: 0, frame: 4, tint: 0xffffff, fill: false, left: true, shown: true, ghostly: false, tame: true, hp: 3, angle: 0, pose: [2, 1], dead: false };
+  it('is the usual way to play a level that has it, and a race everywhere else', () => {
+    const r = openRoom(seat('a'), 1);
+    expect(r.mode).toBe('team');
+    expect(setMode(r, 'race').mode).toBe('race');
+    const two = setLevel(r, 2);
+    expect(two.mode).toBe('race');
+    expect(setMode(two, 'team')).toBe(two);
+    expect(setLevel(two, 1).mode).toBe('team');
+    expect(readRoom(JSON.parse(JSON.stringify(r)))?.mode).toBe('team');
+    expect(readRoom({ ...r, mode: 'other' })).toBeNull();
+  });
+  it('sends an enemy and gets the same one back', () => {
+    expect(readFoes([1000, 1, packFoe(foe)])).toEqual([foe]);
+  });
+  it('turns away enemies that make no sense', () => {
+    const good = packFoe(foe);
+    for (const bad of [null, [], [1000, 1], [1000, 1, [1, 2]], [1000, 1, good.map(() => NaN)], [1000, 1, [-1, ...good.slice(1)]], ['x', 1, good]]) expect(readFoes(bad)).toBeNull();
+  });
+  it('only does to the world what an enemy is allowed to do', () => {
+    expect(readAct({ k: 'do', f: 'spawnBoulder', a: [1, 2, 3, 4], s: '' })).not.toBeNull();
+    for (const bad of [{ f: 'finish', a: [], s: '' }, { f: 'toString', a: [], s: '' }, { f: 'spawnBoulder', a: [1], s: '' }, { f: 'sfx', a: [], s: '../x' }, { f: 'dropHeart', a: [1, Infinity], s: '' }]) expect(readAct({ k: 'do', ...bad })).toBeNull();
+    expect(readAct({ k: 'hit', id: 3, dmg: 9999, dir: 1, knock: 1, tag: 'x' })).toBeNull();
+    expect(readAct({ k: 'took', ids: [1, 'x'], flags: [] })).toBeNull();
   });
 });

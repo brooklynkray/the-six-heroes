@@ -7,8 +7,8 @@
 import type { HeroId } from '../characters/definitions';
 import type { Mesh, Way } from './mesh';
 import {
-  believe, change, freeHero, FRESH, hostOf, leave, newCode, openRoom, packPos, places, readAct, readPos, readRoom, readStatus, readWish, sayGo, seatOf, setLevel, sit, startRun, toLobby, Track,
-  type Act, type Pos, type Room, type Seat, type Status,
+  believe, change, freeHero, FRESH, hostOf, leave, newCode, openRoom, packPos, places, readAct, readPos, readRoom, readStatus, readWish, sayGo, readFoes, seatOf, setLevel, setMode, sit, startRun, toLobby, Track,
+  type Act, type Foe, type Mode, type Pos, type Room, type Seat, type Status,
 } from './wire';
 
 /** Quiet for this long and somebody else runs the party meanwhile. */
@@ -66,6 +66,8 @@ export class Party {
   readonly tracks = new Map<string, Track>();
   /** what a friend just did: arrows, shouts. Set by whichever scene can show it. */
   onAct: ((from: string, act: Act) => void) | null = null;
+  /** where the enemies are that a friend is running */
+  onFoes: ((from: string, foes: Foe[]) => void) | null = null;
   private others = new Map<string, Status>();
   private mesh!: Mesh;
   private timer = 0;
@@ -198,6 +200,10 @@ export class Party {
     if (this.isHost && this.room) this.set(setLevel(this.room, n));
   }
 
+  pickMode(m: Mode): void {
+    if (this.isHost && this.room) this.set(setMode(this.room, m));
+  }
+
   start(level = this.room?.level ?? 1): void {
     if (this.isHost && this.room) this.set(startRun(this.room, level));
   }
@@ -216,6 +222,10 @@ export class Party {
     this.mesh.send('p', packPos(p), true);
   }
 
+  foes(list: number[][], t: number): void {
+    this.mesh.send('e', [t, this.room?.run ?? 0, ...list], true);
+  }
+
   act(a: Act): void {
     this.mesh.send('act', a);
   }
@@ -226,7 +236,7 @@ export class Party {
     this.mesh.send('bye', 0);
     this.mesh.close();
     clearInterval(this.timer);
-    this.onAct = null;
+    this.onAct = this.onFoes = null;
     if (Party.current === this) Party.current = null;
     try {
       const u = new URL(location.href);
@@ -275,6 +285,11 @@ export class Party {
         let t = this.tracks.get(from);
         if (!t) this.tracks.set(from, (t = new Track()));
         t.push(p, Date.now());
+        break;
+      }
+      case 'e': {
+        const f = readFoes(body);
+        if (f?.length && seatOf(room, from) && f[0].run === room!.run) this.onFoes?.(from, f);
         break;
       }
       case 'st': {

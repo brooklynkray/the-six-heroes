@@ -1,7 +1,7 @@
 /**
  * Playing with friends: start a party or join one, then everybody picks a
  * hero while they wait for each other. Whoever opened the party picks the
- * level and starts the race.
+ * level and how to play it, and sets everybody off.
  */
 import Phaser from 'phaser';
 import { VIEW_W, VIEW_H } from '../config';
@@ -10,7 +10,7 @@ import { addPanel } from '../art/textures';
 import { audio } from '../audio/Audio';
 import { LEVELS } from '../levels';
 import { Party, type Friend } from '../net/party';
-import { cleanName, codeFrom, MAX_PLAYERS } from '../net/wire';
+import { cleanName, codeFrom, MAX_PLAYERS, TEAM_LEVELS } from '../net/wire';
 import { Controls, isTouchDevice } from '../systems/controls';
 import { autoFullscreen } from '../systems/fullscreen';
 import { nameOf, PARTY_COLOURS } from '../systems/Mates';
@@ -40,7 +40,8 @@ export class PartyScene extends Phaser.Scene {
   private since = 0;
   private noteUntil = 0;
   private seats = 0;
-  private buttons!: { ready: Button; invite: Button; up: Button; down: Button };
+  private modeText!: Phaser.GameObjects.BitmapText;
+  private buttons!: { mode: Button; ready: Button; invite: Button; up: Button; down: Button };
 
   constructor() {
     super('party');
@@ -101,7 +102,7 @@ export class PartyScene extends Phaser.Scene {
       : [{ label: 'START A PARTY', onSelect: () => void this.host() }, { label: 'JOIN WITH A CODE', onSelect: () => void this.typeCode() }, name, back];
     this.menu = new Menu(this, VIEW_W / 2, 164, items, { gap: 20 });
     put(text(this, VIEW_W / 2, 268, 'TWO OR THREE OF YOU, THE SAME LEVEL, AT THE SAME TIME.', { align: 'center' }));
-    this.note.setText(this.invited ? 'A FRIEND IS WAITING FOR YOU!' : 'FIRST ONE THROUGH THE LAST DOOR WINS.');
+    this.note.setText(this.invited ? 'A FRIEND IS WAITING FOR YOU!' : 'FIGHT SIDE BY SIDE, OR RACE EACH OTHER.');
   }
 
   private closeMenu(): void {
@@ -182,7 +183,9 @@ export class PartyScene extends Phaser.Scene {
     c.add(text(this, VIEW_W / 2 - 6, 36, 'PARTY CODE', { align: 'right' }));
     c.add(text(this, VIEW_W / 2 + 6, 32, p.code, { font: 'ice', scale: 2 }));
     this.levelText = text(this, VIEW_W / 2, 256, '', { font: 'gold', align: 'center' });
+    this.modeText = text(this, 540, 36, '', { font: 'gold', align: 'center' });
     this.buttons = {
+      mode: button(this, 540, 40, 150, '', () => this.mode(), 26),
       down: button(this, 176, 260, 34, '<', () => this.level(-1), 24),
       up: button(this, VIEW_W - 176, 260, 34, '>', () => this.level(1), 24),
       invite: button(this, 196, 320, 124, 'INVITE', () => void this.invite(), 32),
@@ -192,8 +195,23 @@ export class PartyScene extends Phaser.Scene {
     button(this, 306, 320, 40, '<', () => this.hero(-1), 32);
     text(this, 353, 316, 'HERO', { align: 'center' });
     button(this, 400, 320, 40, '>', () => this.hero(1), 32);
-    text(this, VIEW_W / 2, 344, isTouchDevice() ? 'SEND THE LINK, OR JUST READ OUT THE CODE' : 'LEFT AND RIGHT: HERO    UP AND DOWN: LEVEL    I: INVITE    ENTER: READY', { align: 'center' }).setAlpha(0.6);
+    text(this, VIEW_W / 2, 344, isTouchDevice() ? 'SEND THE LINK, OR JUST READ OUT THE CODE' : 'LEFT AND RIGHT: HERO   UP AND DOWN: LEVEL   M: MODE   I: INVITE   ENTER: READY', { align: 'center' }).setAlpha(0.6);
     this.input.keyboard?.on('keydown-I', () => void this.invite());
+    this.input.keyboard?.on('keydown-M', () => this.mode());
+  }
+
+  /** Together or a race: up to whoever opened the party. */
+  private mode(): void {
+    const p = Party.current;
+    if (!p?.room || !p.isHost || this.leaving || asking()) return;
+    if (!TEAM_LEVELS.includes(p.room.level)) {
+      this.say('THIS LEVEL CAN ONLY BE RACED SO FAR. TRY LEVEL 1 TOGETHER!');
+      audio.sfx('hurt');
+      return;
+    }
+    p.pickMode(p.room.mode === 'team' ? 'race' : 'team');
+    this.say(p.room.mode === 'team' ? 'TOGETHER: THE SAME ENEMIES. PICK EACH OTHER UP!' : 'RACE: FIRST ONE THROUGH THE LAST DOOR WINS.');
+    audio.sfx('menuMove');
   }
 
   private hero(step: 1 | -1): void {
@@ -297,7 +315,7 @@ export class PartyScene extends Phaser.Scene {
   private showLobby(p: Party): void {
     const all = p.everyone;
     const host = p.hostFriend?.id;
-    const sig = JSON.stringify([all.map((f) => [f.id, f.name, f.hero, f.ready]), host, p.room?.level]);
+    const sig = JSON.stringify([all.map((f) => [f.id, f.name, f.hero, f.ready]), host, p.room?.level, p.room?.mode]);
     if (sig !== this.drawn) {
       if (this.drawn && all.length > this.seats) audio.sfx('checkpoint');
       this.seats = all.length;
@@ -308,6 +326,10 @@ export class PartyScene extends Phaser.Scene {
       if (p.room && p.seated) for (let i = 0; i < MAX_PLAYERS; i++) this.card(i, all[i], all[i]?.id === host);
       const lv = p.room ? LEVELS[p.room.level - 1] : null;
       this.levelText.setText(lv && p.seated ? `LEVEL ${lv.n}: ${lv.name}` : '');
+      const how = p.room?.mode === 'team' ? 'TOGETHER' : 'RACE';
+      this.buttons.mode.set(`< ${how} >`, true);
+      this.buttons.mode.show(p.isHost);
+      this.modeText.setText(p.isHost || !p.seated ? '' : how);
       for (const b of [this.buttons.up, this.buttons.down]) b.show(p.isHost);
       this.buttons.ready.show(p.seated);
       this.buttons.invite.show(p.seated && all.length < MAX_PLAYERS);

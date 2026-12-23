@@ -27,7 +27,7 @@ export class PauseScene extends Phaser.Scene {
     this.add.image(VIEW_W / 2, VIEW_H / 2, addPanel(this, 260, 210));
     const game = this.scene.get('game') as GameScene;
     const race = !!game.mates;
-    text(this, VIEW_W / 2, 92, race ? 'STILL RACING!' : 'PAUSED', { font: 'gold', scale: 2, align: 'center' });
+    text(this, VIEW_W / 2, 92, race ? (game.mates!.coop ? 'STILL GOING!' : 'STILL RACING!') : 'PAUSED', { font: 'gold', scale: 2, align: 'center' });
     const vol = (k: 'music' | 'sfx', d: -1 | 1) => {
       saveSettings({ [k]: Math.round(Math.min(1, Math.max(0, settings()[k] + d * 0.1)) * 10) / 10 });
       audio.applyVolumes();
@@ -40,7 +40,7 @@ export class PauseScene extends Phaser.Scene {
       { label: () => (settings().muted ? 'UNMUTE' : 'MUTE ALL'), onSelect: () => { audio.toggleMute(); this.menu.refresh(); } },
       { label: () => fullscreenLabel(this), onSelect: () => { fullscreenAction(this); this.time.delayedCall(300, () => this.menu.refresh()); } },
       ...(race
-        ? [{ label: 'GIVE UP THIS RACE', onSelect: () => { this.resume(); game.giveUp(); } }, { label: 'LEAVE THE PARTY', onSelect: () => { Party.current?.leave(); this.quit(); } }]
+        ? [{ label: game.mates!.coop ? 'STOP THIS LEVEL' : 'GIVE UP THIS RACE', onSelect: () => { this.resume(); game.giveUp(); } }, { label: 'LEAVE THE PARTY', onSelect: () => { Party.current?.leave(); this.quit(); } }]
         : [{ label: 'RESTART LEVEL', onSelect: () => this.restart() }, { label: 'QUIT TO TITLE', onSelect: () => this.quit() }]),
     ], { gap: 18 });
     this.controls = new Controls(this);

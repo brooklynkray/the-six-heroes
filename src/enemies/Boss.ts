@@ -79,6 +79,26 @@ export class Boss extends Enemy {
     return this.move === 'charge';
   }
 
+  // --- playing together: one player's game runs him, and the others show what he does
+  /** Anything about him that his sprite does not show, as a few numbers. */
+  pose(): number[] {
+    return [];
+  }
+
+  /** Blows bounce off him just now. */
+  get guarded(): boolean {
+    return false;
+  }
+
+  /** More heroes, more boss: before the fight starts. */
+  toughen(hp: number): void {
+    (this as { look: BossTheme }).look = { ...this.look, hp };
+    this.cfg.hp = this.hp = hp;
+  }
+
+  /** The other end of pose(): called every frame where somebody else runs him. */
+  mirror(_pose: number[]): void {}
+
   /** Is this the hero who hurts him most? */
   isWeakTo(by: HeroId | null): boolean {
     return by !== null && by === this.look.weakTo;

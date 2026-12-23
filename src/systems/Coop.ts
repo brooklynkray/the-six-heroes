@@ -1,0 +1,491 @@
+/**
+ * Playing a level side by side. There is one of every enemy, and somebody's
+ * game runs it: whoever is closest, so the enemy in front of you always
+ * answers at once. Everybody else is shown where it is and what it does. What
+ * one player collects, opens or beats is done for all, the bosses take on the
+ * whole party, and a hero who goes down can be picked up by a friend.
+ */
+import Phaser from 'phaser';
+import { DEPTH, TILE } from '../config';
+import { Boss } from '../enemies/Boss';
+import type { Enemy } from '../enemies/Enemy';
+import type { SfxName } from '../audio/Audio';
+import type { GameScene } from '../scenes/GameScene';
+import { DEEDS, packFoe, Track, type Act, type Deed, type Foe, type Pos } from '../net/wire';
+import type { Friend } from '../net/party';
+import { nameOf, type Mates } from './Mates';
+
+const SEND_MS = 60;
+const SYNC_MS = 2000;
+/** An enemy is handed over once whoever runs it is this far off, and never in the middle of their fight. */
+const HAND_OVER = 260;
+const REACH = 380;
+/** How long a fallen hero can wait for a friend, and how long the friend has to stand there. */
+export const DOWN_MS = 14_000;
+const OWN_NOISE = new Set(['hit', 'enemyDie', 'bossDown']);
+const PICK_UP_MS = 900;
+const PICK_UP_PX = 34;
+/** Once somebody is at the last door, the others have this long. */
+const DOOR_MS = 20_000;
+/** More heroes, more boss. */
+export const bossHearts = (hp: number, heroes: number): number => Math.round(hp * (1 + 0.6 * (heroes - 1)));
+
+/** As much of a friend's hero as an enemy needs to aim at. */
+interface StandIn { id: string; x: number; y: number; alive: boolean; facing: 1 | -1; body: Phaser.Geom.Rectangle & { velocity: { x: number; y: number }; center: { x: number; y: number }; blocked: { down: boolean } } }
+
+export class Coop {
+  /** Enemies see the world through this: "the player" is whichever hero is nearest to them. */
+  readonly foes: GameScene;
+  private target: StandIn | null = null;
+  private owner = new Map<number, { who: string; seq: number }>();
+  private tracks = new Map<number, Track<Foe>>();
+  private byId = new Map<number, Enemy>();
+  private tags = new Set<string>();
+  private applying = false;
+  private sentAt = 0;
+  private syncAt = 0;
+  private safe = { x: 0, y: 0 };
+  private downAt = 0;
+  private helping = { id: '', since: 0 };
+  private halo: Phaser.GameObjects.Image | null = null;
+  private doorAt = 0;
+  private atDoor = false;
+  private home = new Set<string>();
+  private blows = new Map<number, number>();
+  /** the enemy whose turn it is, if any */
+  private acting: Enemy | null = null;
+  /** the blow being dealt with is a friend's */
+  private theirs = false;
+  private broke = false;
+  saves = 0;
+  private flags = new Set<number>();
+
+  constructor(private g: GameScene, private m: Mates) {
+    const bound = new Map<PropertyKey, unknown>();
+    this.foes = new Proxy(g, {
+      get: (real, k) => {
+        if (k === 'player') return this.target ?? real.player;
+        if (k === 'here') return real.player;
+        if (k === 'hurtHere') return (n: number, x: number) => real.hurtPlayer(n, x);
+        if (k === 'gameScene') return real;
+        if (k === 'hurtPlayer') return this.hurt;
+        const v = Reflect.get(real, k) as unknown;
+        if (typeof v !== 'function') return v;
+        let f = bound.get(k);
+        if (!f) bound.set(k, (f = typeof k === 'string' && Object.hasOwn(DEEDS, k) ? this.deed(k as Deed, v as (...a: unknown[]) => void) : (v as (...a: unknown[]) => unknown).bind(real)));
+        return f;
+      },
+      set: (real, k, v) => Reflect.set(real, k, v),
+    });
+  }
+
+  create(): void {
+    this.safe = { x: this.g.player.x, y: this.g.player.y };
+    this.m.party.onFoes = (from, foes) => this.told(from, foes);
+  }
+
+  destroy(): void {
+    this.m.party.onFoes = null;
+  }
+
+  private get party() {
+    return this.m.party;
+  }
+
+  /** Friends still in this level, with where they are. */
+  private around(): { f: Friend; at: Pos }[] {
+    const now = Date.now();
+    return this.party.friends.flatMap((f) => {
+      const at = f.way !== 'gone' && f.status.phase !== 'done' ? this.party.tracks.get(f.id)?.at(now) : null;
+      return at && at.run === this.m.run ? [{ f, at }] : [];
+    });
+  }
+
+  // ------------------------------------------------------------------ who runs what
+  add(e: Enemy): void {
+    if (e.entityId === undefined) return;
+    this.byId.set(e.entityId, e);
+    // whoever opened the party runs everything until somebody gets closer
+    if (!this.owner.has(e.entityId)) this.owner.set(e.entityId, { who: this.party.room!.seats[0].id, seq: 0 });
+  }
+
+  mine(e: Enemy): boolean {
+    return e.entityId === undefined || this.owner.get(e.entityId)?.who === this.party.me;
+  }
+
+  private latest(e: Enemy): Foe | null {
+    return this.mine(e) ? null : this.tracks.get(e.entityId!)?.last ?? null;
+  }
+
+  untouchable(e: Enemy): boolean {
+    const f = this.latest(e);
+    return f ? f.ghostly : e.intangible;
+  }
+
+  private told(from: string, foes: Foe[]): void {
+    const now = Date.now();
+    for (const f of foes) {
+      const o = this.owner.get(f.id);
+      const e = this.byId.get(f.id);
+      if (!o || !e || e.dead) continue;
+      // two of us both think we run it: the later claim is right, and a tie goes the same way on both sides
+      if (f.seq < o.seq || (f.seq === o.seq && from !== o.who && from > o.who)) continue;
+      if (o.who !== from) {
+        this.owner.set(f.id, { who: from, seq: f.seq });
+        this.tracks.delete(f.id);
+      } else o.seq = f.seq;
+      let t = this.tracks.get(f.id);
+      if (!t) this.tracks.set(f.id, (t = new Track<Foe>()));
+      t.push(f, now);
+    }
+  }
+
+  private take(e: Enemy): void {
+    const o = this.owner.get(e.entityId!)!;
+    this.owner.set(e.entityId!, { who: this.party.me, seq: o.seq + 1 });
+    this.tracks.delete(e.entityId!);
+    // back on its own feet, from where it was last seen
+    e.body.moves = true;
+    e.body.setAllowGravity(!e.flying);
+    e.body.reset(e.x, e.y);
+    e.setAngle(0).setVisible(true);
+    e.restoreTint();
+    if (e instanceof Boss) return;
+    const key = `${e.cfg.texture}-move`;
+    if (this.g.anims.exists(key)) e.play(key, true);
+  }
+
+  /** Instead of e.update(): run it, or show what whoever runs it says. */
+  step(e: Enemy, dt: number, around: { f: Friend; at: Pos }[]): void {
+    this.target = null;
+    if (e.dead || !e.body) return;
+    const p = this.g.player;
+    const far = (x: number, y: number) => Math.hypot(x - e.x, y - e.y);
+    if (!this.mine(e)) {
+      const o = this.owner.get(e.entityId!)!;
+      const holder = around.find((a) => a.f.id === o.who);
+      const me = far(p.x, p.y);
+      const lost = !holder && !this.m.holding && !this.party.friends.some((f) => f.id === o.who && f.way !== 'gone' && f.status.phase !== 'done');
+      const first = !around.some((a) => a.f.id < this.party.me);
+      if (e instanceof Boss ? lost && first : p.alive && me < REACH && (lost || (!!holder && far(holder.at.x, holder.at.y) > HAND_OVER && me + 40 < far(holder.at.x, holder.at.y)))) this.take(e);
+      else return this.show(e);
+    }
+    // aim at whoever is nearest and still standing
+    let best = p.alive ? far(p.x, p.y) : Infinity;
+    for (const a of around) {
+      const d = far(a.at.x, a.at.y);
+      if (a.at.dead || a.at.down || a.at.riding || d >= best) continue;
+      best = d;
+      this.target = this.standIn(a.f.id, a.at);
+    }
+    this.acting = e;
+    e.update(dt);
+    this.acting = null;
+    // knocked off into the void
+    if (!e.dead && e.y > this.g.level.height * TILE + 64) e.die();
+  }
+
+  private standIn(id: string, at: Pos): StandIn {
+    const r = new Phaser.Geom.Rectangle(at.x - 8, at.y - 38, 16, 37);
+    return { id, x: at.x, y: at.y, alive: true, facing: at.left ? -1 : 1, body: Object.assign(r, { velocity: { x: at.vx, y: at.vy }, center: { x: at.x, y: at.y - 19 }, blocked: { down: at.vy === 0 } }) };
+  }
+
+  private show(e: Enemy): void {
+    e.body.moves = false;
+    e.body.setVelocity(0, 0);
+    const f = this.tracks.get(e.entityId!)?.at(Date.now());
+    if (!f) return;
+    e.anims.stop();
+    e.setPosition(f.x, f.y).setAngle(f.angle).setVisible(f.shown).setFlipX(f.left);
+    e.facing = f.left ? -1 : 1;
+    e.setFrame(f.frame);
+    if (this.g.time.now > this.flashUntil(e)) {
+      if (f.fill) e.setTintFill(f.tint);
+      else if (f.tint === 0xffffff) e.clearTint();
+      else e.setTint(f.tint);
+    }
+    e.hp = f.hp;
+    e.cfg.contact = f.tame ? 0 : 1;
+    if (e instanceof Boss && e.awake) e.mirror(f.pose);
+  }
+
+  private flashUntil(e: Enemy): number {
+    return (e.getData('flash') as number | undefined) ?? 0;
+  }
+
+  // ------------------------------------------------------------------ fighting
+  /** A blow on an enemy a friend is running: show it at once, and tell them. */
+  hit(e: Enemy, dmg: number, dir: number, knock: number, tag: string): boolean {
+    const f = this.latest(e);
+    const key = `${e.entityId}:${tag}`;
+    if (e.dead || !f || f.ghostly || this.tags.has(key) || (e instanceof Boss && (!e.awake || e.guarded))) return false;
+    this.tags.add(key);
+    if (this.tags.size > 200) this.tags.clear();
+    this.blows.set(e.entityId!, Date.now());
+    e.setTintFill(0xffffff);
+    e.setData('flash', this.g.time.now + 70);
+    this.g.fx('spark', e.x, e.y - e.height * 0.45);
+    this.g.sfx('hit');
+    this.party.act({ k: 'hit', id: e.entityId!, dmg, dir: Math.sign(dir), knock: Math.round(knock), tag: `${this.party.me.slice(0, 6)}${tag}`.slice(0, 79) });
+    return true;
+  }
+
+  private readonly hurt = (dmg: number, x: number, hard = false): void => {
+    if (this.target) this.party.act({ k: 'hurt', to: this.target.id, dmg, x: Math.round(x), hard });
+    else this.g.hurtPlayer(dmg, x, hard);
+  };
+
+  /** Something an enemy I run does to the world: do it here, and everywhere. */
+  private deed(f: Deed, real: (...a: unknown[]) => void): (...a: unknown[]) => void {
+    return (...a) => {
+      real.apply(this.g, a);
+      if (this.applying || this.g.levelDone) return;
+      if (f === 'breakFloor') {
+        if (this.broke) return;
+        this.broke = true;
+      }
+      if (f === 'sfx') {
+        // blows and falls make their own noise on every screen, and nobody hears what is far off
+        const e = this.acting;
+        if (OWN_NOISE.has(a[0] as string) || (e && !this.around().some((o) => Math.abs(o.at.x - e.x) < 380))) return;
+      }
+      const n = a.filter((v): v is number => typeof v === 'number');
+      if (f === 'spawnEnemyShot') n.push(a[5] ? 1 : 0);
+      const s = (a.find((v) => typeof v === 'string') as string | undefined) ?? '';
+      this.party.act({ k: 'do', f, a: n.map((v) => Math.round(v * 1000) / 1000), s });
+    };
+  }
+
+  private redo(f: Deed, a: number[], s: string): void {
+    const g = this.g;
+    switch (f) {
+      case 'spawnBossShockwave': return g.spawnBossShockwave(a[0], a[1], a[2]);
+      case 'spawnBoulder': return g.spawnBoulder(a[0], a[1], a[2], a[3]);
+      case 'spawnIcicleRain': return g.spawnIcicleRain(a[0]);
+      case 'spawnEnemyShot': return void (g.textures.exists(s) && g.spawnEnemyShot(a[0], a[1], a[2], a[3], s, a[4] === 1));
+      case 'dropHeart': return g.dropHeart(a[0], a[1]);
+      case 'breakFloor': this.broke = true; return g.breakFloor();
+      case 'sfx': return g.sfx(s as SfxName);
+      case 'shake': return g.shake(Math.min(0.03, Math.abs(a[0])), Math.min(1500, Math.abs(a[1])));
+    }
+  }
+
+  // ------------------------------------------------------------------ what we have done
+  /** Collected, opened or beaten here: so it is everywhere. */
+  took(id: number): void {
+    if (!this.applying) this.party.act({ k: 'took', ids: [id], flags: [] });
+  }
+
+  flag(i: number): void {
+    this.flags.add(i);
+    if (!this.applying) this.party.act({ k: 'took', ids: [], flags: [i] });
+  }
+
+  bossStarted(): void {
+    if (!this.applying) this.party.act({ k: 'boss' });
+  }
+
+  /** Was the last blow on it mine, whoever was running it? */
+  landedLast(e: Enemy): boolean {
+    return this.applying ? Date.now() - (this.blows.get(e.entityId ?? -1) ?? 0) < 700 : !this.theirs;
+  }
+
+  private apply(fn: () => void): void {
+    this.applying = true;
+    try {
+      fn();
+    } finally {
+      this.applying = false;
+    }
+  }
+
+  /** Something a friend did. */
+  acted(from: string, a: Act): void {
+    const g = this.g;
+    const name = nameOf(this.party.friends.find((f) => f.id === from) ?? { name: '', hero: 'brooklyn' });
+    switch (a.k) {
+      case 'took':
+        this.apply(() => {
+          for (const id of a.ids) g.friendTook(id);
+          for (const i of a.flags) if (!this.flags.has(i)) {
+            this.flags.add(i);
+            g.friendFlag(i);
+            g.toast(`${name} REACHED A CHECKPOINT!`);
+          }
+        });
+        break;
+      case 'hit': {
+        const e = this.byId.get(a.id);
+        if (!e || e.dead || !this.mine(e)) break;
+        this.theirs = true;
+        e.takeHit(a.dmg, a.dir || 1, a.knock, a.tag);
+        this.theirs = false;
+        break;
+      }
+      case 'hurt':
+        if (a.to === this.party.me && !this.downAt) g.hurtPlayer(a.dmg, a.x, a.hard);
+        break;
+      case 'save':
+        if (a.to === this.party.me && this.downAt) {
+          this.up(true);
+          g.toast(`${name} PICKED YOU UP!`, true);
+        }
+        break;
+      case 'boss':
+        if (!g.bossActive && g.boss && !g.boss.dead) {
+          if (this.downAt) this.up(true);
+          this.apply(() => g.joinBossFight());
+          g.toast(`${name} FOUND THE BOSS!`);
+        }
+        break;
+      case 'exit':
+        this.home.add(from);
+        this.doorAt ||= Date.now();
+        break;
+      case 'do':
+        this.redo(a.f, a.a, a.s);
+        break;
+    }
+  }
+
+  // ------------------------------------------------------------------ falling and getting up
+  get down(): boolean {
+    return this.downAt > 0;
+  }
+
+  /** The hero has just fallen. True: a friend may still save them, so not back to the checkpoint yet. */
+  fell(): boolean {
+    const g = this.g;
+    if (!this.around().some((a) => !a.at.dead && !a.at.down)) {
+      this.breather();
+      return false;
+    }
+    const p = g.player;
+    this.downAt = Date.now();
+    g.time.delayedCall(500, () => {
+      if (!this.downAt || g.levelDone) return;
+      p.body.reset(this.safe.x, this.safe.y);
+      p.body.setAllowGravity(false);
+      p.play(`${p.def.id}-hurt`);
+      p.setAngle(p.facing * -80);
+      g.followHero();
+      this.halo = g.add.image(this.safe.x, this.safe.y - 14, 'glow-ice').setBlendMode(Phaser.BlendModes.ADD).setScale(0.9).setAlpha(0.7).setDepth(DEPTH.decorFront);
+    });
+    return true;
+  }
+
+  /** Everybody is down: the boss gets his breath back too. */
+  private breather(): void {
+    const b = this.g.boss;
+    if (this.g.bossActive && b && !b.dead && this.mine(b)) b.heroFell();
+  }
+
+  private up(saved: boolean): void {
+    this.downAt = 0;
+    this.halo?.destroy();
+    this.halo = null;
+    const p = this.g.player;
+    p.setAngle(0);
+    if (!saved) return this.g.backToCheckpoint();
+    p.respawn(this.safe.x, this.safe.y);
+    p.health = Math.max(1, Math.ceil(p.maxHealth / 2));
+    this.g.sfx('checkpoint');
+    this.g.fx('heal', p.x, p.y - 20);
+    this.g.followHero();
+  }
+
+  private lying(around: { f: Friend; at: Pos }[]): void {
+    const p = this.g.player;
+    if (this.downAt) {
+      const left = DOWN_MS - (Date.now() - this.downAt);
+      this.m.notice = `HOLD ON! A FRIEND CAN PICK YOU UP: ${Math.max(0, Math.ceil(left / 1000))}`;
+      const hope = around.some((a) => !a.at.down && !a.at.dead);
+      if (Date.now() - this.downAt > 700 && (!hope || left <= 0)) {
+        if (!hope) this.breather();
+        this.up(false);
+      }
+      return;
+    }
+    if (!p.alive) return;
+    if (p.onGround && '#ID='.includes(this.g.cellAt(p.x, p.y + 4)) && (p.waterDepth === null || p.waterDepth <= 0)) this.safe = { x: p.x, y: p.y };
+    const hurt = around.find((a) => a.at.down && Math.abs(a.at.x - p.x) < PICK_UP_PX && Math.abs(a.at.y - p.y) < 44);
+    if (!hurt) {
+      this.helping.id = '';
+      return;
+    }
+    const now = Date.now();
+    if (this.helping.id !== hurt.f.id) {
+      this.helping = { id: hurt.f.id, since: now };
+      this.g.sfx('potion');
+    }
+    if (Math.random() < 0.3) this.g.fx('heal', hurt.at.x, hurt.at.y - 14);
+    if (now - this.helping.since < PICK_UP_MS) return;
+    this.helping = { id: hurt.f.id, since: now + 1500 };
+    this.saves++;
+    this.party.act({ k: 'save', to: hurt.f.id });
+    this.g.sfx('checkpoint');
+    this.g.toast(`YOU PICKED ${nameOf(hurt.f)} UP!`, true);
+  }
+
+  // ------------------------------------------------------------------ the last door
+  /** Nobody leaves without the others, unless they take for ever. */
+  touchDoor(): void {
+    if (this.atDoor) return;
+    this.atDoor = true;
+    this.doorAt ||= Date.now();
+    this.party.act({ k: 'exit' });
+  }
+
+  private door(): void {
+    if (!this.doorAt || this.g.levelDone) return;
+    const missing = this.party.friends.filter((f) => f.way !== 'gone' && f.status.phase !== 'done' && !this.home.has(f.id));
+    const left = DOOR_MS - (Date.now() - this.doorAt);
+    if ((this.atDoor && !missing.length) || left <= 0) return this.g.finishTogether();
+
+    this.m.notice = this.atDoor ? `WAITING FOR ${missing.map(nameOf).join(' AND ')}: ${Math.ceil(left / 1000)}` : `GET TO THE DOOR! ${Math.ceil(left / 1000)}`;
+  }
+
+  // ------------------------------------------------------------------ every frame
+  update(dt: number): void {
+    if (this.g.levelDone) return;
+    const around = this.around();
+    // (a copy: some of them leave while we are looking)
+    for (const o of [...this.g.foeList()]) this.step(o, dt, around);
+    this.target = null;
+    this.m.notice = '';
+    this.lying(around);
+    this.door();
+    const now = Date.now();
+    if (now - this.sentAt >= SEND_MS) {
+      this.sentAt = now;
+      this.send(now);
+    }
+    if (now - this.syncAt > SYNC_MS) {
+      this.syncAt = now;
+      this.party.act({ k: 'took', ids: [...this.g.takenIds], flags: [...this.flags] });
+      // in case somebody missed it, or has just come back
+      if (this.g.bossActive) this.party.act({ k: 'boss' });
+      if (this.atDoor) this.party.act({ k: 'exit' });
+    }
+  }
+
+  private send(now: number): void {
+    const p = this.g.player;
+    const out: number[][] = [];
+    for (const e of this.g.foeList()) {
+      if (e.dead || !e.body || e.entityId === undefined || !this.mine(e) || out.length >= 40) continue;
+      const boss = e instanceof Boss;
+      if (!boss && Math.abs(e.x - p.x) > 700) continue;
+      out.push(packFoe({
+        t: now, run: this.m.run, dead: false, id: e.entityId, seq: this.owner.get(e.entityId)!.seq, x: e.x, y: e.y, vx: e.body.velocity.x, vy: e.body.velocity.y,
+        frame: Number(e.frame.name) || 0, tint: e.tintTopLeft & 0xffffff, fill: e.tintFill, left: e.flipX, shown: e.visible, ghostly: e.intangible, tame: e.cfg.contact <= 0, hp: Math.max(0, e.hp), angle: e.angle, pose: boss ? e.pose() : [],
+      }));
+    }
+    if (out.length) this.party.foes(out, now);
+  }
+
+  /** Where the party starts the boss fight: side by side. */
+  get arenaStep(): number {
+    return (this.party.myself?.n ?? 0) * TILE * 1.5;
+  }
+}

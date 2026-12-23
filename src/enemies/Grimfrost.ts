@@ -29,6 +29,8 @@ export interface GrimfrostHost extends BossHost {
 
 type Mode = 'idle' | 'roar' | 'walk' | 'windup' | 'slam' | 'throw' | 'curl' | 'roll' | 'dizzy' | 'inhale' | 'breath' | 'leap' | 'crash' | 'falling';
 
+const MODES: readonly Mode[] = ['idle', 'roar', 'walk', 'windup', 'slam', 'throw', 'curl', 'roll', 'dizzy', 'inhale', 'breath', 'leap', 'crash', 'falling'];
+
 /** The frost reaches this far, and this high: a plank is safe. */
 const BREATH_LENGTH = 215;
 const BREATH_HEIGHT = 44;
@@ -85,9 +87,7 @@ export class Grimfrost extends Boss {
   }
 
   takeHit(damage: number, dir: number, _knock: number, tag: string): boolean {
-    if (!this.awake || this.dead || this.mode === 'roar' || this.mode === 'leap' || this.mode === 'crash' || this.mode === 'falling') return false;
-    // packed in snow, blows glance off
-    if (this.mode === 'roll') return false;
+    if (!this.awake || this.dead || this.guarded) return false;
     const hit = Enemy.prototype.takeHit.call(this, this.mode === 'dizzy' ? damage * 2 : damage, dir, 0, tag);
     if (hit && !this.dead && this.phase < 3 && this.hp <= this.phaseFloor) {
       // no burst of damage can skip a phase
@@ -114,6 +114,62 @@ export class Grimfrost extends Boss {
       this.go('leap', 900);
       this.hint('p3', 'THAT FLOOR DOES NOT SOUND VERY SOLID...');
     }
+  }
+
+  /** Roaring, in the air, or packed in snow: blows glance off. */
+  get guarded(): boolean {
+    return ['roar', 'leap', 'crash', 'falling', 'roll'].includes(this.mode);
+  }
+
+  pose(): number[] {
+    return [MODES.indexOf(this.mode), this.ball?.angle ?? 0, this.phase, this.facing];
+  }
+
+  /** Somebody else runs him: show the snowball, the stars and the frost, and let them hurt whoever is here. */
+  mirror([m, spin = 0, phase = 1, facing = 1]: number[]): void {
+    const mode = MODES[m];
+    if (!mode) return;
+    const now = this.scene.time.now;
+    this.facing = facing < 0 ? -1 : 1;
+    if (phase !== this.phase && phase >= 1 && phase <= 3) {
+      this.phase = phase;
+      this.phaseFloor = phase === 2 ? Math.ceil(this.look.hp / 3) : 0;
+      if (phase === 2) this.hint('p2', 'FROST BREATH! GET BEHIND HIM OR UP HIGH');
+      if (phase === 3) this.hint('p3', 'THAT FLOOR DOES NOT SOUND VERY SOLID...');
+    }
+    if (mode !== this.mode) {
+      this.tidy();
+      this.mode = mode;
+      if (mode === 'windup') this.hint('slam', 'ARMS UP? STOMP COMING! JUMP THE WAVES');
+      if (mode === 'curl') this.hint('roll', 'HE IS GOING TO ROLL! JUMP OVER HIM');
+      if (mode === 'dizzy') {
+        this.stars = [0, 1, 2, 3].map(() => this.scene.add.image(this.x, this.y - 90, 'star').setScale(0.8).setDepth(DEPTH.enemies + 2));
+        this.hint('dizzy', 'HE IS DIZZY! EVERY HIT COUNTS DOUBLE');
+      }
+      if (mode === 'roll') {
+        this.body.setSize(52, 48).setOffset(20, 47);
+        this.ball = this.scene.add.image(this.x, this.y - 34, 'trollball').setDepth(DEPTH.enemies + 1).setScale(0.85);
+      }
+      this.breathTick = 0;
+    }
+    // somebody who dropped out for a moment may have missed the floor going
+    if (mode === 'falling' || (phase === 3 && mode !== 'leap' && mode !== 'crash')) this.host.breakFloor();
+    if (mode === 'inhale') this.gust();
+    if (mode === 'roll') this.ball?.setPosition(this.x, this.y - 32).setAngle(spin);
+    if (mode === 'dizzy') this.circle(now);
+    if (mode === 'breath') this.breathe(now, 16);
+  }
+
+  private gust(): void {
+    const reach = Phaser.Math.Between(60, BREATH_LENGTH);
+    this.host.fx('inhale', this.x + this.facing * reach, this.y - Phaser.Math.Between(6, 60), this.facing > 0);
+  }
+
+  private circle(now: number): void {
+    this.stars.forEach((s, i) => {
+      const a = now / 260 + (i / this.stars.length) * Math.PI * 2;
+      s.setPosition(this.x + 6 + Math.cos(a) * 26, this.y - 90 + Math.sin(a) * 6).setDepth(DEPTH.enemies + (Math.sin(a) > 0 ? 2 : 0));
+    });
   }
 
   /** Put away anything left over from the move he was in. */
@@ -163,10 +219,7 @@ export class Grimfrost extends Boss {
       case 'dizzy':
         this.body.setVelocityX(0);
         this.setAngle(Math.sin(now / 160) * 5);
-        this.stars.forEach((s, i) => {
-          const a = now / 260 + (i / this.stars.length) * Math.PI * 2;
-          s.setPosition(this.x + 6 + Math.cos(a) * 26, this.y - 90 + Math.sin(a) * 6).setDepth(DEPTH.enemies + (Math.sin(a) > 0 ? 2 : 0));
-        });
+        this.circle(now);
         if (this.modeUntil - now < 450) this.setTint(Math.floor(now / 90) % 2 ? 0xffffff : this.look.deathTint);
         if (!busy) {
           this.tidy();
@@ -178,8 +231,7 @@ export class Grimfrost extends Boss {
         this.body.setVelocityX(0);
         this.setTint(Math.floor(now / 90) % 2 ? 0x9fe8ff : 0xffffff);
         // the air rushes in towards him
-        const reach = Phaser.Math.Between(60, BREATH_LENGTH);
-        this.host.fx('inhale', this.x + this.facing * reach, this.y - Phaser.Math.Between(6, 60), this.facing > 0);
+        this.gust();
         if (!busy) {
           this.clearTint();
           this.go('breath', this.phase === 3 ? 1500 : 1250);
@@ -354,11 +406,13 @@ export class Grimfrost extends Boss {
     void dtMs;
     const mouth = this.x + this.facing * 26;
     for (let i = 0; i < 2; i++) this.host.fx('frost', mouth, this.y - 30, this.facing < 0);
-    const p = this.host.player;
+    // (each screen looks after its own hero here)
+    const p = this.host.here ?? this.host.player;
     const ahead = (p.x - mouth) * this.facing;
     if (now > this.breathTick && ahead > -10 && ahead < BREATH_LENGTH && p.y > this.y - BREATH_HEIGHT) {
       this.breathTick = now + 200;
-      this.host.hurtPlayer(1, this.x);
+      if (this.host.hurtHere) this.host.hurtHere(1, this.x);
+      else this.host.hurtPlayer(1, this.x);
     }
   }
 

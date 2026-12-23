@@ -9,7 +9,7 @@ import { addPanel } from '../art/textures';
 import { audio } from '../audio/Audio';
 import { levelDef, LEVELS } from '../levels';
 import { Party, type Friend } from '../net/party';
-import type { Act } from '../net/wire';
+import { TEAM_LEVELS, type Act } from '../net/wire';
 import { Controls } from '../systems/controls';
 import { nameOf, PARTY_COLOURS } from '../systems/Mates';
 import { settings } from '../systems/settings';
@@ -70,6 +70,10 @@ export class PartyResultScene extends Phaser.Scene {
     if (p.status.won) audio.sfx('victory');
   }
 
+  private get team(): boolean {
+    return Party.current?.room?.mode === 'team';
+  }
+
   private row(i: number, f: Friend, place: string): void {
     const c = this.add.container(0, ROW_Y[i]);
     this.rows.push(c);
@@ -77,7 +81,7 @@ export class PartyResultScene extends Phaser.Scene {
     const colour = PARTY_COLOURS[f.n];
     const s = f.status;
     const home = s.phase === 'done' && s.won;
-    c.add(text(this, 92, -8, home ? place : s.phase === 'done' ? '-' : '...', { font: i === 0 && home ? 'gold' : 'white', scale: 2, align: 'center' }));
+    c.add(text(this, 92, -8, this.team ? '' : home ? place : s.phase === 'done' ? '-' : '...', { font: i === 0 && home ? 'gold' : 'white', scale: 2, align: 'center' }));
     c.add(this.add.rectangle(146, 0, 46, 50, ACCENT[f.hero]).setStrokeStyle(1, colour));
     c.add(this.add.image(146, 2, `portrait-${f.hero}`).setScale(0.5).setCrop(0, 0, 80, 92));
     const sprite = this.add.sprite(200, 26, `hero-${f.hero}`).setOrigin(0.5, 1);
@@ -85,9 +89,9 @@ export class PartyResultScene extends Phaser.Scene {
     c.add(sprite.play(`${f.hero}-${anim}`));
     c.add(text(this, 236, -18, nameOf(f), { scale: 1.5 }).setTint(colour));
     if (s.phase === 'done') {
-      c.add(text(this, 540, -18, s.won ? formatTime(s.ms) : 'GAVE UP', { font: s.won ? 'gold' : 'white', scale: 2, align: 'right' }));
-      c.add(text(this, 236, 4, `${s.kills} ${s.kills === 1 ? 'ENEMY' : 'ENEMIES'}   ${s.coins} ${s.coins === 1 ? 'COIN' : 'COINS'}   ${s.falls} ${s.falls === 1 ? 'FALL' : 'FALLS'}`));
-      if (home && i === 0) this.tweens.add({ targets: sprite, y: 18, yoyo: true, repeat: -1, duration: 260, ease: 'Quad.easeOut' });
+      c.add(text(this, 540, -18, s.won ? (this.team ? 'MADE IT!' : formatTime(s.ms)) : 'GAVE UP', { font: s.won ? 'gold' : 'white', scale: 2, align: 'right' }));
+      c.add(text(this, 236, 4, `${s.kills} ${s.kills === 1 ? 'ENEMY' : 'ENEMIES'}   ${this.team ? `${s.saves} ${s.saves === 1 ? 'FRIEND' : 'FRIENDS'} SAVED` : `${s.coins} ${s.coins === 1 ? 'COIN' : 'COINS'}`}   ${s.falls} ${s.falls === 1 ? 'FALL' : 'FALLS'}`));
+      if (home && (i === 0 || this.team)) this.tweens.add({ targets: sprite, y: 18, yoyo: true, repeat: -1, duration: 260, ease: 'Quad.easeOut' });
     } else {
       c.add(this.add.rectangle(236, 8, 304, 7, 0x0b0d26).setOrigin(0, 0.5).setStrokeStyle(1, colour, 0.8));
       const bar = this.add.rectangle(237, 8, 0, 5, colour).setOrigin(0, 0.5);
@@ -99,7 +103,7 @@ export class PartyResultScene extends Phaser.Scene {
 
   private show(p: Party): void {
     const all = p.everyone;
-    const order = p.order;
+    const order = this.team ? all.map((f) => f.id) : p.order;
     const sig = JSON.stringify([order, all.map((f) => [f.status.phase, f.way === 'gone', f.status.ms * (f.status.phase === 'done' ? 1 : 0)])]);
     if (sig !== this.drawn) {
       if (this.drawn) audio.sfx('coin');
@@ -110,7 +114,8 @@ export class PartyResultScene extends Phaser.Scene {
       this.rowOf.clear();
       order.forEach((id, i) => this.row(i, all.find((f) => f.id === id)!, PLACE[i]));
       const mine = order.indexOf(p.me);
-      this.title.setText(!p.status.won ? 'NEXT TIME!' : p.allDone ? (mine === 0 ? 'YOU WIN!' : `${PLACE[mine]} PLACE!`) : 'YOU MADE IT!');
+      if (this.team) this.title.setText(p.status.won ? `DONE IN ${formatTime(p.status.ms)}!` : 'NEXT TIME!');
+      else this.title.setText(!p.status.won ? 'NEXT TIME!' : p.allDone ? (mine === 0 ? 'YOU WIN!' : `${PLACE[mine]} PLACE!`) : 'YOU MADE IT!');
     }
     for (const f of all) {
       const b = this.bars.get(f.id);
@@ -130,8 +135,8 @@ export class PartyResultScene extends Phaser.Scene {
     const level = p.room!.level;
     const items: MenuItem[] = [];
     if (what === 'host') {
-      if (level < Math.min(settings().unlocked, LEVELS.length)) items.push({ label: `NEXT: ${levelDef(level + 1).name}`, onSelect: () => p.start(level + 1) });
-      items.push({ label: 'RACE AGAIN', onSelect: () => p.start(level) }, { label: 'BACK TO THE LOBBY', onSelect: () => p.backToLobby() });
+      if (level < Math.min(settings().unlocked, LEVELS.length)) items.push({ label: `${this.team && !TEAM_LEVELS.includes(level + 1) ? 'RACE' : 'NEXT'}: ${levelDef(level + 1).name}`, onSelect: () => p.start(level + 1) });
+      items.push({ label: this.team ? 'PLAY IT AGAIN' : 'RACE AGAIN', onSelect: () => p.start(level) }, { label: 'BACK TO THE LOBBY', onSelect: () => p.backToLobby() });
     }
     items.push({ label: 'LEAVE THE PARTY', onSelect: () => this.exit() });
     this.menu = new Menu(this, 430, items.length > 1 ? 274 : 306, items, { gap: 19 });

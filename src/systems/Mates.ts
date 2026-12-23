@@ -14,6 +14,7 @@ import { MOMENTS, VOICES } from '../story/voices';
 import { SHOUTS, SHOUT_KINDS } from '../story/shouts';
 import { text } from '../ui/text';
 import { speechBubble } from '../ui/bubble';
+import { Coop } from './Coop';
 
 /** One colour for each place in the party: name tags, markers, the race strip. */
 export const PARTY_COLOURS = [0x8df08a, 0x7fe3ff, 0xff9ad2] as const;
@@ -29,7 +30,7 @@ const MOST_SHOTS = 40;
 interface Ghost {
   sprite: Phaser.GameObjects.Sprite;
   tag: Phaser.GameObjects.Container;
-  tagText: Phaser.GameObjects.BitmapText;
+  health: Phaser.GameObjects.Rectangle;
   label: string;
   hero: HeroId;
   n: number;
@@ -50,6 +51,10 @@ const SHOT_LOOK: Record<ShotKind, { texture: string; anim?: string; ms: number; 
 
 export class Mates {
   readonly run: number;
+  /** side by side against the same enemies; null in a race */
+  readonly coop: Coop | null;
+  /** something everybody should know just now */
+  notice = '';
   /** when the count reaches GO, by this device's clock; 0 until everybody has loaded */
   goAt = 0;
   /** the shout buttons are showing */
@@ -73,6 +78,7 @@ export class Mates {
     this.run = party.room!.run;
     // the others may be away already: a reload, or a phone that took its time
     this.late = party.room!.go;
+    this.coop = party.room!.mode === 'team' ? new Coop(g, this) : null;
   }
 
   create(): void {
@@ -81,12 +87,14 @@ export class Mates {
     this.to = (L.entities.find((e) => e.type === 'exit')?.x ?? L.width) * 16;
     this.g.player.on(Phaser.Animations.Events.ANIMATION_START, () => this.n++);
     this.party.onAct = (id, a) => this.acted(id, a);
-    this.party.status = { run: this.run, phase: 'lobby', won: false, ms: 0, falls: 0, coins: 0, kills: 0, at: 0 };
+    this.party.status = { run: this.run, phase: 'lobby', won: false, ms: 0, falls: 0, coins: 0, kills: 0, saves: 0, at: 0 };
+    this.coop?.create();
     this.party.tell({ phase: 'load' });
   }
 
   destroy(): void {
     this.party.onAct = null;
+    this.coop?.destroy();
     this.ghosts.clear();
     this.shots = [];
   }
@@ -126,7 +134,7 @@ export class Mates {
   done(won: boolean): void {
     const g = this.g;
     if (won) this.best = 1;
-    this.party.tell({ phase: 'done', won, ms: this.clock, falls: g.deaths, coins: g.coins, kills: g.kills, at: this.best });
+    this.party.tell({ phase: 'done', won, ms: this.clock, falls: g.deaths, coins: g.coins, kills: g.kills, saves: this.coop?.saves ?? 0, at: this.best });
   }
 
   // ------------------------------------------------------------------ every frame
@@ -143,13 +151,13 @@ export class Mates {
     const g = this.g;
     const p = g.player;
     if (p.alive) this.best = Math.max(this.best, Phaser.Math.Clamp((p.x - this.from) / (this.to - this.from), 0, 0.99));
-    this.party.status = { ...this.party.status, ms: this.clock, falls: g.deaths, coins: g.coins, kills: g.kills, at: this.best };
+    this.party.status = { ...this.party.status, ms: this.clock, falls: g.deaths, coins: g.coins, kills: g.kills, saves: this.coop?.saves ?? 0, at: this.best };
     if (now - this.sentAt >= SEND_MS) {
       this.sentAt = now;
       const key = p.anims.currentAnim?.key ?? '';
       this.party.move({
         t: now, x: p.x, y: p.y, vx: p.body.velocity.x, vy: p.body.velocity.y, hero: p.def.id, anim: (key.slice(key.indexOf('-') + 1) || 'idle') as HeroAnim,
-        n: this.n, left: p.facing < 0, dead: !p.alive, riding: p.riding, busy: g.menuOpen, run: this.run, at: this.best,
+        n: this.n, left: p.facing < 0, dead: !p.alive, riding: p.riding, busy: g.menuOpen, down: !!this.coop?.down, hp: Phaser.Math.Clamp(p.health / p.maxHealth, 0, 1), run: this.run, at: this.best,
       });
     }
     const friends = this.party.friends;
@@ -187,10 +195,11 @@ export class Mates {
     }
     gh.shown = true;
     const away = now - track!.heardAt > AWAY_MS;
-    s.setVisible(true).setPosition(at.x, at.y).setFlipX(at.left).setAlpha(away || at.busy ? 0.45 : 0.92);
-    const label = nameOf(f) + (away ? ' (AWAY)' : at.busy ? ' (MENU)' : '');
+    s.setVisible(true).setPosition(at.x, at.y).setAngle(at.down ? (at.left ? 80 : -80) : 0).setFlipX(at.left).setAlpha(away || at.busy ? 0.45 : 0.92);
+    const label = nameOf(f) + (at.down ? ': HELP!' : away ? ' (AWAY)' : at.busy ? ' (MENU)' : '');
     if (label !== gh.label) this.relabel(gh, f, label);
-    gh.tag.setPosition(Math.round(at.x), Math.round(at.y - 56)).setVisible(!gh.bubble && !at.dead);
+    gh.tag.setPosition(Math.round(at.x), Math.round(at.y - (at.down ? 34 : 56))).setVisible(!gh.bubble && (at.down || !at.dead));
+    gh.health.setVisible(!!this.coop && !at.down).setSize(Math.max(1, Math.round(24 * at.hp)), 2).setFillStyle(at.hp > 0.35 ? 0x8df08a : 0xff5a5a);
     gh.bubble?.setPosition(Math.round(at.x), Math.round(at.y));
   }
 
@@ -199,6 +208,7 @@ export class Mates {
     const name = nameOf(f);
     if (f.status.phase === 'done' && !this.finished.has(f.id)) {
       this.finished.add(f.id);
+      if (this.coop && f.status.won) return;
       this.g.toast(f.status.won ? `${name} IS HOME!` : `${name} GAVE UP`);
       if (f.status.won) this.g.sfx('cheer');
     }
@@ -212,19 +222,18 @@ export class Mates {
   private make(f: Friend): Ghost {
     const g = this.g;
     const sprite = g.add.sprite(0, 0, `hero-${f.hero}`, 0).setOrigin(0.5, 1).setDepth(DEPTH.player - 1);
-    const tagText = text(g, 0, 0, '', { align: 'center' });
     const tag = g.add.container(0, 0).setDepth(DEPTH.decorFront + 5);
-    const gh: Ghost = { sprite, tag, tagText, label: '', hero: f.hero, n: -1, anim: null, bubble: null, shown: false };
+    const gh: Ghost = { sprite, tag, health: g.add.rectangle(-12, 12, 24, 2, 0x8df08a).setOrigin(0, 0.5), label: '', hero: f.hero, n: -1, anim: null, bubble: null, shown: false };
     this.relabel(gh, f, nameOf(f));
     return gh;
   }
 
   private relabel(gh: Ghost, f: Friend, label: string): void {
     gh.label = label;
+    gh.tag.remove(gh.health);
     gh.tag.removeAll(true);
     const t = text(this.g, 0, 1, label, { align: 'center' }).setTint(PARTY_COLOURS[f.n]);
-    gh.tagText = t;
-    gh.tag.add([this.g.add.rectangle(0, 4, t.width + 6, 11, 0x0b0d26, 0.88), t]);
+    gh.tag.add([this.g.add.rectangle(0, 4, t.width + 6, 11, 0x0b0d26, 0.88), t, gh.health]);
   }
 
   private hide(gh: Ghost): void {
@@ -288,6 +297,7 @@ export class Mates {
       this.shots.push({ s, vx: a.vx, vy: a.vy, until: Date.now() + look.ms, falls: !!look.falls, through: !!look.through });
       return;
     }
+    if (a.k !== 'shout' && a.k !== 'bark') return this.coop?.acted(id, a);
     const line = a.k === 'shout' ? SHOUTS[a.hero][SHOUT_KINDS[a.m]][a.i] : VOICES[a.hero][MOMENTS[a.m]][a.i];
     if (!line) return;
     const seen = gh?.shown && g.cameras.main.worldView.contains(gh.sprite.x, gh.sprite.y - 20);

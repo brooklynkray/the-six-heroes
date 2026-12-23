@@ -1,5 +1,5 @@
 // Friends in separate browsers, playing together for real.
-//   npx vite --port 5190 &   node tools/party.mjs [race|three|relay|trouble]   SHOTS=<folder> for pictures, BASE=<url> to test another copy
+//   npx vite --port 5190 &   node tools/party.mjs [race|team|boss|awkward|three|relay|touch|trouble]   SHOTS=<folder> for pictures, BASE=<url> to test another copy
 import { chromium } from 'playwright-core';
 const BASE = process.env.BASE ?? 'http://localhost:5190/', SHOTS = process.env.SHOTS, want = process.argv[2];
 let bad = 0;
@@ -41,7 +41,8 @@ async function meet(names, opts = {}) {
   for (const p of people) await until(p, (n) => window.__party()?.everyone.length === n, names.length);
   return people;
 }
-async function start(people) {
+async function start(people, mode = 'race') {
+  await people[0].evaluate((m) => window.__party().pickMode(m), mode);
   for (const p of people.slice(1)) { await p.waitForTimeout(200); await key(p, 'Enter'); }
   await until(people[0], () => window.__party().friends.every((f) => f.ready));
   await people[0].waitForTimeout(300);
@@ -50,7 +51,63 @@ async function start(people) {
 }
 const going = (p) => until(p, () => { const m = window.__game.scene.getScene('game').mates; return m && !m.holding; });
 const win = (p) => g(p, '(s) => { const e = s.level.entities.find((e) => e.type === "exit"); s.finish(true); return e.x; }');
+/** put a hero down somewhere */
+const put = (p, x, y) => g(p, '(s, pa, a) => { s.player.body.reset(a[0], a[1]); s.player.setPosition(a[0], a[1]); }', [x, y]);
+const foe = (p, id) => g(p, '(s, pa, id) => { const e = s.foeList().find((e) => e.entityId === id); return e && { x: e.x, y: e.y, hp: e.hp, dead: e.dead, mine: s.mates.coop.mine(e) }; }', id);
+const safe = (p, on = true) => g(p, '(s, pa, on) => { const P = s.player; if (on) P.hurt = () => false; else delete P.hurt; P.invulnUntil = 0; }', on);
 const jobs = {
+  async team() {
+    const [a, c] = await meet([['ALPHA', 'brooklyn'], ['BRAVO', 'sofia']]);
+    await a.waitForTimeout(400); await shot(a, 'team-lobby'); await shot(c, 'team-lobby-guest');
+    await start([a, c], 'team'); ok('both set off', (await going(a)) && (await going(c))); await safe(a); await safe(c);
+    const pick = await g(a, `(s) => { const e = s.foeList().find((e) => e.cfg.texture === 'skeleton'); return { id: e.entityId, x: e.x, y: e.y, hp: e.hp }; }`);
+    await put(a, pick.x - 90, pick.y); await put(c, pick.x - 60, pick.y); await a.waitForTimeout(1500);
+    const [e1, e2] = await Promise.all([foe(a, pick.id), foe(c, pick.id)]);
+    ok('the same enemy, in the same place, on both screens', Math.hypot(e1.x - e2.x, e1.y - e2.y) < 12, `${Math.hypot(e1.x - e2.x, e1.y - e2.y).toFixed(1)} px apart`);
+    ok('one of us runs it', e1.mine !== e2.mine, JSON.stringify([e1.mine, e2.mine])); await shot(a, 'team-fight-a'); await shot(c, 'team-fight-c');
+    const strike = (p, n) => g(p, `(s, pa, a) => s.strike(s.foeList().find((e) => e.entityId === a[0]), a[1], 1, 0, 'test' + Math.random())`, [pick.id, n]);
+    await strike(a, 1); await a.waitForTimeout(400); await strike(c, 1); await a.waitForTimeout(500);
+    const hp = [(await foe(a, pick.id))?.hp, (await foe(c, pick.id))?.hp]; ok('both our blows hurt it', hp[0] === pick.hp - 2 && hp[1] === pick.hp - 2, hp.join());
+    const k0 = await Promise.all([a, c].map((p) => g(p, '(s) => s.kills'))); const last = e1.mine ? c : a; await strike(last, 9); await a.waitForTimeout(600);
+    ok('beaten for both', (await Promise.all([a, c].map((p) => g(p, '(s, pa, id) => s.takenIds.has(id)', pick.id)))).every(Boolean));
+    const k1 = await Promise.all([a, c].map((p) => g(p, '(s) => s.kills'))); ok('and counted once, for whoever landed the last blow', k1[0] + k1[1] - k0[0] - k0[1] === 1 && (last === a ? k1[0] > k0[0] : k1[1] > k0[1]), JSON.stringify([k0, k1]));
+    // an enemy changes hands as we part
+    const far = await g(a, `(s, pa, x) => { const e = s.foeList().filter((e) => e.x > x + 900 && !e.flying && !['frostling'].includes(e.cfg.texture))[0]; return { id: e.entityId, x: e.x, y: e.y }; }`, pick.x);
+    await put(c, far.x - 120, far.y); ok('whoever is near takes over', await until(c, (id) => { const s = window.__game.scene.getScene('game'); const e = s.foeList().find((e) => e.entityId === id); return !!e && s.mates.coop.mine(e); }, far.id, 5000)); await c.waitForTimeout(800);
+    ok('and only one does', !(await foe(a, far.id))?.mine);
+    // things to collect, gates and checkpoints
+    const core = await g(c, `(s) => { const i = s.pickups.getChildren().filter((o) => o.kind === 'core')[0]; const id = i.entityId; s.collect(i); return id; }`);
+    ok('a find counts for both', await until(a, (id) => { const s = window.__game.scene.getScene('game'); return s.takenIds.has(id) && s.cores === 1; }, core, 3000));
+    await g(c, '(s) => { const f = s.checkpoints[1]; s.player.body.reset(f.x, f.y); }'); ok('so does a checkpoint', await until(a, () => window.__game.scene.getScene('game').checkpoints[1].on, null, 3000));
+    await g(c, `(s) => { s.cores = s.coresTotal; s.gateToastAt = 0; s.tryOpenGate(s.gates.find((o) => !o.boss)); }`); ok('and a gate', await until(a, () => window.__game.scene.getScene('game').gates.find((o) => !o.boss).open, null, 3000));
+    // going down, and being picked up
+    const spot = await g(a, '(s) => { const f = s.checkpoints[0]; return [f.x, f.y]; }'); await put(a, spot[0] - 150, spot[1]); await put(c, ...spot); await c.waitForTimeout(700);
+    await g(c, '(s) => { s.player.die(); s.playerDied(); }'); await a.waitForTimeout(1300); await shot(a, 'down-a'); await shot(c, 'down-c');
+    ok('a fallen hero waits for help', await g(c, '(s) => s.mates.coop.down') && !(await g(c, '(s) => s.player.alive')));
+    await put(a, spot[0] - 10, spot[1]); ok('and is picked up', await until(c, () => window.__game.scene.getScene('game').player.alive, null, 5000)); ok('right there', Math.abs((await g(c, '(s) => s.player.x')) - spot[0]) < 40);
+    await a.waitForTimeout(300); await shot(a, 'picked-up'); ok('which is remembered', (await g(a, '(s) => s.mates.coop.saves')) === 1);
+    await put(a, spot[0] - 900, spot[1]); await safe(a); await g(a, '(s) => { s.player.die(); s.playerDied(); }'); await g(c, '(s) => { s.player.die(); s.playerDied(); }');
+    ok('if everybody falls, everybody starts again', await until(a, () => window.__game.scene.getScene('game').player.alive, null, 6000) && await until(c, () => window.__game.scene.getScene('game').player.alive, null, 6000));
+  },
+  async boss() {
+    const [a, c] = await meet([['ALPHA', 'brooklyn'], ['BRAVO', 'sofia']]); await start([a, c], 'team'); await going(a); await going(c); await safe(a); await safe(c);
+    await g(a, '(s) => { s.player.body.reset(s.bossTriggerX + 30, s.level.layout.floor * 16); }');
+    ok('everybody is brought to the boss', await until(c, () => { const s = window.__game.scene.getScene('game'); return s.bossActive && s.player.x > s.arena.left; }));
+    for (const p of [a, c]) await until(p, () => window.__game.scene.getScene('game').boss.awake);
+    const h = await Promise.all([a, c].map((p) => g(p, '(s) => [s.boss.cfg.hp, s.theme.boss.hp]'))); ok('he is tougher for two', h[0][0] > h[0][1] && h[0][0] === h[1][0], JSON.stringify(h));
+    const poses = [new Set(), new Set()]; let worst = 0;
+    for (let i = 0; i < 24; i++) { const r = await Promise.all([a, c].map((p) => g(p, '(s) => [s.boss.mode, s.boss.x, s.hazards.getLength()]'))); r.forEach((x, j) => poses[j].add(x[0])); if (r[0][0] === 'walk' && r[1][0] === 'walk') worst = Math.max(worst, Math.abs(r[0][1] - r[1][1])); if (i === 12) { await shot(a, 'boss-a'); await shot(c, 'boss-c'); } await a.waitForTimeout(400); }
+    ok('we see the same fight', poses[0].size > 2 && [...poses[0]].filter((m) => poses[1].has(m)).length >= 3 && worst < 40, `${[...poses[0]].join('/')} | ${[...poses[1]].join('/')} | ${worst.toFixed(0)} px`);
+    const bash = async (p, to) => { for (let i = 0; i < 90; i++) { if (await g(p, `(s, pa, to) => { if (s.boss.dead || s.boss.hp <= to) return true; s.strike(s.boss, 2, 1, 0, 't' + Math.random()); return false; }`, to)) return true; await p.waitForTimeout(110); } return false; };
+    await bash(c, h[0][0] / 3); ok('the floor goes for both', await until(a, () => window.__game.scene.getScene('game').floorGone, null, 12000) && await until(c, () => window.__game.scene.getScene('game').floorGone, null, 12000));
+    await a.waitForTimeout(2200); await shot(a, 'cavern-a'); await shot(c, 'cavern-c');
+    ok('and we land in the same place', (await g(a, '(s) => s.arena.floor')) === (await g(c, '(s) => s.arena.floor')) && (await g(c, '(s) => s.player.y <= s.arena.floor + 1')));
+    await Promise.all([bash(c, 0), bash(a, 0)]); ok('beaten together', await until(a, () => window.__game.scene.getScene('game').boss.dead, null, 8000) && await until(c, () => window.__game.scene.getScene('game').boss.dead, null, 8000));
+    for (const p of [a, c]) await until(p, () => window.__game.scene.getScene('game').exit?.body.enable); await a.waitForTimeout(1200);
+    const door = (p) => g(p, '(s) => { s.player.body.reset(s.exit.x, s.arena.floor); }'); await door(a); await a.waitForTimeout(700); await shot(a, 'door');
+    ok('the door waits for both', (await g(a, '(s) => !s.levelDone && /WAITING/.test(s.mates.notice)')) && (await g(c, '(s) => /DOOR/.test(s.mates.notice)'))); await door(c);
+    ok('we finish together', await scene(a, 'party-result') && await scene(c, 'party-result')); await until(a, () => window.__party().allDone); await a.waitForTimeout(700); await shot(a, 'team-result');
+  },
   async race() {
     const [a, c] = await meet([['ALPHA', 'brooklyn'], ['BRAVO', 'brooklyn']]);
     ok('friend joins by link', (await c.evaluate(() => window.__party().everyone.map((f) => f.name).join())) === 'ALPHA,BRAVO');
@@ -113,6 +170,20 @@ const jobs = {
     ok('back to the lobby together', await scene(a, 'party') && await scene(c, 'party'));
     await c.waitForTimeout(400); await key(c, 'Escape');
     ok('leaving frees the seat', await until(a, () => window.__party().everyone.length === 1));
+  },
+  async awkward() {
+    const relay = process.argv[3] === 'relay';
+    const [a, c] = await meet([['ALPHA', 'brooklyn'], ['BRAVO', 'sofia']], { relay }); await start([a, c], 'team'); await going(a); await going(c); await safe(a);
+    const sk = await g(a, `(s) => { const e = s.foeList().find((e) => e.cfg.texture === 'skeleton'); return { id: e.entityId, x: e.x, y: e.y }; }`);
+    await put(a, sk.x - 110, sk.y); await until(a, (id) => { const s = window.__game.scene.getScene('game'); return s.mates.coop.mine(s.foeList().find((e) => e.entityId === id)); }, sk.id, 4000); await a.waitForTimeout(300);
+    await put(c, sk.x - 32, sk.y); const h0 = await g(c, '(s) => { s.player.invulnUntil = 0; return s.player.health; }'); const mine = (await foe(a, sk.id)).mine;
+    ok('an enemy one of us runs can hurt the other', await until(c, (h) => window.__game.scene.getScene('game').player.health < h, h0, 9000), `run by ${mine ? 'the friend' : 'me'}`);
+    await safe(c); await g(a, '(s) => { s.player.body.reset(s.bossTriggerX + 30, s.level.layout.floor * 16); }'); await until(c, () => window.__game.scene.getScene('game').boss?.awake);
+    await c.reload(); await scene(c, 'party'); await c.waitForTimeout(600); await key(c, 'Enter'); await scene(c, 'game');
+    ok('after a reload you are back in the boss fight', await until(c, () => { const s = window.__game.scene.getScene('game'); return s.bossActive && s.boss.awake && s.player.x > s.arena.left; })); await safe(c); await c.waitForTimeout(1500);
+    const [b1, b2] = await Promise.all([a, c].map((p) => g(p, '(s) => [s.boss.x, s.boss.hp, s.boss.cfg.hp, s.mates.coop.mine(s.boss)]'))); ok('against the same boss', b1[2] === b2[2] && b1[3] && !b2[3], JSON.stringify([b1, b2]));
+    await a.context().close(); ok('if whoever runs him vanishes, the fight goes on', await until(c, () => { const s = window.__game.scene.getScene('game'); return s.mates.coop.mine(s.boss); }, null, 25000));
+    const seen = new Set(); for (let i = 0; i < 16; i++) { seen.add(await g(c, '(s) => s.boss.mode')); await c.waitForTimeout(300); } ok('and he still has all his moves', seen.size > 2, [...seen].join('/'));
   },
   async three() {
     const p = await meet([['ALPHA', 'brooklyn'], ['BRAVO', 'sofia'], ['CHARLIE', 'michael']]);
