@@ -27,9 +27,8 @@ export function nextHero(from: HeroId, step: number): HeroId {
  * to a hero with half of theirs. `ratio` is the exact share left (0-1), kept
  * between swaps so that rounding never gives hearts away or takes them.
  */
-export function heartsFor(ratio: number, id: HeroId): number {
+export function heartsFor(ratio: number, id: HeroId, max = HEROES[id].maxHealth): number {
   if (ratio <= 0) return 0;
-  const max = HEROES[id].maxHealth;
   return Math.max(1, Math.min(max, Math.round(ratio * max)));
 }
 

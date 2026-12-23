@@ -80,6 +80,11 @@ export class LevelSelectScene extends Phaser.Scene {
     const back = text(this, 14, VIEW_H - 16, '< BACK', { font: 'ice' }).setInteractive({ useHandCursor: true });
     back.on('pointerup', () => this.back());
 
+    const shop = text(this, VIEW_W - 14, 16, "MICHAEL'S RUM SHOP >", { font: 'gold', align: 'right' }).setInteractive({ useHandCursor: true });
+    shop.input!.hitArea.setTo(-10, -12, shop.width + 20, shop.height + 24);
+    shop.on('pointerup', () => this.shop());
+    text(this, VIEW_W - 14, 28, inputMode() === 'touch' ? `${settings().purse} COINS TO SPEND` : `${settings().purse} COINS TO SPEND (PRESS UP)`, { align: 'right' }).setAlpha(0.8);
+
     const film = text(this, VIEW_W - 14, VIEW_H - 16, 'WATCH THE STORY', { font: 'ice', align: 'right' }).setInteractive({ useHandCursor: true });
     film.input!.hitArea.setTo(-10, -10, film.width + 20, film.height + 20);
     film.on('pointerup', () => this.watch());
@@ -124,6 +129,14 @@ export class LevelSelectScene extends Phaser.Scene {
     });
   }
 
+  private shop(): void {
+    if (this.locked) return;
+    this.locked = true;
+    audio.sfx('menuSelect');
+    this.cameras.main.fadeOut(250);
+    this.time.delayedCall(270, () => this.scene.start('shop', { hero: this.hero }));
+  }
+
   private watch(): void {
     if (this.locked) return;
     const lv = LEVELS[this.index];
@@ -145,6 +158,7 @@ export class LevelSelectScene extends Phaser.Scene {
     const c = this.controls;
     if (c.pressed('left')) this.choose(this.index - 1);
     if (c.pressed('right')) this.choose(this.index + 1);
+    if (c.pressed('up')) this.shop();
     if (c.pressed('confirm')) this.confirm();
     if (c.pressed('special')) this.watch();
     if (c.pressed('back')) this.back();

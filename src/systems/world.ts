@@ -5,6 +5,7 @@
  * Player rather than rewriting either side.
  */
 import type Phaser from 'phaser';
+import type { HeroId } from '../characters/definitions';
 import type { SfxName } from '../audio/Audio';
 
 export type HitSource = 'melee' | 'stomp' | 'arrow' | 'magic' | 'special';
@@ -21,12 +22,14 @@ export interface GameWorld {
   /** Circular hit. `groundOnly` skips flying enemies (shockwaves). */
   hitEnemiesInRadius(x: number, y: number, radius: number, damage: number, knockback: number, source: HitSource, tag: string, groundOnly?: boolean): HitResult;
   /** `aim`: turn towards an enemy roughly ahead (the normal attack, not the volley). */
-  spawnArrow(x: number, y: number, vx: number, vy: number, damage: number, aim?: boolean): void;
+  spawnArrow(x: number, y: number, vx: number, vy: number, damage: number, aim?: boolean, pierce?: boolean): void;
   spawnBolt(x: number, y: number, dir: number, damage: number, range: number): void;
   /** Mimi's football: kicked towards an enemy ahead, bounces, rebounds off whoever it hits. */
-  spawnBall(x: number, y: number, dir: number, damage: number, speed: number): void;
+  spawnBall(x: number, y: number, dir: number, damage: number, speed: number, blaze?: boolean): void;
   /** Mimi's Hat-Trick: three blazing shots, each chasing a different enemy. */
-  spawnHatTrick(x: number, y: number, dir: number, damage: number): void;
+  spawnHatTrick(x: number, y: number, dir: number, damage: number, shots?: number): void;
+  /** A wave that goes through everyone in its way: Brooklyn's blade of light, or Floyd's aftershock along the floor. */
+  spawnWave(x: number, y: number, dir: number, damage: number, by: HeroId): void;
   fx(kind: 'spark' | 'slash' | 'dust' | 'step' | 'puff' | 'shockwave' | 'ring-lotus' | 'ring-frost' | 'snowburst' | 'plasma' | 'petals' | 'smoke' | 'heal' | 'splash' | 'bubbles' | 'inhale' | 'frost', x: number, y: number, flip?: boolean): void;
   shake(intensity: number, ms: number): void;
   hitStop(ms: number): void;

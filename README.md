@@ -29,12 +29,15 @@ through **The Frozen Kingdom**, **The Star Citadel** (a castle floating in space
 | ![Boss entrance](docs/screenshots/boss-entrance.png) | ![Mount Fuji](docs/screenshots/level3-fuji.png) |
 | **Level 4: The Sunken Isle** | **Captain Dredge's ghost ship** |
 | ![Swimming through the wrecked galleon](docs/screenshots/level4-galleon.png) | ![Captain Dredge and his ghost ship](docs/screenshots/level4-dredge.png) |
+| **Spend your coins at Michael's rum shop** | |
+| ![Buying new moves at the rum shop](docs/screenshots/rum-shop.png) | |
 
 ## Six heroes, one team
 
 - **Swap heroes whenever you like.** They share their hearts, and whoever jumps in knocks nearby enemies back.
 - **Fill the TEAM meter** by landing hits, then set off the **Six Heroes Strike**.
 - **Every boss is weak to one hero.** Your team mates will tell you who.
+- **Bring your coins to Michael's rum shop** and buy new moves: two for every hero, and two for the whole team.
 - **Everyone talks like themselves.** Howzit bru, wha' happenin' dread, six seven, crack on: they all have something to
   shout when you swap, win, get hurt or stand about too long.
 - **The game saves at every checkpoint**, so you can close it and continue later.

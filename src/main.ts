@@ -12,6 +12,7 @@ import { HudScene } from './scenes/HudScene';
 import { PauseScene } from './scenes/PauseScene';
 import { ResultScene } from './scenes/ResultScene';
 import { LevelSelectScene } from './scenes/LevelSelectScene';
+import { ShopScene } from './scenes/ShopScene';
 import { StoryScene } from './scenes/StoryScene';
 import { audio } from './audio/Audio';
 
@@ -33,7 +34,7 @@ const game = new Phaser.Game({
     default: 'arcade',
     arcade: { gravity: { x: 0, y: PHYSICS.gravity }, tileBias: 20, debug: new URLSearchParams(location.search).has('debug') },
   },
-  scene: [BootScene, TitleScene, SelectScene, LevelSelectScene, StoryScene, GameScene, HudScene, PauseScene, ResultScene],
+  scene: [BootScene, TitleScene, SelectScene, LevelSelectScene, ShopScene, StoryScene, GameScene, HudScene, PauseScene, ResultScene],
 });
 
 // Sound starts on the first tap, click or key press (browsers require one).

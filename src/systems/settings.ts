@@ -21,7 +21,13 @@ export interface Settings {
   solo: Record<number, HeroId[]>;
   /** story films already watched ("1-intro") */
   films: string[];
+  /** coins brought home and not yet spent, and what they have bought (see upgrades.ts) */
+  purse: number;
+  upgrades: string[];
 }
+
+/** Every upgrade there is (kept here so this file needs nothing from upgrades.ts; a test keeps the two in step). */
+const KNOWN = new Set(['riposte', 'beam', 'aftershock', 'quake', 'pierce', 'double', 'twin', 'bloom', 'longchain', 'carnival', 'blazer', 'fivestar', 'breakfast', 'magnet']);
 
 const KEY = 'five-heroes-settings-v1';
 
@@ -38,6 +44,8 @@ export const DEFAULTS: Settings = {
   times: {},
   solo: {},
   films: [],
+  purse: 0,
+  upgrades: [],
 };
 
 /** Keep only the entries of a saved per-level table that make sense. */
@@ -85,6 +93,8 @@ export function parseSettings(raw: string | null): Settings {
     times: byLevel(o.times, (x) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : null)),
     solo: byLevel(o.solo, (x) => (Array.isArray(x) ? [...new Set(x.filter(isHeroId))] : null)),
     films: Array.isArray(o.films) ? o.films.filter((x): x is string => typeof x === 'string') : [],
+    purse: Math.floor(nonNeg(o.purse, 0)),
+    upgrades: Array.isArray(o.upgrades) ? [...new Set(o.upgrades.filter((x): x is string => typeof x === 'string' && KNOWN.has(x)))] : [],
   };
 }
 

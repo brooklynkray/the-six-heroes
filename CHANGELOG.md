@@ -6,6 +6,16 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.14.0] - 2026-12-23: The Rum Shop
+
+Coins are finally worth something. Michael has opened the bar.
+
+### Michael's rum shop
+- Every coin and gem you bring home goes into the team's purse, and stays there between levels. Gems are worth ten.
+- Spend it on **14 upgrades**: two new moves for each hero, plus an extra heart for everyone and a knack for making coins come to you.
+- Brooklyn's shield hits back and his power slash throws a blade of light. Floyd's smash sends waves along the floor. Alisha's arrows go straight through people. Sofia casts two bolts at once. Michael's chains got longer. Mimi's third kick is on fire, and her Hat-Trick is five now.
+- Find it on the level select screen (press up) or after any level. Captain Dredge is at the bar. He hasn't left.
+
 ## [1.13.0] - 2026-12-23: Run!
 
 Level 1 has been rebuilt from nothing, and the heroes have found their voices.

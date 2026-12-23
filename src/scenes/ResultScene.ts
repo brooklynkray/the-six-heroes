@@ -88,13 +88,14 @@ export class ResultScene extends Phaser.Scene {
       { label: 'CHOOSE ANOTHER HERO', onSelect: () => this.scene.start('select') },
       { label: 'TITLE SCREEN', onSelect: () => this.scene.start('title') },
     ];
+    items.splice(1, 0, { label: `MICHAEL'S RUM SHOP (${settings().purse} COINS)`, onSelect: () => this.scene.start('shop', { hero: stats.hero }) });
     if (next) items.unshift({ label: `NEXT LEVEL: ${next.name}`, onSelect: () => withFilm(this, { level: next.n, part: 'intro', next: { scene: 'game', data: { hero: stats.hero, level: next.n } } }) });
     const run = stats.canContinue ? loadRun() : null;
     if (run) items.unshift({ label: 'TRY AGAIN FROM THE CHECKPOINT', onSelect: () => this.scene.start('game', { resume: run }) });
     if (won && stats.lastLevel) {
       text(this, VIEW_W / 2, 70, `ALL ${LEVELS.length} LEVELS BEATEN! MORE COMING SOON...`, { font: 'gold', align: 'center' });
     }
-    this.menu = new Menu(this, VIEW_W / 2, items.length > 3 ? 250 : 254, items, { gap: items.length > 3 ? 15 : 18 });
+    this.menu = new Menu(this, VIEW_W / 2, items.length > 4 ? 248 : 252, items, { gap: items.length > 4 ? 14 : 16 });
     if (won) {
       // a small, optional thank-you link
       const sup = text(this, VIEW_W / 2, VIEW_H - 14, 'ENJOYED IT? BUY ME A COFFEE', { font: 'ice', align: 'center' }).setAlpha(0.85);

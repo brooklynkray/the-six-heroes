@@ -12,6 +12,7 @@ import type { HeroInput } from '../systems/controls';
 import { heartsFor, TAG_SAFE_MS } from '../systems/team';
 import { stepSwim, SWIM } from '../systems/water';
 import type { GameWorld } from '../systems/world';
+import { has, maxHearts } from '../systems/upgrades';
 
 type State = 'normal' | 'attack' | 'special' | 'hurt' | 'dead';
 
@@ -33,6 +34,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private attackSeq = 0;
   /** sword combo: swings in a row, and when the last one started */
   private combo = 0;
+  /** Mimi's kicks and Michael's Fury, counted for their upgrades */
+  private kicks = 0;
+  private furyHits = 0;
   private lastSwingAt = 0;
   /** time of the last shield block (GameScene knocks the attacker back) */
   lastBlockAt = -1;
@@ -58,7 +62,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     super(scene, x, y, `hero-${id}`, 0);
     this.def = HEROES[id];
     this.world = world;
-    this.health = this.def.maxHealth;
+    this.health = this.maxHealth;
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.setOrigin(0.5, 1);
@@ -74,6 +78,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.body.setOffset((HERO_W - w) / 2, HERO_H - h - 1);
   }
 
+  get maxHealth(): number {
+    return maxHearts(this.def.id);
+  }
+
   /** Free to hand over to a team mate? Not mid-special, hurt or down. */
   get canTag(): boolean {
     return this.state === 'normal' || this.state === 'attack';
@@ -83,9 +91,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   become(id: HeroId): void {
     const now = this.scene.time.now;
     const charge = this.specialCharge;
-    if (this.health !== this.wounds.health) this.wounds.ratio = this.health / this.def.maxHealth;
+    if (this.health !== this.wounds.health) this.wounds.ratio = this.health / this.maxHealth;
     this.def = HEROES[id];
-    this.health = this.wounds.health = heartsFor(this.wounds.ratio, id);
+    this.health = this.wounds.health = heartsFor(this.wounds.ratio, id, this.maxHealth);
     this.specialReadyAt = now + (1 - charge) * this.def.special.cooldownMs;
     this.attackReadyAt = now;
     this.combo = 0;
@@ -308,7 +316,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.lastSwingAt = now;
     // Brooklyn's combo: the third swing in quick succession is a power slash
     let power = false;
-    if (this.def.perks?.combo) {
+    if (this.def.perks?.combo || (this.def.id === 'floyd' && has('quake'))) {
       this.combo = chained ? this.combo + 1 : 1;
       if (this.combo >= 3) {
         power = true;
@@ -324,7 +332,18 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         if (!this.alive) return;
         const b = this.body;
         // tall enough to hit bats swooping at your head, and a little behind you too
-        const reach = power ? a.reach + 14 : a.reach;
+        const long = this.def.id === 'michael' && has('longchain') ? 20 : 0;
+        const reach = (power ? a.reach + 14 : a.reach) + long;
+        if (long) this.world.fx('slash', this.x + dir * 46, this.y - 22, dir < 0);
+        if (power && this.def.id === 'floyd') {
+          this.world.fx('shockwave', this.x + dir * 34, this.y, dir < 0);
+          this.world.hitEnemiesInRadius(this.x + dir * 30, this.y - 8, 60, 2, 200, 'special', `quake${seq}`, true);
+          this.world.shake(0.01, 180);
+        }
+        if (power && this.def.id === 'brooklyn' && has('beam')) {
+          this.world.spawnWave(this.x + dir * 26, this.y - 22, dir, a.damage, 'brooklyn');
+          this.world.sfx('nova');
+        }
         const area = new Phaser.Geom.Rectangle(dir > 0 ? b.right - 8 : b.left - reach, b.top - 18, reach + 8, b.height + 22);
         if (power) {
           this.world.fx('slash', this.x + dir * 32, this.y - 24, dir < 0);
@@ -342,20 +361,28 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       // the kick connects on the second frame
       this.scene.time.delayedCall(70, () => {
         if (!this.alive) return;
-        this.world.spawnBall(this.x + dir * 12, this.y - 8, dir, a.damage, a.reach);
-        this.world.sfx('kick');
+        const blaze = has('blazer') && ++this.kicks % 3 === 0;
+        this.world.spawnBall(this.x + dir * 12, this.y - 8, dir, blaze ? a.damage * 2 : a.damage, blaze ? a.reach * 1.35 : a.reach, blaze);
+        this.world.sfx(blaze ? 'smash' : 'kick');
       });
     } else if (a.kind === 'arrow') {
       this.scene.time.delayedCall(90, () => {
         if (!this.alive) return;
-        this.world.spawnArrow(this.x + dir * 14, this.y - 22, dir * a.reach, 0, a.damage, true);
+        this.world.spawnArrow(this.x + dir * 14, this.y - 22, dir * a.reach, 0, a.damage, true, has('pierce'));
         this.world.sfx('arrow');
+      });
+      if (has('double')) this.scene.time.delayedCall(160, () => {
+        if (!this.alive) return;
+        this.world.spawnArrow(this.x + dir * 14, this.y - 25, dir * a.reach, 0, a.damage, true, true);
       });
     } else {
       this.scene.time.delayedCall(90, () => {
         if (!this.alive) return;
         this.world.spawnBolt(this.x + dir * 16, this.y - 28, dir, a.damage, a.reach);
         this.world.sfx('magic');
+      });
+      if (has('twin')) this.scene.time.delayedCall(210, () => {
+        if (this.alive) this.world.spawnBolt(this.x + dir * 16, this.y - 38, dir, 1, a.reach);
       });
     }
   }
@@ -391,7 +418,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
           if (!this.alive) return;
           for (let i = -2; i <= 2; i++) {
             const ang = i * 0.16;
-            this.world.spawnArrow(this.x + dir * 14, this.y - 24, Math.cos(ang) * dir * 400, Math.sin(ang) * 400, this.def.attack.damage + 1);
+            this.world.spawnArrow(this.x + dir * 14, this.y - 24, Math.cos(ang) * dir * 400, Math.sin(ang) * 400, this.def.attack.damage + 1, false, has('pierce'));
           }
           this.world.sfx('volley');
         });
@@ -400,7 +427,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         this.stateUntil = now + 420;
         this.scene.time.delayedCall(110, () => {
           if (!this.alive) return;
-          this.world.spawnHatTrick(this.x + dir * 12, this.y - 10, dir, this.def.attack.damage + 1);
+          this.world.spawnHatTrick(this.x + dir * 12, this.y - 10, dir, this.def.attack.damage + 1, has('fivestar') ? 5 : 3);
           this.world.sfx('kick');
           this.world.shake(0.004, 120);
         });
@@ -410,15 +437,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         this.scene.time.delayedCall(150, () => {
           if (!this.alive) return;
           this.world.fx('ring-lotus', this.x, this.y - 22);
-          this.world.hitEnemiesInRadius(this.x, this.y - 22, 92, 3, 200, 'special', tag);
-          this.world.heal(1);
+          const bloom = has('bloom');
+          if (bloom) for (const d of [-46, 46]) this.world.fx('ring-lotus', this.x + d, this.y - 22);
+          this.world.hitEnemiesInRadius(this.x, this.y - 22, bloom ? 138 : 92, 3, 200, 'special', tag);
+          this.world.heal(bloom ? 2 : 1);
           this.world.sfx('nova');
           this.world.shake(0.004, 150);
         });
         break;
       case 'jabJabFury':
-        this.stateUntil = now + 1200;
-        this.furyTick = 0;
+        this.stateUntil = now + (has('carnival') ? 1900 : 1200);
+        this.furyTick = this.furyHits = 0;
         this.world.sfx('fury');
         break;
     }
@@ -440,7 +469,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       if (now >= this.furyTick) {
         this.furyTick = now + 160;
         // a fresh tag every tick so the whirl keeps hitting
-        this.world.hitEnemiesInRadius(this.x, this.y - 20, 50, 1, 220, 'special', `fury${now}`);
+        const r = this.world.hitEnemiesInRadius(this.x, this.y - 20, has('longchain') ? 62 : 50, 1, 220, 'special', `fury${now}`);
+        const before = this.furyHits;
+        this.furyHits += r.hits;
+        // the crowd lifts him: three hits in one Fury is a heart, once
+        if (has('carnival') && before < 3 && this.furyHits >= 3) this.world.heal(1);
         this.world.sfx('chain');
       }
       // keep the spin animation looping for the whole fury
@@ -454,6 +487,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.world.fx('shockwave', this.x + 26, this.y);
     this.world.fx('shockwave', this.x - 26, this.y, true);
     this.world.hitEnemiesInRadius(this.x, this.y - 8, 110, 3, 260, 'special', `smash${this.scene.time.now}`, true);
+    if (has('aftershock')) for (const d of [-1, 1]) this.world.spawnWave(this.x + d * 40, this.y - 8, d, 2, 'floyd');
     this.world.shake(0.012, 260);
     this.world.sfx('smash');
     this.stateUntil = this.scene.time.now + 200;
@@ -485,6 +519,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.body.setVelocityX((this.x < fromX ? -1 : 1) * 120);
       this.world.sfx('shield');
       this.world.fx('spark', this.x + this.facing * 12, this.y - 20);
+      if (has('riposte')) {
+        const b = this.body;
+        this.world.fx('slash', this.x + this.facing * 28, this.y - 22, this.facing < 0);
+        this.world.hitEnemies(new Phaser.Geom.Rectangle(this.facing > 0 ? b.right - 8 : b.left - 44, b.top - 14, 52, b.height + 18), 2, 260, this.facing, 'special', `riposte${now}`);
+        this.world.kick(this.facing, 3);
+      }
       return false;
     }
     this.health = Math.max(0, this.health - amount);
@@ -525,7 +565,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   respawn(x: number, y: number): void {
     this.state = 'normal';
-    this.health = this.def.maxHealth;
+    this.health = this.maxHealth;
     this.body.checkCollision.none = false;
     this.body.reset(x, y);
     this.wasSwimming = false;

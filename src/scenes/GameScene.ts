@@ -21,6 +21,7 @@ import { Oni, type OniHost } from '../enemies/Oni';
 import { Grimfrost, type GrimfrostHost } from '../enemies/Grimfrost';
 import { Penguin, Frostling, type WinterHost } from '../enemies/winter';
 import { CHATTINESS, pickBark, type Moment } from '../story/voices';
+import { bank, has, GEM_VALUE } from '../systems/upgrades';
 import { avalancheSpeed, AVALANCHE_WARN_MS, AVALANCHE_START_GAP, AVALANCHE_RECOIL } from '../systems/avalanche';
 import { Dredge, type DredgeHost } from '../enemies/Dredge';
 import { Barracuda, Jellyfish } from '../enemies/sea';
@@ -129,6 +130,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   controls!: Controls;
   lives = START_LIVES;
   coins = 0;
+  private banked = 0;
   gems = 0;
   score = 0;
   kills = 0;
@@ -237,6 +239,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.heroId = data.resume?.hero ?? data.hero ?? 'brooklyn';
     this.levelNo = levelDef(data.resume?.level ?? data.level ?? 1).n;
     this.lives = START_LIVES;
+    this.banked = 0;
     this.coins = this.gems = this.score = this.kills = this.deaths = 0;
     this.hasKey = false;
     this.cores = 0;
@@ -355,6 +358,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.lives = r.lives;
     this.coins = r.coins;
     this.gems = r.gems;
+    this.banked = r.coins + r.gems * GEM_VALUE;
     this.score = r.score;
     this.kills = r.kills;
     this.deaths = r.deaths;
@@ -365,8 +369,16 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.savedThisRun = true;
   }
 
+  /** What this run has brought home and not yet put in the team's purse. */
+  private bankCoins(): void {
+    const total = this.coins + this.gems * GEM_VALUE;
+    bank(total - this.banked);
+    this.banked = total;
+  }
+
   private saveProgress(): void {
     this.savedThisRun = true;
+    this.bankCoins();
     saveRun({
       level: this.levelNo,
       size: this.level.entities.length,
@@ -450,6 +462,22 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     c.setScale(0.4);
     this.tweens.add({ targets: c, scale: 1, duration: 130, ease: 'Back.easeOut' });
     this.tweens.add({ targets: c, alpha: 0, delay: 1500 + msg.length * 28, duration: 200, onComplete: () => { c.destroy(); if (this.bubble === c) this.bubble = null; } });
+  }
+
+  /** Sticky Fingers: loose coins and hearts nearby drift over. */
+  private pullPickups(dtMs: number): void {
+    const p = this.player;
+    if (!p.alive) return;
+    for (const o of this.pickups.getChildren()) {
+      const s = o as Pickup;
+      if (!s.active || s.secret || (s.kind !== 'coin' && s.kind !== 'heart')) continue;
+      const dx = p.x - s.x;
+      const dy = p.y - 20 - s.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 88 || d < 4) continue;
+      const step = Math.min(d, (260 - d * 1.5) * (dtMs / 1000));
+      s.setPosition(s.x + (dx / d) * step, s.y + (dy / d) * step);
+    }
   }
 
   /** Bubbles follow the hero, inside the screen; stand still long enough and somebody gets bored. */
@@ -1214,7 +1242,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     return best;
   }
 
-  spawnArrow(x: number, y: number, vx: number, vy: number, damage: number, aim = false): void {
+  spawnArrow(x: number, y: number, vx: number, vy: number, damage: number, aim = false, pierce = false): void {
     if (aim) {
       // aim assist: turn the shot towards an enemy roughly ahead, leading a moving one
       const dir = vx >= 0 ? 1 : -1;
@@ -1233,7 +1261,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     a.setDepth(DEPTH.projectiles);
     a.setVelocity(vx, vy);
     a.setRotation(Math.atan2(vy, vx));
-    a.setData({ damage, kind: 'arrow', born: this.time.now, life: 1100, tag: `arr${this.time.now}${Math.random()}` });
+    a.setData({ damage, kind: 'arrow', pierce, born: this.time.now, life: 1100, tag: `arr${this.time.now}${Math.random()}` });
     (a.body as Phaser.Physics.Arcade.Body).setSize(10, 4);
   }
 
@@ -1251,7 +1279,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     b.setData('glow', glow);
   }
 
-  spawnBall(x: number, y: number, dir: number, damage: number, speed: number): void {
+  spawnBall(x: number, y: number, dir: number, damage: number, speed: number, blaze = false): void {
     const g = this.physics.world.gravity.y;
     let vx = dir * speed;
     let vy = -150;
@@ -1269,19 +1297,34 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     const body = b.body as Phaser.Physics.Arcade.Body;
     body.setCircle(5, 1, 1).setBounce(0.6, 0.6).setVelocity(vx, vy);
     b.setData({ damage, born: now, life: 2400, hits: 0, tag: `ball${now}${Math.random()}` });
+    if (blaze) {
+      b.setScale(1.3).setTint(0xffc070);
+      b.setData('glow', this.add.image(x, y, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.projectiles - 1).setScale(0.7));
+    }
     this.tweens.add({ targets: b, angle: 360 * dir, duration: 500, repeat: -1 });
   }
 
-  spawnHatTrick(x: number, y: number, dir: number, damage: number): void {
+  spawnWave(x: number, y: number, dir: number, damage: number, by: HeroId): void {
+    const light = by === 'brooklyn';
+    const w = this.projectiles.create(x, y, light ? 'slash' : 'shockwave') as Phaser.Physics.Arcade.Sprite;
+    w.play({ key: light ? 'slash' : 'shockwave', repeat: -1 });
+    w.setDepth(DEPTH.fx).setFlipX(dir < 0).setBlendMode(light ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
+    if (light) w.setTint(0xffe9a0).setScale(1.1);
+    w.setVelocityX(dir * (light ? 360 : 230));
+    w.setData({ damage, kind: 'wave', by, pierce: true, born: this.time.now, life: light ? 850 : 620, tag: `wave${this.time.now}${dir}` });
+    (w.body as Phaser.Physics.Arcade.Body).setSize(light ? 18 : 24, light ? 26 : 12);
+  }
+
+  spawnHatTrick(x: number, y: number, dir: number, damage: number, shots = 3): void {
     const chosen = new Set<Enemy>();
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < shots; i++) {
       const t = this.findTarget(x, y, dir, 380, 1.3, chosen);
       if (t) chosen.add(t);
     }
     const targets = [...chosen];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < shots; i++) {
       const now = this.time.now;
-      const ang = (i - 1) * 0.22;
+      const ang = (i - (shots - 1) / 2) * 0.22;
       const b = this.balls.create(x, y - i * 2, 'football') as Phaser.Physics.Arcade.Image;
       b.setDepth(DEPTH.projectiles).setScale(1.3);
       const body = b.body as Phaser.Physics.Arcade.Body;
@@ -1503,7 +1546,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
 
   heal(amount: number): void {
     const p = this.player;
-    p.health = Math.min(p.def.maxHealth, p.health + amount);
+    p.health = Math.min(p.maxHealth, p.health + amount);
     this.fx('heal', p.x, p.y - 20);
   }
 
@@ -1535,9 +1578,9 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.bark('kill');
     // enemies sometimes drop a heart (skeletons more often), otherwise a coin;
     // the more hurt you are, the more likely a heart
-    const hurt = 1 - this.player.health / this.player.def.maxHealth;
+    const hurt = 1 - this.player.health / this.player.maxHealth;
     const heartChance = (e instanceof Skeleton ? 0.45 : 0.2) + hurt * 0.25;
-    if (this.player.health < this.player.def.maxHealth && Math.random() < heartChance) this.dropHeart(e.x, e.y - 14);
+    if (this.player.health < this.player.maxHealth && Math.random() < heartChance) this.dropHeart(e.x, e.y - 14);
     else if (Math.random() < 0.4) this.dropCoin(e.x, e.y - 10);
   }
 
@@ -1619,6 +1662,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.updateAvalanches(now, dtMs);
     this.updateCold(now);
     this.updateBark(now);
+    if (has('magnet')) this.pullPickups(dtMs);
   }
 
   /** A beacon burning: it stays lit, and warms the place up. */
@@ -1963,7 +2007,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private projectileHit(proj: Phaser.Physics.Arcade.Image, e: Enemy): void {
     if (!proj.active || e.dead) return;
     const dir = (proj.body as Phaser.Physics.Arcade.Body).velocity.x >= 0 ? 1 : -1;
-    const hit = this.strike(e, proj.getData('damage'), dir, 90, proj.getData('tag'), proj.getData('kind') === 'bolt' ? 'sofia' : 'alisha');
+    const hit = this.strike(e, proj.getData('damage'), dir, 90, proj.getData('tag'), proj.getData('by') ?? (proj.getData('kind') === 'bolt' ? 'sofia' : 'alisha'));
     if (hit && !proj.getData('pierce')) this.killProjectile(proj);
     // the Oni's sword turns shots aside
     else if (!hit && e instanceof Oni && e.blocks(dir)) this.killProjectile(proj);
@@ -2030,14 +2074,14 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
           this.lives++;
           this.sfx('checkpoint');
           this.events.emit('toast', 'EXTRA LIFE!');
-        } else if (this.coins % 25 === 0 && p.health < p.def.maxHealth) {
+        } else if (this.coins % 25 === 0 && p.health < p.maxHealth) {
           // every 25 coins also heals a heart
           this.heal(1);
           this.sfx('potion');
         }
         break;
       case 'heart':
-        if (p.health < p.def.maxHealth) {
+        if (p.health < p.maxHealth) {
           this.heal(1);
           this.sfx('potion');
         } else {
@@ -2054,7 +2098,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         this.sfx('gem');
         break;
       case 'potion':
-        if (p.health >= p.def.maxHealth) return;
+        if (p.health >= p.maxHealth) return;
         this.markTaken(item);
         this.heal(2);
         this.sfx('potion');
@@ -2259,6 +2303,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private finish(won: boolean): void {
     if (this.levelDone) return;
     this.levelDone = true;
+    this.bankCoins();
     if (won) clearRun();
     else if (this.savedThisRun) {
       // out of lives: the run can still be picked up at its last checkpoint, with the score back at nothing
@@ -2398,7 +2443,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         c.sprite.play('checkpoint-wave');
         this.respawn = { x: c.x, y: c.y };
         this.sfx('checkpoint');
-        this.heal(this.player.def.maxHealth);
+        this.heal(this.player.maxHealth);
         this.saveProgress();
         this.events.emit('toast', 'CHECKPOINT! HEALTH RESTORED, GAME SAVED');
       }

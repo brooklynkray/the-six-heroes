@@ -4,6 +4,7 @@
  * meter for the special, section banners, toasts, the boss bar and, on
  * touch screens, the on-screen buttons.
  */
+import { maxHearts } from '../systems/upgrades';
 import Phaser from 'phaser';
 import { VIEW_W, VIEW_H, DEPTH } from '../config';
 import type { GameScene } from './GameScene';
@@ -67,7 +68,7 @@ export class HudScene extends Phaser.Scene {
     // top-left: portrait, hearts, POW meter
     this.add.rectangle(4, 4, 150, 56, 0x0b0d26, 0.65).setOrigin(0).setStrokeStyle(1, 0xf4c542, 0.6);
     this.face = this.add.image(6, 6, `portrait-${def.id}`).setOrigin(0).setScale(0.44).setCrop(4, 6, 72, 88);
-    const mostHearts = Math.max(...HERO_ORDER.map((id) => HEROES[id].maxHealth));
+    const mostHearts = Math.max(...HERO_ORDER.map((id) => maxHearts(id)));
     for (let i = 0; i < mostHearts; i++) {
       this.hearts.push(this.add.image(48 + i * 13, 10, 'heart', 0).setOrigin(0));
     }
@@ -287,7 +288,7 @@ export class HudScene extends Phaser.Scene {
     const g = this.gs;
     const p = g.player;
     if (!p || this.card) return;
-    this.hearts.forEach((h, i) => h.setVisible(i < p.def.maxHealth).setFrame(i < p.health ? 0 : 2));
+    this.hearts.forEach((h, i) => h.setVisible(i < p.maxHealth).setFrame(i < p.health ? 0 : 2));
     this.livesText.setText(`${p.def.name.toUpperCase()} X${g.lives}`);
     this.scoreText.setText(`${g.score}`.padStart(7, '0'));
     this.coinText.setText(`${g.coins}`);
