@@ -16,7 +16,8 @@ describe('touch zones', () => {
   it('gives every point on the right to an action button, with no dead gaps', () => {
     for (let x = 410; x < VIEW_W; x += 7) {
       for (let y = 120; y < VIEW_H; y += 7) {
-        expect(['jump', 'attack', 'special']).toContain(actionAt(x, y));
+        expect(['jump', 'attack', 'special', 'tag']).toContain(actionAt(x, y));
+        expect(['jump', 'attack', 'special', 'tag', 'team']).toContain(actionAt(x, y, true));
       }
     }
   });
@@ -24,6 +25,11 @@ describe('touch zones', () => {
     expect(actionAt(VIEW_W - 10, VIEW_H - 10)).toBe('jump');
     expect(actionAt(VIEW_W - 150, VIEW_H - 40)).toBe('attack');
     expect(actionAt(VIEW_W - 122, VIEW_H - 140)).toBe('special');
+  });
+  it('has a swap button, and a TEAM button only while it is charged', () => {
+    expect(actionAt(VIEW_W - 208, VIEW_H - 100)).toBe('tag');
+    expect(actionAt(VIEW_W - 40, VIEW_H - 156)).not.toBe('team');
+    expect(actionAt(VIEW_W - 40, VIEW_H - 156, true)).toBe('team');
   });
   it('ignores the middle of the screen and the HUD', () => {
     expect(actionAt(VIEW_W / 2, VIEW_H - 40)).toBeNull();

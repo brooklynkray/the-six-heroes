@@ -38,6 +38,41 @@ export function addPanel(scene: Phaser.Scene, w: number, h: number, fill?: numbe
   return key;
 }
 
+/** Little icons drawn from text: one character is one pixel. */
+function addIcon(scene: Phaser.Scene, key: string, rows: string[], colours: Record<string, number>): void {
+  const p = new Pix(rows[0].length, rows.length);
+  rows.forEach((r, y) => [...r].forEach((c, x) => c in colours && p.set(x, y, colours[c])));
+  addSheet(scene, key, p, p.w, p.h);
+}
+
+const STAR = [
+  '.....o.....',
+  '....oyo....',
+  '....oyo....',
+  '.oooyyyooo.',
+  'oyyywyyyyyo',
+  '.oyyyyyyyo.',
+  '..oyyyyyo..',
+  '..oyyyyyo..',
+  '.oyyooyydo.',
+  '.oyo..oydo.',
+  '.oo....ooo.',
+];
+const STONE = [
+  '.....oo.....',
+  '....owyo....',
+  '...owwyyo...',
+  '..owwyyydo..',
+  '.owwyyyyddo.',
+  'owwyyyyydddo',
+  'oyyyyyyddddo',
+  '.oyyyyydddo.',
+  '..oyyydddo..',
+  '...oyyddo...',
+  '....oydo....',
+  '.....oo.....',
+];
+
 export const FONTS = { white: 'font', gold: 'font-gold', dark: 'font-dark', ice: 'font-ice' } as const;
 
 function addFont(scene: Phaser.Scene, key: string, fill: number, shadow: number): void {
@@ -76,6 +111,8 @@ function addGlow(scene: Phaser.Scene, key: string, color: number, r: number): vo
 
 export function registerAllArt(scene: Phaser.Scene): void {
   for (const e of catalog()) addSheet(scene, e.name, e.pix, e.frameW, e.frameH);
+  addIcon(scene, 'star', STAR, { o: 0x5a3208, y: 0xffd23c, w: 0xfff6c0, d: 0xe09a1c });
+  addIcon(scene, 'dawn-stone', STONE, { o: 0x7a3a08, y: 0xffc23c, w: 0xfff4c8, d: 0xe8801c });
   addGlow(scene, 'glow-torch', 0xffa040, 64);
   addGlow(scene, 'glow-ice', 0x9fe3ff, 48);
   addGlow(scene, 'glow-pink', 0xff8ac8, 48);

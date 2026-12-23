@@ -5,9 +5,11 @@
  * touch screens, the on-screen buttons.
  */
 import Phaser from 'phaser';
-import { VIEW_W, DEPTH } from '../config';
+import { VIEW_W, VIEW_H, DEPTH } from '../config';
 import type { GameScene } from './GameScene';
-import { text } from '../ui/text';
+import { HEROES, HERO_ORDER, type HeroId } from '../characters/definitions';
+import { GAUGE_MAX } from '../systems/team';
+import { text, wrap } from '../ui/text';
 import { TouchControls, TOUCH_PAUSE } from '../ui/TouchControls';
 import { isTouchDevice } from '../systems/controls';
 import { settings } from '../systems/settings';
@@ -28,6 +30,17 @@ export class HudScene extends Phaser.Scene {
   private powLabel!: Phaser.GameObjects.BitmapText;
   private bossBar!: Phaser.GameObjects.Container;
   private bossFill!: Phaser.GameObjects.Rectangle;
+  private face!: Phaser.GameObjects.Image;
+  private faces: { img: Phaser.GameObjects.Image; ring: Phaser.GameObjects.Rectangle }[] = [];
+  private teamBar!: Phaser.GameObjects.Rectangle;
+  private teamLabel!: Phaser.GameObjects.BitmapText;
+  private comboText!: Phaser.GameObjects.BitmapText;
+  private comboBar!: Phaser.GameObjects.Rectangle;
+  private lastCombo = 0;
+  private bubble: Phaser.GameObjects.Container | null = null;
+  private card: Phaser.GameObjects.Container | null = null;
+  /** what the boss's entrance hid, to bring back afterwards */
+  private hidden: Phaser.GameObjects.GameObject[] = [];
   private touch: TouchControls | null = null;
   private toastQueue: string[] = [];
   private toastBusy = false;
@@ -41,6 +54,10 @@ export class HudScene extends Phaser.Scene {
     this.hearts = [];
     this.toastQueue = [];
     this.toastBusy = false;
+    this.toastText = null;
+    this.faces = [];
+    this.bubble = this.card = null;
+    this.lastCombo = 0;
   }
 
   create(): void {
@@ -48,15 +65,32 @@ export class HudScene extends Phaser.Scene {
     const def = g.player.def;
 
     // top-left: portrait, hearts, POW meter
-    this.add.rectangle(4, 4, 150, 46, 0x0b0d26, 0.65).setOrigin(0).setStrokeStyle(1, 0xf4c542, 0.6);
-    this.add.image(6, 6, `portrait-${def.id}`).setOrigin(0).setScale(0.44).setCrop(4, 6, 72, 88);
-    for (let i = 0; i < def.maxHealth; i++) {
+    this.add.rectangle(4, 4, 150, 56, 0x0b0d26, 0.65).setOrigin(0).setStrokeStyle(1, 0xf4c542, 0.6);
+    this.face = this.add.image(6, 6, `portrait-${def.id}`).setOrigin(0).setScale(0.44).setCrop(4, 6, 72, 88);
+    const mostHearts = Math.max(...HERO_ORDER.map((id) => HEROES[id].maxHealth));
+    for (let i = 0; i < mostHearts; i++) {
       this.hearts.push(this.add.image(48 + i * 13, 10, 'heart', 0).setOrigin(0));
     }
     this.powLabel = text(this, 48, 26, 'POW', { font: 'gold' });
     this.add.rectangle(70, 27, 76, 7, 0x1a1030).setOrigin(0).setStrokeStyle(1, 0x120c18);
     this.powBar = this.add.rectangle(71, 28, 74, 5, 0xff8ac8).setOrigin(0);
-    this.livesText = text(this, 48, 38, '');
+    // the TEAM gauge, and everybody's faces: tap one to swap to them
+    this.teamLabel = text(this, 48, 37, 'TEAM', { font: 'gold' });
+    this.add.rectangle(76, 38, 70, 7, 0x1a1030).setOrigin(0).setStrokeStyle(1, 0x120c18);
+    this.teamBar = this.add.rectangle(77, 39, 0, 5, 0xffa040).setOrigin(0);
+    HERO_ORDER.forEach((id, i) => {
+      const x = 16 + i * 25;
+      const ring = this.add.rectangle(x, 74, 23, 25, 0x0b0d26, 0.65).setStrokeStyle(1, 0x5f6f95, 0.8);
+      const img = this.add.image(x, 76, `portrait-${id}`).setScale(0.28).setCrop(4, 4, 72, 78);
+      ring.setInteractive({ useHandCursor: true }).on('pointerdown', () => g.pickHero(i));
+      this.faces.push({ img, ring });
+    });
+    this.showHero();
+    this.livesText = text(this, 48, 49, '');
+
+    // hits in a row
+    this.comboText = text(this, VIEW_W - 10, 100, '', { align: 'right', font: 'gold', scale: 2 });
+    this.comboBar = this.add.rectangle(VIEW_W - 10, 118, 0, 3, 0xffd86a).setOrigin(1, 0);
 
     // top-right: score and coins
     this.scoreText = text(this, VIEW_W - 8, 6, '', { align: 'right', font: 'gold' });
@@ -116,14 +150,91 @@ export class HudScene extends Phaser.Scene {
     g.events.on('toast', this.toast, this);
     g.events.on('toast-now', this.toastNow, this);
     g.events.on('section', this.sectionBanner, this);
-    g.events.on('boss', (on: boolean) => this.bossBar.setVisible(on));
+    g.events.on('boss', (on: boolean) => {
+      for (const o of this.hidden) if (o.active) (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(true);
+      this.hidden = [];
+      this.bossBar.setVisible(on);
+      this.card?.destroy();
+      this.card = null;
+    });
+    g.events.on('tagged', this.showHero, this);
+    g.events.on('say', this.say, this);
+    g.events.on('cheer', this.cheer, this);
+    g.events.on('strike', this.strikeCard, this);
+    g.events.on('boss-intro', this.bossCard, this);
     this.events.on(Phaser.Scenes.Events.SHUTDOWN, () => {
       g.events.off('toast', this.toast, this);
       g.events.off('toast-now', this.toastNow, this);
       g.events.off('section', this.sectionBanner, this);
+      for (const [ev, fn] of [['tagged', this.showHero], ['say', this.say], ['cheer', this.cheer], ['strike', this.strikeCard], ['boss-intro', this.bossCard]] as const) g.events.off(ev, fn as (...a: never[]) => void, this);
       g.events.off('boss');
       this.touch?.destroy();
     });
+  }
+
+  /** Whoever is playing now: big portrait, and their face lit up in the line-up. */
+  private showHero(): void {
+    const id = this.gs.player.def.id;
+    this.face.setTexture(`portrait-${id}`).setCrop(4, 6, 72, 88);
+    this.faces.forEach((f, i) => {
+      const on = HERO_ORDER[i] === id;
+      f.ring.setStrokeStyle(on ? 2 : 1, on ? 0xf4c542 : 0x5f6f95, on ? 1 : 0.8);
+      f.img.setAlpha(on ? 1 : 0.6);
+    });
+  }
+
+  /** A hero says something: a small box under the top of the screen, out of the way of the action. */
+  private say(line: { who: HeroId; text: string }): void {
+    this.bubble?.destroy();
+    const msg = wrap(line.text.toUpperCase(), 44);
+    const h = 30 + (msg.split('\n').length - 1) * 10;
+    const c = this.add.container(VIEW_W / 2, 58).setAlpha(0).setDepth(DEPTH.hud + 2);
+    c.add(this.add.rectangle(0, h / 2, 318, h, 0x0b0d26, 0.85).setStrokeStyle(1, 0x9fe3ff));
+    c.add(this.add.image(-142, h / 2, `portrait-${line.who}`).setScale(0.3));
+    c.add(text(this, -122, 5, HEROES[line.who].name, { font: 'gold' }));
+    c.add(text(this, -122, 16, msg));
+    this.bubble = c;
+    this.tweens.add({ targets: c, alpha: 1, duration: 200, hold: 3800, yoyo: true, onComplete: () => { c.destroy(); if (this.bubble === c) this.bubble = null; } });
+  }
+
+  private cheer(word: string): void {
+    const t = text(this, VIEW_W - 10, 126, word, { align: 'right', font: 'ice', scale: 2 });
+    this.tweens.add({ targets: t, y: 140, alpha: 0, delay: 500, duration: 500, onComplete: () => t.destroy() });
+  }
+
+  /** All six faces slam in for the team strike. */
+  private strikeCard(): void {
+    const c = this.add.container(0, 0).setDepth(DEPTH.hud + 20);
+    c.add(this.add.rectangle(VIEW_W / 2, 60, VIEW_W, 92, 0x0b0d26, 0.9).setStrokeStyle(2, 0xffa040));
+    HERO_ORDER.forEach((id, i) => {
+      const img = this.add.image(72 + i * 99, i % 2 ? 220 : -100, `portrait-${id}`).setScale(0.9);
+      c.add(img);
+      this.tweens.add({ targets: img, y: 60, delay: i * 45, duration: 180, ease: 'Back.easeOut' });
+    });
+    const t = text(this, VIEW_W / 2, 112, 'SIX HEROES STRIKE!', { font: 'gold', scale: 3, align: 'center' }).setScale(0.5);
+    c.add(t);
+    this.tweens.add({ targets: t, scale: 3, delay: 250, duration: 220, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: c, alpha: 0, delay: 1500, duration: 300, onComplete: () => c.destroy() });
+  }
+
+  /** The boss's name, title and a word from the villain, between two black bars. */
+  private bossCard(title: string, taunt: string): void {
+    // clear the screen for him
+    this.hidden = this.children.list.filter((o) => (o as unknown as Phaser.GameObjects.Components.Visible).visible);
+    for (const o of this.hidden) (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(false);
+    const [name, rank = ''] = title.split(', ');
+    const c = this.add.container(0, 0).setDepth(DEPTH.hud + 20);
+    const top = this.add.rectangle(0, -40, VIEW_W, 40, 0x000000).setOrigin(0);
+    const bottom = this.add.rectangle(0, VIEW_H, VIEW_W, 84, 0x000000, 0.9).setOrigin(0);
+    const n = text(this, -300, 286, name, { font: 'gold', scale: 4 });
+    const r = text(this, VIEW_W + 300, 318, rank, { font: 'ice', scale: 1.5 });
+    const say = text(this, 40, 338, `"${taunt}"`).setAlpha(0);
+    c.add([top, bottom, n, r, say]);
+    this.tweens.add({ targets: top, y: 0, duration: 300 });
+    this.tweens.add({ targets: bottom, y: VIEW_H - 84, duration: 300 });
+    this.tweens.add({ targets: [n, r], x: 40, delay: 450, duration: 350, ease: 'Cubic.easeOut' });
+    this.tweens.add({ targets: say, alpha: 1, delay: 950, duration: 200 });
+    this.card = c;
   }
 
   private toast(msg: string): void {
@@ -149,10 +260,12 @@ export class HudScene extends Phaser.Scene {
     if (this.toastBusy || !this.toastQueue.length) return;
     this.toastBusy = true;
     const msg = this.toastQueue.shift()!;
-    const t = text(this, VIEW_W / 2, 92, msg, { align: 'center', font: 'gold', scale: 2 }).setAlpha(0).setDepth(DEPTH.hud);
+    // below whoever is talking
+    const y = this.bubble ? 106 : 84;
+    const t = text(this, VIEW_W / 2, y + 8, msg, { align: 'center', font: 'gold', scale: 2 }).setAlpha(0).setDepth(DEPTH.hud);
     this.toastText = t;
     this.tweens.add({
-      targets: t, alpha: 1, y: 84, duration: 200, hold: 1300, yoyo: true,
+      targets: t, alpha: 1, y, duration: 200, hold: 1300, yoyo: true,
       onComplete: () => {
         if (this.toastText === t) this.toastText = null;
         t.destroy();
@@ -173,8 +286,8 @@ export class HudScene extends Phaser.Scene {
   update(): void {
     const g = this.gs;
     const p = g.player;
-    if (!p) return;
-    this.hearts.forEach((h, i) => h.setFrame(i < p.health ? 0 : 2));
+    if (!p || this.card) return;
+    this.hearts.forEach((h, i) => h.setVisible(i < p.def.maxHealth).setFrame(i < p.health ? 0 : 2));
     this.livesText.setText(`${p.def.name.toUpperCase()} X${g.lives}`);
     this.scoreText.setText(`${g.score}`.padStart(7, '0'));
     this.coinText.setText(`${g.coins}`);
@@ -190,6 +303,17 @@ export class HudScene extends Phaser.Scene {
     const ready = ch >= 1;
     this.powBar.setFillStyle(ready ? (Math.floor(this.time.now / 150) % 2 ? 0xffffff : 0xff8ac8) : 0x9a4a7a);
     this.powLabel.setFont(ready ? 'font-gold' : 'font');
+    const full = g.gauge >= GAUGE_MAX;
+    this.teamBar.width = 68 * (g.gauge / GAUGE_MAX);
+    this.teamBar.setFillStyle(full ? (Math.floor(this.time.now / 120) % 2 ? 0xffffff : 0xffd86a) : 0xc8702a);
+    this.teamLabel.setFont(full ? 'font-gold' : 'font');
+    const combo = g.combo.live(this.time.now);
+    if (combo !== this.lastCombo) {
+      this.comboText.setText(combo >= 3 ? `${combo} HITS` : '');
+      if (combo > this.lastCombo && combo >= 3) this.tweens.add({ targets: this.comboText, scale: { from: 2.8, to: 2 }, duration: 140 });
+      this.lastCombo = combo;
+    }
+    this.comboBar.width = combo >= 3 ? 70 * g.combo.left(this.time.now) : 0;
     if (g.boss && this.bossBar.visible) {
       this.bossFill.width = 300 * Math.max(0, g.boss.hp / g.boss.cfg.hp);
       // shielded: the bar shows the shield's cyan, flickering
@@ -197,6 +321,7 @@ export class HudScene extends Phaser.Scene {
     }
     if (this.touch) {
       this.registry.set('powReady', ready);
+      this.registry.set('teamReady', full);
       this.touch.setEnabled(!this.scene.isPaused('game') && !g.levelDone);
       this.touch.update();
     }

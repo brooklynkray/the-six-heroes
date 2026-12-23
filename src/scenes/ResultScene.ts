@@ -1,20 +1,18 @@
 import Phaser from 'phaser';
 import { VIEW_W, VIEW_H } from '../config';
 import { Controls } from '../systems/controls';
-import { Menu } from '../ui/Menu';
-import { text } from '../ui/text';
+import { Menu, type MenuItem } from '../ui/Menu';
+import { text, formatTime } from '../ui/text';
 import { addPanel } from '../art/textures';
 import { audio } from '../audio/Audio';
 import { settings, saveSettings } from '../systems/settings';
 import { HEROES } from '../characters/definitions';
 import type { RunStats } from './GameScene';
 import { openSupport } from '../systems/support';
+import { STAR, starsFor } from '../systems/stars';
+import { loadRun } from '../systems/runSave';
+import { withFilm } from './StoryScene';
 import { levelDef, LEVELS } from '../levels';
-
-export function formatTime(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
 
 /** Victory or game over, with the run's stats and a best score. */
 export class ResultScene extends Phaser.Scene {
@@ -32,6 +30,18 @@ export class ResultScene extends Phaser.Scene {
     const newBest = stats.score > best;
     if (newBest) saveSettings({ bestScore: stats.score });
     if (won && (settings().bestTimeMs === 0 || stats.timeMs < settings().bestTimeMs)) saveSettings({ bestTimeMs: stats.timeMs });
+    const n = stats.level;
+    const earned = won ? starsFor(stats) : 0;
+    const oldTime = settings().times[n];
+    const newTime = won && (!oldTime || stats.timeMs < oldTime);
+    if (won) {
+      const solo = settings().solo[n] ?? [];
+      saveSettings({
+        stars: { ...settings().stars, [n]: (settings().stars[n] ?? 0) | earned },
+        times: newTime ? { ...settings().times, [n]: stats.timeMs } : settings().times,
+        solo: stats.solo && !solo.includes(stats.solo) ? { ...settings().solo, [n]: [...solo, stats.solo] } : settings().solo,
+      });
+    }
     const theme = levelDef(stats.level).theme;
     const next = won && !stats.lastLevel ? levelDef(stats.level + 1) : null;
     if (next && settings().unlocked < next.n) saveSettings({ unlocked: next.n });
@@ -58,29 +68,34 @@ export class ResultScene extends Phaser.Scene {
       ['GEMS', `${stats.gems}`],
       ['ENEMIES', `${stats.kills}`],
       ['SECRETS', `${stats.secrets} / ${stats.secretsTotal}`],
-      ['TIME', formatTime(stats.timeMs)],
+      ['BEST COMBO', `${stats.bestCombo} HITS`],
+      ['TIME', `${formatTime(stats.timeMs)}${newTime && oldTime ? ' NEW BEST!' : ''}`],
     ];
     rows.forEach(([k, v], i) => {
-      const y = 86 + i * 18;
+      const y = 82 + i * 14;
       const a = text(this, 236, y, k, { font: 'gold' }).setAlpha(0);
       const b = text(this, 500, y, v, { align: 'right' }).setAlpha(0);
       this.tweens.add({ targets: [a, b], alpha: 1, delay: 200 + i * 160, duration: 200, onStart: () => audio.sfx('coin') });
     });
     if (newBest) {
-      const nb = text(this, 368, 200, 'NEW BEST SCORE!', { font: 'gold', align: 'center' });
+      const nb = text(this, 368, 180, 'NEW BEST SCORE!', { font: 'gold', align: 'center' });
       this.tweens.add({ targets: nb, alpha: 0.3, yoyo: true, repeat: -1, duration: 300 });
     }
 
-    const items = [
+    if (won) this.showStars(earned, stats.solo ? `${def.name} DID IT ALONE!` : 'SIX HEROES, ONE TEAM!');
+
+    const items: MenuItem[] = [
       { label: 'PLAY AGAIN', onSelect: () => this.scene.start('game', { hero: stats.hero, level: stats.level }) },
       { label: 'CHOOSE ANOTHER HERO', onSelect: () => this.scene.start('select') },
       { label: 'TITLE SCREEN', onSelect: () => this.scene.start('title') },
     ];
-    if (next) items.unshift({ label: `NEXT LEVEL: ${next.name}`, onSelect: () => this.scene.start('game', { hero: stats.hero, level: next.n }) });
+    if (next) items.unshift({ label: `NEXT LEVEL: ${next.name}`, onSelect: () => withFilm(this, { level: next.n, part: 'intro', next: { scene: 'game', data: { hero: stats.hero, level: next.n } } }) });
+    const run = stats.canContinue ? loadRun() : null;
+    if (run) items.unshift({ label: 'TRY AGAIN FROM THE CHECKPOINT', onSelect: () => this.scene.start('game', { resume: run }) });
     if (won && stats.lastLevel) {
       text(this, VIEW_W / 2, 70, `ALL ${LEVELS.length} LEVELS BEATEN! MORE COMING SOON...`, { font: 'gold', align: 'center' });
     }
-    this.menu = new Menu(this, VIEW_W / 2, next ? 244 : 252, items, { gap: next ? 15 : 18 });
+    this.menu = new Menu(this, VIEW_W / 2, items.length > 3 ? 250 : 254, items, { gap: items.length > 3 ? 15 : 18 });
     if (won) {
       // a small, optional thank-you link
       const sup = text(this, VIEW_W / 2, VIEW_H - 14, 'ENJOYED IT? BUY ME A COFFEE', { font: 'ice', align: 'center' }).setAlpha(0.85);
@@ -93,6 +108,21 @@ export class ResultScene extends Phaser.Scene {
     this.cameras.main.fadeIn(500);
     audio.playMusic(won ? 'title' : null);
     if (won) audio.sfx('victory');
+  }
+
+  /** Three stars: finished, every secret, no lives lost. The ones won here stamp down one by one. */
+  private showStars(earned: number, line: string): void {
+    const goals: [number, string][] = [[STAR.cleared, 'CLEARED'], [STAR.secrets, 'ALL SECRETS'], [STAR.flawless, 'NO LIVES LOST']];
+    goals.forEach(([bit, label], i) => {
+      const x = 282 + i * 88;
+      const got = (earned & bit) !== 0;
+      this.add.image(x, 206, 'star').setScale(2).setTint(0x30305a);
+      text(this, x, 220, label, { align: 'center', font: got ? 'gold' : 'white' }).setAlpha(got ? 1 : 0.45);
+      if (!got) return;
+      const s = this.add.image(x, 206, 'star').setScale(7).setAlpha(0);
+      this.tweens.add({ targets: s, scale: 2, alpha: 1, delay: 1400 + i * 320, duration: 240, ease: 'Quad.easeIn', onComplete: () => { audio.sfx('gem'); this.cameras.main.shake(90, 0.004); } });
+    });
+    text(this, 370, 234, line, { font: 'ice', align: 'center' });
   }
 
   update(): void {

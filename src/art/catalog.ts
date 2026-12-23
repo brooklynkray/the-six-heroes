@@ -11,6 +11,7 @@ import { snakeSheet, skeletonSheet, batSheet, spiderSheet, bossSheet, type Sheet
 import * as W from './world';
 import * as SP from './space';
 import * as SK from './sakura';
+import { kingFrames } from './king';
 import { drawPortrait, PORTRAIT_W, PORTRAIT_H } from './portraits';
 
 export interface CatalogEntry {
@@ -130,6 +131,7 @@ export function catalog(): CatalogEntry[] {
   out.push(frames('bg-pagodas', [SK.pagodaLayer(960, 220)]));
   out.push(frames('bg-blossoms', [SK.blossomLayer(960, 130)]));
   out.push(frames('bg-volcano', [SK.volcanoWall(512, 360)]));
+  out.push(frames('king', kingFrames(), { idle: { start: 0, count: 2, fps: 2, repeat: -1 } }));
   out.push(...portraitCatalog());
   return out;
 }

@@ -2,6 +2,7 @@
  * Player settings and progress, kept in localStorage. Every read is
  * defensive: a corrupt or missing value falls back to the default.
  */
+import { ALL_STARS } from './stars';
 import { isHeroId, type HeroId } from '../characters/definitions';
 
 export interface Settings {
@@ -14,6 +15,12 @@ export interface Settings {
   touch: 'auto' | 'on' | 'off';
   /** highest level the player may start (beating level n unlocks n + 1) */
   unlocked: number;
+  /** per level: which stars have been won (see stars.ts), the best time, and heroes who finished it alone */
+  stars: Record<number, number>;
+  times: Record<number, number>;
+  solo: Record<number, HeroId[]>;
+  /** story films already watched ("1-intro") */
+  films: string[];
 }
 
 const KEY = 'five-heroes-settings-v1';
@@ -27,7 +34,23 @@ export const DEFAULTS: Settings = {
   bestTimeMs: 0,
   touch: 'auto',
   unlocked: 1,
+  stars: {},
+  times: {},
+  solo: {},
+  films: [],
 };
+
+/** Keep only the entries of a saved per-level table that make sense. */
+function byLevel<T>(v: unknown, ok: (x: unknown) => T | null): Record<number, T> {
+  const out: Record<number, T> = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [k, x] of Object.entries(v)) {
+    const n = Number(k);
+    const good = ok(x);
+    if (Number.isInteger(n) && n >= 1 && good !== null) out[n] = good;
+  }
+  return out;
+}
 
 const clamp01 = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : d);
 const nonNeg = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : d);
@@ -55,6 +78,10 @@ export function parseSettings(raw: string | null): Settings {
     unlocked: typeof o.unlocked === 'number' && Number.isFinite(o.unlocked) && o.unlocked >= 1
       ? Math.floor(o.unlocked)
       : nonNeg(o.bestTimeMs, 0) > 0 ? 2 : 1,
+    stars: byLevel(o.stars, (x) => (typeof x === 'number' && Number.isInteger(x) && x > 0 ? x & ALL_STARS : null)),
+    times: byLevel(o.times, (x) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : null)),
+    solo: byLevel(o.solo, (x) => (Array.isArray(x) ? [...new Set(x.filter(isHeroId))] : null)),
+    films: Array.isArray(o.films) ? o.films.filter((x): x is string => typeof x === 'string') : [],
   };
 }
 

@@ -59,6 +59,7 @@ export function buildFrozenKingdom(): LevelData {
   b.add('banner', 58, S - 3);
   b.add('sign', 60, S, { text: '@special' });
   b.add('checkpoint', 63, S);
+  b.add('sign', 66, S, { text: '@swap' });
   b.add('torch', 67, S);
 
   // ============================================ 2. THE FROZEN COURTYARD

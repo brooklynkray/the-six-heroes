@@ -11,6 +11,7 @@ import { text, wrap } from '../ui/text';
 import { addPanel } from '../art/textures';
 import { audio } from '../audio/Audio';
 import { settings, saveSettings } from '../systems/settings';
+import { withFilm } from './StoryScene';
 import { autoFullscreen } from '../systems/fullscreen';
 
 /** Backdrop colour behind each portrait, from their outfit and homeland. */
@@ -191,7 +192,7 @@ export class SelectScene extends Phaser.Scene {
     this.tweens.add({ targets: ready, scale: 3, duration: 300, ease: 'Back.easeOut' });
     this.time.delayedCall(1100, () => {
       this.cameras.main.fadeOut(400);
-      this.time.delayedCall(420, () => (settings().unlocked >= 2 ? this.scene.start('levels', { hero: id }) : this.scene.start('game', { hero: id, level: 1 })));
+      this.time.delayedCall(420, () => (settings().unlocked >= 2 ? this.scene.start('levels', { hero: id }) : withFilm(this, { level: 1, part: 'intro', next: { scene: 'game', data: { hero: id, level: 1 } } })));
     });
   }
 

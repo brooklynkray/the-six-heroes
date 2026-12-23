@@ -5,11 +5,11 @@
 import Phaser from 'phaser';
 import { audio } from '../audio/Audio';
 
-export type Action = 'left' | 'right' | 'up' | 'down' | 'jump' | 'attack' | 'special' | 'pause' | 'confirm' | 'back';
+export type Action = 'left' | 'right' | 'up' | 'down' | 'jump' | 'attack' | 'special' | 'pause' | 'confirm' | 'back' | 'tag' | 'tagBack' | 'team';
 
 /** Written by the touch overlay, read by Controls. */
 export const virtualPad: Record<Action, boolean> = {
-  left: false, right: false, up: false, down: false, jump: false, attack: false, special: false, pause: false, confirm: false, back: false,
+  left: false, right: false, up: false, down: false, jump: false, attack: false, special: false, pause: false, confirm: false, back: false, tag: false, tagBack: false, team: false,
 };
 
 /**
@@ -32,6 +32,9 @@ const KEYS: Record<Action, string[]> = {
   pause: ['ESC', 'P'],
   confirm: ['ENTER', 'SPACE', 'J'],
   back: ['ESC', 'BACKSPACE'],
+  tag: ['E'],
+  tagBack: ['Q'],
+  team: ['L', 'V'],
 };
 
 const PAD_BUTTONS: Partial<Record<Action, number[]>> = {
@@ -41,10 +44,20 @@ const PAD_BUTTONS: Partial<Record<Action, number[]>> = {
   pause: [9],
   confirm: [0, 9],
   back: [1, 8],
+  tag: [4],
+  tagBack: [6],
+  team: [7],
 };
+
+/** What a hero reads: a Controls, or nothing at all while a boss makes his entrance. */
+export type HeroInput = Pick<Controls, 'held' | 'pressed' | 'axis'>;
+
+export const NO_INPUT: HeroInput = { held: () => false, pressed: () => false, axis: () => 0 };
 
 export class Controls {
   private keys: Partial<Record<Action, Phaser.Input.Keyboard.Key[]>> = {};
+  /** the number keys, one for each hero */
+  private numbers: Phaser.Input.Keyboard.Key[] = [];
   private now: Record<Action, boolean>;
   private prev: Record<Action, boolean>;
   private scene: Phaser.Scene;
@@ -56,6 +69,7 @@ export class Controls {
       for (const a of Object.keys(KEYS) as Action[]) {
         this.keys[a] = KEYS[a].map((k) => kb.addKey(k, true, false));
       }
+      this.numbers = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX'].map((k) => kb.addKey(k, true, false));
       kb.on('keydown', () => audio.unlock());
     }
     scene.input.on('pointerdown', () => audio.unlock());
@@ -98,6 +112,12 @@ export class Controls {
 
   pressed(a: Action): boolean {
     return this.now[a] && !this.prev[a];
+  }
+
+  /** The number key just pressed, counting from 0, or null. */
+  pickedHero(): number | null {
+    const i = this.numbers.findIndex((k) => Phaser.Input.Keyboard.JustDown(k));
+    return i < 0 ? null : i;
   }
 
   /** -1, 0 or 1 */

@@ -49,12 +49,13 @@ export class PauseScene extends Phaser.Scene {
   }
 
   private restart(): void {
-    const game = this.scene.get('game') as Phaser.Scene & { player?: { def: { id: string } } };
+    const game = this.scene.get('game') as Phaser.Scene & { player?: { def: { id: string } }; levelNo: number };
     const hero = game.player?.def.id;
+    const level = game.levelNo;
     this.scene.stop();
     this.scene.stop('hud');
     this.scene.stop('game');
-    this.scene.start('game', { hero });
+    this.scene.start('game', { hero, level });
   }
 
   private quit(): void {

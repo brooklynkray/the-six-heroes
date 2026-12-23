@@ -21,6 +21,16 @@ const HINTS: Record<string, Record<InputMode, string>> = {
     touch: 'TAP HIT TO ATTACK. OR JUMP ON A SNAKE',
     pad: 'PRESS X TO ATTACK. OR JUMP ON A SNAKE',
   },
+  team: {
+    keys: 'TEAM POWER READY! PRESS L',
+    touch: 'TEAM POWER READY! TAP TEAM',
+    pad: 'TEAM POWER READY! PRESS RT',
+  },
+  swap: {
+    keys: 'SIX HEROES, ONE TEAM. SWAP WITH Q AND E OR THE KEYS 1 TO 6',
+    touch: 'SIX HEROES, ONE TEAM. TAP SWAP TO CHANGE HERO',
+    pad: 'SIX HEROES, ONE TEAM. SWAP WITH LB AND LT',
+  },
   special: {
     keys: 'WHEN THE POW BAR IS FULL, PRESS K FOR YOUR SPECIAL POWER',
     touch: 'WHEN POW GLOWS, TAP IT FOR YOUR SPECIAL POWER',

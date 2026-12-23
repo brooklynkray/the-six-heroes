@@ -11,7 +11,7 @@ import { SOLID, type EntityDef, type LevelData, type Section } from '../levels/t
 import { TILE_IDS } from '../art/world';
 import { Player } from '../characters/Player';
 import type { HeroId } from '../characters/definitions';
-import { Controls, clearVirtualPad } from '../systems/controls';
+import { Controls, clearVirtualPad, NO_INPUT } from '../systems/controls';
 import type { GameWorld, HitResult, HitSource } from '../systems/world';
 import { Enemy } from '../enemies/Enemy';
 import { Snake, Skeleton, Bat, Spider } from '../enemies/kinds';
@@ -22,6 +22,19 @@ import { GhostSamurai, Ninja, LanternGhost, type JapanHost } from '../enemies/ja
 import { audio, type SfxName } from '../audio/Audio';
 import { text, wrap } from '../ui/text';
 import { hint } from '../ui/hints';
+import { Combo, fillGauge, nextHero, weakDamage, GAUGE_GAIN, GAUGE_MAX, TAG_COOLDOWN_MS } from '../systems/team';
+import { clearRun, loadRun, saveRun, type RunSave } from '../systems/runSave';
+import { HERO_ORDER } from '../characters/definitions';
+import { storyFor } from '../story/story';
+import { withFilm } from './StoryScene';
+
+/** How long a boss's entrance lasts, and how close the camera goes. */
+const INTRO_MS = 2700;
+const INTRO_ZOOM = 2;
+/** The six-hero strike: how long it takes and what it does to everyone on screen. */
+const STRIKE_MS = 1900;
+const STRIKE_DAMAGE = 8;
+const STRIKE_BOSS_DAMAGE = 6;
 
 export interface RunStats {
   hero: HeroId;
@@ -36,6 +49,11 @@ export interface RunStats {
   secretsTotal: number;
   deaths: number;
   timeMs: number;
+  bestCombo: number;
+  /** the hero who did it all alone, if nobody swapped in */
+  solo: HeroId | null;
+  /** lost, but a checkpoint was reached: the run can be picked up from there */
+  canContinue: boolean;
 }
 
 interface SignView {
@@ -47,7 +65,7 @@ interface SignView {
   shown: string;
 }
 
-type Pickup = Phaser.Physics.Arcade.Sprite & { kind: string; secret?: boolean };
+type Pickup = Phaser.Physics.Arcade.Sprite & { kind: string; secret?: boolean; entityId?: number };
 
 interface Lift { x0: number; x1: number; top: number; bottom: number; beam: Phaser.GameObjects.TileSprite }
 interface Mover { sprite: Phaser.Physics.Arcade.Image; ax: number; ay: number; bx: number; by: number; toB: boolean; waitUntil: number }
@@ -74,6 +92,7 @@ interface Gate {
   wall: Phaser.GameObjects.Zone | null;
   boss: boolean;
   open: boolean;
+  entityId: number;
 }
 
 export class GameScene extends Phaser.Scene implements GameWorld, BossHost, VorlaxHost, OniHost, JapanHost {
@@ -141,6 +160,27 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   levelNo = 1;
   theme!: LevelTheme;
   private hitStopUntil = 0;
+  // --- the team
+  readonly combo = new Combo();
+  /** 0-100: when full, all six heroes strike together */
+  gauge = 0;
+  /** the only hero to have played this run, or null once somebody swapped in */
+  private solo: HeroId | null = null;
+  private tagReadyAt = 0;
+  private strikeUntil = 0;
+  private weakTextAt = 0;
+  // --- saving
+  private resume: RunSave | null = null;
+  private savedThisRun = false;
+  /** entities already collected, opened or beaten, by their place in the level */
+  private taken = new Set<number>();
+  private spawning: number | undefined;
+  // --- the boss's big moments
+  private introUntil = 0;
+  private introStarted = 0;
+  private slowUntil = 0;
+  private bossTipped = false;
+  private visited = new Set<string>();
   private stompGrace: { enemy: Enemy | null; until: number } = { enemy: null, until: 0 };
 
   constructor() {
@@ -151,9 +191,10 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     return this;
   }
 
-  init(data: { hero?: HeroId; level?: number }): void {
-    this.heroId = data.hero ?? 'brooklyn';
-    this.levelNo = levelDef(data.level ?? 1).n;
+  init(data: { hero?: HeroId; level?: number; resume?: RunSave }): void {
+    this.resume = data.resume ?? null;
+    this.heroId = data.resume?.hero ?? data.hero ?? 'brooklyn';
+    this.levelNo = levelDef(data.resume?.level ?? data.level ?? 1).n;
     this.lives = START_LIVES;
     this.coins = this.gems = this.score = this.kills = this.deaths = 0;
     this.hasKey = false;
@@ -183,6 +224,16 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.arenaCeiling = -Infinity;
     this.section = null;
     this.hitStopUntil = 0;
+    this.combo.break();
+    this.combo.best = 0;
+    this.gauge = 0;
+    this.solo = this.heroId;
+    this.tagReadyAt = this.strikeUntil = this.weakTextAt = 0;
+    this.savedThisRun = false;
+    this.taken = new Set();
+    this.introUntil = this.introStarted = this.slowUntil = 0;
+    this.bossTipped = false;
+    this.visited = new Set();
   }
 
   // ===================================================================== build
@@ -191,6 +242,10 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.level = def.build();
     this.theme = def.theme;
     const L = this.level;
+    // a saved run only fits the level it was made in
+    if (this.resume && this.resume.size !== L.entities.length) this.resume = null;
+    if (this.resume) this.restoreCounts(this.resume);
+    this.setSpeed(1);
     this.physics.world.setBounds(0, 0, L.width * TILE, L.height * TILE);
     this.physics.world.setBoundsCollision(true, true, true, false);
     this.cameras.main.setBounds(0, 0, L.width * TILE, L.height * TILE);
@@ -209,10 +264,15 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.crumbleGroup = this.physics.add.staticGroup();
 
     const start = L.entities.find((e) => e.type === 'start')!;
-    this.respawn = { x: start.x * TILE + 8, y: (start.y + 1) * TILE };
+    this.respawn = this.resume?.checkpoint ?? { x: start.x * TILE + 8, y: (start.y + 1) * TILE };
     this.player = new Player(this, this, this.respawn.x, this.respawn.y, this.heroId);
 
-    for (const e of L.entities) this.spawnEntity(e);
+    L.entities.forEach((e, i) => {
+      if (this.taken.has(i) && e.type !== 'chest') return;
+      this.spawning = i;
+      this.spawnEntity(e);
+    });
+    this.spawning = undefined;
     this.coresTotal = L.entities.filter((e) => e.type === 'core').length;
     this.secretsTotal = L.entities.filter((e) => e.secret).length + (L.grid.some((r) => r.includes('G') || r.includes('F')) ? 1 : 0);
 
@@ -226,13 +286,182 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.controls = new Controls(this);
     this.scene.launch('hud', { game: this });
     audio.playMusic(this.theme.music.outside);
-    this.events.emit('toast', `LEVEL ${this.levelNo}: ${def.name}`);
+    this.events.emit('toast', this.resume ? 'WELCOME BACK, HEROES!' : `LEVEL ${this.levelNo}: ${def.name}`);
     this.cameras.main.fadeIn(500, 0, 0, 0);
 
     this.events.on(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scene.stop('hud');
       clearVirtualPad();
+      // the animation clock is shared by every scene, so never leave it in slow motion
+      this.anims.globalTimeScale = 1;
     });
+  }
+
+  /** Pick a saved run back up: everything it had already won stays won. */
+  private restoreCounts(r: RunSave): void {
+    this.taken = new Set(r.taken);
+    this.secretsFound = new Set(r.secrets);
+    this.cores = r.taken.filter((i) => this.level.entities[i]?.type === 'core').length;
+    this.hasKey = r.hasKey;
+    this.lives = r.lives;
+    this.coins = r.coins;
+    this.gems = r.gems;
+    this.score = r.score;
+    this.kills = r.kills;
+    this.deaths = r.deaths;
+    this.elapsed = r.elapsed;
+    this.gauge = fillGauge(r.gauge, 0);
+    this.combo.best = r.bestCombo;
+    this.solo = r.solo;
+    this.savedThisRun = true;
+  }
+
+  private saveProgress(): void {
+    this.savedThisRun = true;
+    saveRun({
+      level: this.levelNo,
+      size: this.level.entities.length,
+      hero: this.heroId,
+      solo: this.solo,
+      checkpoint: this.respawn,
+      taken: [...this.taken],
+      secrets: [...this.secretsFound],
+      hasKey: this.hasKey,
+      lives: this.lives,
+      coins: this.coins,
+      gems: this.gems,
+      score: this.score,
+      kills: this.kills,
+      deaths: this.deaths,
+      elapsed: this.elapsed,
+      gauge: this.gauge,
+      bestCombo: this.combo.best,
+    });
+  }
+
+  /** Slow motion: 1 is normal speed, 0.3 is a dramatic moment. */
+  private setSpeed(f: number): void {
+    this.physics.world.timeScale = 1 / f;
+    this.tweens.timeScale = f;
+    this.time.timeScale = f;
+    this.anims.globalTimeScale = f;
+  }
+
+  private slowMotion(f: number, ms: number): void {
+    this.setSpeed(f);
+    this.slowUntil = this.time.now + ms;
+  }
+
+  // ===================================================================== the team
+  /** Another hero jumps in: a little burst that knocks nearby enemies back, and a moment of safety. */
+  private tagTo(id: HeroId): void {
+    const now = this.time.now;
+    const p = this.player;
+    if (id === this.heroId || now < this.tagReadyAt || !p.alive || !p.canTag) return;
+    this.tagReadyAt = now + TAG_COOLDOWN_MS;
+    this.heroId = id;
+    this.solo = null;
+    p.become(id);
+    this.sfx('tag');
+    this.fx('puff', p.x, p.y);
+    this.burst('dot-gold', p.x, p.y - 20, 10, 110, 400, -60);
+    p.setTintFill(0xffffff);
+    this.time.delayedCall(80, () => p.clearTint());
+    this.hitEnemiesInRadius(p.x, p.y - 18, 46, 1, 180, 'special', `tag${now}`);
+    this.events.emit('tagged');
+  }
+
+  private addGauge(n: number): void {
+    const before = this.gauge;
+    this.gauge = fillGauge(before, n);
+    if (before < GAUGE_MAX && this.gauge >= GAUGE_MAX) {
+      this.sfx('charged');
+      this.events.emit('toast', hint('@team'));
+    }
+  }
+
+  /** The TEAM gauge is full: time stops and all six heroes tear across the screen. */
+  private teamStrike(): void {
+    const now = this.time.now;
+    if (this.gauge < GAUGE_MAX || !this.player.alive || !this.player.canTag) return;
+    this.gauge = 0;
+    this.strikeUntil = now + STRIKE_MS;
+    this.player.invulnUntil = this.strikeUntil + 900;
+    this.physics.world.pause();
+    this.sfx('sting');
+    this.events.emit('strike');
+    // hold the camera too, so everything drawn here stays lined up with the screen
+    this.cameras.main.stopFollow();
+    const view = this.cameras.main.worldView;
+    const dark = this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W + 80, VIEW_H + 80, 0x05040c, 0.72).setScrollFactor(0).setDepth(DEPTH.enemies - 1);
+    HERO_ORDER.forEach((id, i) => {
+      const fromLeft = i % 2 === 0;
+      const y = view.y + 120 + ((i * 2) % 6) * 38;
+      const s = this.add.sprite(fromLeft ? view.x - 60 : view.right + 60, y, `hero-${id}`).setOrigin(0.5, 1).setScale(2).setDepth(DEPTH.fx + 2).setFlipX(!fromLeft);
+      this.tweens.add({
+        targets: s,
+        x: fromLeft ? view.right + 60 : view.x - 60,
+        delay: 450 + i * 170,
+        duration: 330,
+        onStart: () => {
+          s.play(`${id}-special`);
+          this.sfx(i % 2 ? 'whoosh' : 'sword');
+          const streak = this.add.rectangle(view.centerX, y - 34, VIEW_W, 5, 0xffe08a, 0.8).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.fx + 1);
+          this.tweens.add({ targets: streak, scaleY: 0, alpha: 0, duration: 320, onComplete: () => streak.destroy() });
+          for (const e of this.onScreen()) this.fx('slash', e.body.center.x + (i - 3) * 5, e.body.center.y, !fromLeft);
+        },
+        onComplete: () => s.destroy(),
+      });
+    });
+    this.time.delayedCall(STRIKE_MS, () => {
+      dark.destroy();
+      this.cameras.main.startFollow(this.player, true, 0.12, 0.12, this.cameras.main.followOffset.x, 34);
+      this.physics.world.resume();
+      this.cameras.main.flash(260, 255, 240, 200);
+      this.shake(0.02, 450);
+      this.sfx('smash');
+      for (const e of this.onScreen()) {
+        const boss = e instanceof Boss;
+        this.strike(e, boss ? STRIKE_BOSS_DAMAGE : STRIKE_DAMAGE, e.x >= this.player.x ? 1 : -1, 260, `team${now}`, null);
+        this.fx(this.theme.boss.burst, e.x, e.y - 20);
+      }
+    });
+  }
+
+  /** Every living enemy the player can see. */
+  private onScreen(): Enemy[] {
+    const view = this.cameras.main.worldView;
+    return (this.enemies.getChildren() as Enemy[]).filter((e) => !e.dead && e.body && e.visible && view.contains(e.body.center.x, e.body.center.y));
+  }
+
+  /**
+   * Every hit the heroes land comes through here: it knows who a boss is weak
+   * to, and builds the combo and the TEAM gauge. `by` null: the whole team.
+   */
+  private strike(e: Enemy, damage: number, dir: number, knock: number, tag: string, by: HeroId | null = this.heroId): boolean {
+    const weak = e instanceof Boss && damage > 0 && by === this.theme.boss.weakTo;
+    const hit = e.takeHit(weak ? weakDamage(damage) : damage, dir, knock, tag);
+    if (!hit || damage <= 0) return hit;
+    const now = this.time.now;
+    const cheer = this.combo.hit(now);
+    if (cheer) {
+      this.score += this.combo.count * 10;
+      this.sfx('cheer');
+      this.events.emit('cheer', cheer);
+    }
+    if (by) this.addGauge(e.dead ? GAUGE_GAIN.kill : GAUGE_GAIN.hit);
+    if (weak && now > this.weakTextAt) {
+      this.weakTextAt = now + 900;
+      const t = text(this, e.x, e.y - 96, 'WEAK SPOT!', { font: 'gold', align: 'center', depth: DEPTH.fx + 6 });
+      this.tweens.add({ targets: t, y: t.y - 18, alpha: 0, delay: 250, duration: 500, onComplete: () => t.destroy() });
+    }
+    if (e instanceof Boss && !e.dead && !this.bossTipped && e.hp <= e.cfg.hp / 2) {
+      // half beaten: the music hurries, and the hero he is weak to speaks up
+      this.bossTipped = true;
+      audio.setHeat(1.15);
+      this.events.emit('say', storyFor(this.levelNo).tip);
+    }
+    return hit;
   }
 
   private buildBackgrounds(): void {
@@ -413,6 +642,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         const s = this.pickups.create(x, y - 8, tex) as Pickup;
         s.kind = e.type;
         s.secret = e.secret;
+        s.entityId = this.spawning;
         s.play(tex);
         s.setDepth(DEPTH.pickups);
         this.tweens.add({ targets: s, y: s.y - 2, yoyo: true, repeat: -1, duration: 700 + Math.random() * 300, ease: 'Sine.easeInOut' });
@@ -423,21 +653,27 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         const s = this.pickups.create(x, y - 8, e.type) as Pickup;
         s.kind = e.type;
         s.secret = e.secret;
+        s.entityId = this.spawning;
         s.setDepth(DEPTH.pickups);
         this.tweens.add({ targets: s, y: s.y - 3, yoyo: true, repeat: -1, duration: 800, ease: 'Sine.easeInOut' });
         if (e.type === 'key') this.add.image(x, y - 8, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setScale(0.5).setDepth(DEPTH.pickups - 1);
         break;
       }
       case 'chest': {
-        const s = this.pickups.create(x, y - 10, 'chest', 0) as Pickup;
-        s.kind = 'chest';
+        const opened = this.taken.has(this.spawning!);
+        const s = this.pickups.create(x, y - 10, 'chest', opened ? 1 : 0) as Pickup;
+        s.kind = opened ? 'opened' : 'chest';
         s.secret = e.secret;
+        s.entityId = this.spawning;
         s.setDepth(DEPTH.pickups);
         break;
       }
       case 'checkpoint': {
         const s = this.add.sprite(x, y, 'checkpoint', 0).setOrigin(0.5, 1).setDepth(DEPTH.decorBack);
-        this.checkpoints.push({ sprite: s, x, y, on: false });
+        // a continued run has already raised the flags behind it
+        const on = !!this.resume && x <= this.resume.checkpoint.x;
+        if (on) s.play('checkpoint-wave');
+        this.checkpoints.push({ sprite: s, x, y, on });
         break;
       }
       case 'gate': {
@@ -455,7 +691,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
             this.physics.add.existing(wall, true);
           }
         }
-        this.gates.push({ sprite: g as unknown as Phaser.Physics.Arcade.Image, wall, boss, open: boss });
+        this.gates.push({ sprite: g as unknown as Phaser.Physics.Arcade.Image, wall, boss, open: boss, entityId: this.spawning! });
         break;
       }
       case 'exit': {
@@ -527,6 +763,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         const tex = this.theme.relic.texture;
         const s = this.pickups.create(x, y - 9, tex, 0) as Pickup;
         s.kind = 'core';
+        s.entityId = this.spawning;
         s.setDepth(DEPTH.pickups).play(`${tex}-spin`);
         this.add.image(x, y - 9, tex === 'core' ? 'glow-torch' : 'glow-pink').setBlendMode(Phaser.BlendModes.ADD).setScale(0.6).setTint(tex === 'core' ? 0xffe08a : 0xffffff).setDepth(DEPTH.pickups - 1);
         this.tweens.add({ targets: s, y: s.y - 3, yoyo: true, repeat: -1, duration: 800, ease: 'Sine.easeInOut' });
@@ -640,6 +877,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
 
   private addEnemy(e: Enemy): void {
     this.enemies.add(e);
+    e.entityId = this.spawning;
     const tint = this.theme.enemyTint[e.cfg.texture];
     if (tint !== undefined) e.setBaseTint(tint);
   }
@@ -710,7 +948,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       if (e.dead || !e.body || e.intangible) continue;
       tmp.setTo(e.body.x, e.body.y, e.body.width, e.body.height);
       if (!Phaser.Geom.Intersects.RectangleToRectangle(area, tmp)) continue;
-      if (e.takeHit(damage, dir, knockback, tag)) {
+      if (this.strike(e, damage, dir, knockback, tag)) {
         r.hits++;
         if (e.dead) r.kills++;
       }
@@ -734,7 +972,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       const ey = e.body.center.y;
       const d = Math.hypot(ex - x, (ey - y) * (groundOnly ? 2 : 1));
       if (d > radius + Math.max(e.body.width, e.body.height) / 2) continue;
-      if (e.takeHit(damage, ex >= x ? 1 : -1, knockback, tag)) {
+      if (this.strike(e, damage, ex >= x ? 1 : -1, knockback, tag)) {
         r.hits++;
         if (e.dead) r.kills++;
       }
@@ -853,7 +1091,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     const dir = body.velocity.x >= 0 ? 1 : -1;
     // the rebound hit is a lighter touch than the strike
     const dmg = hits === 0 ? ball.getData('damage') : 1;
-    if (!e.takeHit(dmg, dir, power ? 200 : 130, `${ball.getData('tag')}-${hits}`)) return;
+    if (!this.strike(e, dmg, dir, power ? 200 : 130, `${ball.getData('tag')}-${hits}`, 'mimi')) return;
     if (e.dead) this.goal(e);
     // one rebound at most, and none off a boss
     if (power || hits >= 1 || e instanceof Boss) {
@@ -1016,6 +1254,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.physics.world.pause();
     this.anims.pauseAll();
     this.time.delayedCall(ms, () => {
+      // the six-hero strike is holding the world still: leave it alone
+      if (this.time.now < this.strikeUntil) return void this.anims.resumeAll();
       this.physics.world.resume();
       this.anims.resumeAll();
     });
@@ -1048,7 +1288,11 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   onEnemyKilled(e: Enemy): void {
     this.kills++;
     this.score += e.cfg.score;
+    if (e.entityId !== undefined && !(e instanceof Boss)) this.taken.add(e.entityId);
     if (e instanceof Boss) {
+      this.slowMotion(0.3, 1100);
+      this.cameras.main.flash(300, 255, 255, 255);
+      this.player.invulnUntil = this.time.now + 4000;
       this.time.delayedCall(1600, () => this.bossDefeated());
       return;
     }
@@ -1270,7 +1514,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     if (wasAbove && goingDown) {
       const boss = e instanceof Boss;
       if (e.stompable || boss) {
-        e.takeHit(boss ? 1 : 2, p.facing, boss ? 0 : 60, `stomp${now}`);
+        this.strike(e, boss ? 1 : 2, p.facing, boss ? 0 : 60, `stomp${now}`);
         p.bounce(this.controls.held('jump') || boss);
         this.stompGrace = { enemy: e, until: now + 300 };
         this.sfx('stomp');
@@ -1294,7 +1538,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private projectileHit(proj: Phaser.Physics.Arcade.Image, e: Enemy): void {
     if (!proj.active || e.dead) return;
     const dir = (proj.body as Phaser.Physics.Arcade.Body).velocity.x >= 0 ? 1 : -1;
-    const hit = e.takeHit(proj.getData('damage'), dir, 90, proj.getData('tag'));
+    const hit = this.strike(e, proj.getData('damage'), dir, 90, proj.getData('tag'), proj.getData('kind') === 'bolt' ? 'sofia' : 'alisha');
     if (hit && !proj.getData('pierce')) this.killProjectile(proj);
     // the Oni's sword turns shots aside
     else if (!hit && e instanceof Oni && e.blocks(dir)) this.killProjectile(proj);
@@ -1347,9 +1591,13 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     if (!item.active) return;
     const p = this.player;
     if (!p.alive) return;
-    if (item.secret) this.secretsFound.add(`${item.kind}@${Math.round(item.x)},${Math.round(item.y)}`);
+    if (item.secret && !this.secretsFound.has(`e${item.entityId}`)) {
+      this.secretsFound.add(`e${item.entityId}`);
+      this.addGauge(GAUGE_GAIN.secret);
+    }
     switch (item.kind) {
       case 'coin':
+        this.markTaken(item);
         this.coins++;
         this.score += 10;
         this.sfx('coin');
@@ -1373,16 +1621,20 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         }
         break;
       case 'gem':
+        this.markTaken(item);
+        this.addGauge(GAUGE_GAIN.gem);
         this.gems++;
         this.score += 250;
         this.sfx('gem');
         break;
       case 'potion':
         if (p.health >= p.def.maxHealth) return;
+        this.markTaken(item);
         this.heal(2);
         this.sfx('potion');
         break;
       case 'core': {
+        this.markTaken(item);
         this.cores++;
         this.score += 500;
         this.sfx('key');
@@ -1393,6 +1645,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         break;
       }
       case 'key':
+        this.markTaken(item);
         this.hasKey = true;
         this.score += 200;
         this.sfx('key');
@@ -1401,6 +1654,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       case 'chest': {
         item.setFrame(1);
         item.kind = 'opened';
+        this.markTaken(item);
         this.sfx('chest');
         for (let i = 0; i < 6; i++) this.dropCoin(item.x, item.y - 8);
         const gem = this.physics.add.sprite(item.x, item.y - 16, 'gem') as unknown as Pickup;
@@ -1417,6 +1671,10 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     }
     this.fx('spark', item.x, item.y);
     item.destroy();
+  }
+
+  private markTaken(item: Pickup): void {
+    if (item.entityId !== undefined) this.taken.add(item.entityId);
   }
 
   private barrierToast(): void {
@@ -1445,6 +1703,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       return;
     }
     g.open = true;
+    this.taken.add(g.entityId);
     this.hasKey = false;
     this.sfx('gate');
     this.shake(0.004, 500);
@@ -1455,12 +1714,16 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
 
   private onPlayerHurt(): void {
     this.shake(0.006, 160);
+    this.combo.break();
     if (!this.player.alive) this.playerDied();
   }
 
   private playerDied(): void {
     this.deaths++;
     this.lives--;
+    // a lost life counts straight away, so closing the game can't undo it
+    const run = this.savedThisRun && this.lives > 0 ? loadRun() : null;
+    if (run) saveRun({ ...run, lives: this.lives, deaths: this.deaths });
     this.cameras.main.stopFollow();
     this.time.delayedCall(1400, () => {
       if (this.lives <= 0) {
@@ -1531,17 +1794,50 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     // frame the arena so the floor sits near the bottom of the screen
     this.cameras.main.setBounds(arenaLeft - 2 * TILE, floor + 3 * TILE - VIEW_H, arenaRight - arenaLeft + 4 * TILE, VIEW_H);
     this.respawn = { x: arenaLeft + 3 * TILE, y: floor };
-    this.events.emit('boss', true);
-    this.events.emit('toast', this.theme.boss.title);
-    this.boss.wake();
     audio.playMusic(this.theme.music.boss);
+    // his entrance: the camera closes in on him while his name goes up
+    this.introStarted = this.time.now;
+    this.introUntil = this.time.now + INTRO_MS;
+    this.player.invulnUntil = this.introUntil + 400;
+    const cam = this.cameras.main;
+    cam.stopFollow();
+    cam.pan(this.boss.x, this.boss.y - 40, 550, 'Sine.easeInOut');
+    cam.zoomTo(INTRO_ZOOM, 550, 'Sine.easeInOut');
+    this.events.emit('boss-intro', this.theme.boss.title, storyFor(this.levelNo).taunt);
+    this.time.delayedCall(550, () => {
+      if (!this.introUntil || !this.boss) return;
+      this.boss.play(`${this.theme.boss.texture}-roar`, true);
+      this.sfx('roar');
+      this.shake(0.008, 700);
+    });
+  }
+
+  /** Back to the hero, and the fight is on. */
+  private endBossIntro(): void {
+    this.introUntil = 0;
+    this.player.invulnUntil = this.time.now + 600;
+    const cam = this.cameras.main;
+    cam.panEffect.reset();
+    cam.zoomTo(1, 300, 'Sine.easeInOut', true);
+    cam.startFollow(this.player, true, 0.12, 0.12, 0, 34);
+    this.events.emit('boss', true);
+    this.boss?.wake();
   }
 
   private finish(won: boolean): void {
     if (this.levelDone) return;
     this.levelDone = true;
+    if (won) clearRun();
+    else if (this.savedThisRun) {
+      // out of lives: the run can still be picked up at its last checkpoint, with the score back at nothing
+      const run = loadRun();
+      if (run) saveRun({ ...run, lives: START_LIVES, score: 0, coins: 0, gauge: 0, deaths: this.deaths });
+    }
     const stats: RunStats = {
       hero: this.heroId,
+      solo: this.solo,
+      bestCombo: this.combo.best,
+      canContinue: !won && this.savedThisRun,
       level: this.levelNo,
       lastLevel: this.levelNo >= LEVELS.length,
       score: this.score + (won ? Math.max(0, 3000 - Math.floor(this.elapsed / 1000) * 5) + this.lives * 500 : 0),
@@ -1557,12 +1853,20 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     if (!won) this.sfx('gameOver');
     this.physics.world.pause();
     this.cameras.main.fadeOut(700, 0, 0, 0);
-    this.time.delayedCall(720, () => this.scene.start('result', { won, stats }));
+    this.time.delayedCall(720, () => {
+      const next = { scene: 'result', data: { won, stats } };
+      if (won) withFilm(this, { level: this.levelNo, part: 'outro', next });
+      else this.scene.start(next.scene, next.data);
+    });
   }
 
   // ===================================================================== frame
   update(_time: number, delta: number): void {
     const dt = Math.min(delta, 50);
+    if (this.slowUntil && this.time.now > this.slowUntil) {
+      this.slowUntil = 0;
+      this.setSpeed(1);
+    }
     if (this.time.now < this.hitStopUntil) return;
     this.controls.update();
     if (this.controls.pressed('pause') && !this.levelDone) {
@@ -1571,8 +1875,17 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     }
     if (!this.levelDone) this.elapsed += dt;
 
+    // the six-hero strike holds the whole world still
+    if (this.time.now < this.strikeUntil) return;
+
     const p = this.player;
-    p.update(this.controls, dt);
+    const intro = this.introUntil > 0;
+    if (intro) {
+      const skip = this.time.now > this.introStarted + 500 && (this.controls.pressed('attack') || this.controls.pressed('confirm') || this.controls.pressed('jump'));
+      if (skip || this.time.now > this.introUntil) this.endBossIntro();
+    } else if (!this.levelDone) this.teamControls();
+    p.update(intro ? NO_INPUT : this.controls, dt);
+    if (intro) p.setAlpha(1);
     for (const o of this.enemies.getChildren()) {
       const e = o as Enemy;
       e.update(dt);
@@ -1606,6 +1919,20 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     cam.followOffset.x = Phaser.Math.Linear(cam.followOffset.x, -p.facing * 36, 0.04);
   }
 
+  private teamControls(): void {
+    const c = this.controls;
+    if (c.pressed('tag')) this.tagTo(nextHero(this.heroId, 1));
+    else if (c.pressed('tagBack')) this.tagTo(nextHero(this.heroId, -1));
+    const pick = c.pickedHero();
+    if (pick !== null) this.pickHero(pick);
+    if (c.pressed('team')) this.teamStrike();
+  }
+
+  /** Swap straight to a hero by their place in the line-up (number keys, or tapping their face). */
+  pickHero(i: number): void {
+    if (HERO_ORDER[i] && !this.introUntil && !this.levelDone && this.time.now >= this.strikeUntil) this.tagTo(HERO_ORDER[i]);
+  }
+
   openPause(): void {
     audio.sfx('pause');
     clearVirtualPad();
@@ -1636,7 +1963,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         this.respawn = { x: c.x, y: c.y };
         this.sfx('checkpoint');
         this.heal(this.player.def.maxHealth);
-        this.events.emit('toast', 'CHECKPOINT! HEALTH RESTORED');
+        this.saveProgress();
+        this.events.emit('toast', 'CHECKPOINT! HEALTH RESTORED, GAME SAVED');
       }
     }
   }
@@ -1647,6 +1975,10 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     if (s && s !== this.section) {
       this.section = s;
       this.events.emit('section', s.name);
+      // the first time here, one of the team has something to say
+      const line = storyFor(this.levelNo).banter[this.level.sections.indexOf(s)];
+      if (line && !this.visited.has(s.name)) this.time.delayedCall(2600, () => !this.bossActive && this.events.emit('say', line));
+      this.visited.add(s.name);
     }
   }
 
@@ -1658,6 +1990,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.fakeLayer.alpha = Phaser.Math.Linear(this.fakeLayer.alpha, want, 0.2);
     if (inside && !this.secretsFound.has('wall')) {
       this.secretsFound.add('wall');
+      this.addGauge(GAUGE_GAIN.secret);
       this.sfx('secret');
       this.events.emit('toast', 'A SECRET ROOM!');
     }

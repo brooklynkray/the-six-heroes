@@ -3,6 +3,8 @@
  * a theme only swaps textures, tints, weather, music and the boss. Kept free
  * of Phaser so tests can load it.
  */
+import type { HeroId } from '../characters/definitions';
+
 export type MusicName = 'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien' | 'sakura' | 'cave' | 'oni';
 
 export interface BossTheme {
@@ -14,6 +16,8 @@ export interface BossTheme {
   title: string;
   defeated: string;
   hp: number;
+  /** the hero whose hits hurt him half as much again */
+  weakTo: HeroId;
   /** multiplies his walking speed */
   speed: number;
   /** what he throws, and what rains from the ceiling */
@@ -98,6 +102,7 @@ export const FROZEN: LevelTheme = {
     title: 'GRIMFROST, THE FROST TROLL KING',
     defeated: 'GRIMFROST IS DEFEATED!',
     hp: 60,
+    weakTo: 'floyd',
     speed: 1,
     projectile: 'boulder',
     rain: 'icicle',
@@ -139,6 +144,7 @@ export const SPACE: LevelTheme = {
     title: 'VORLAX, THE STAR DEVOURER',
     defeated: 'VORLAX IS DEFEATED!',
     hp: 60,
+    weakTo: 'mimi',
     speed: 1.15,
     projectile: 'plasma',
     rain: 'meteor',
@@ -181,6 +187,7 @@ export const SAKURA: LevelTheme = {
     title: 'KAGEMARU, THE ONI SHOGUN',
     defeated: 'KAGEMARU IS DEFEATED!',
     hp: 66,
+    weakTo: 'sofia',
     speed: 1,
     projectile: 'shuriken',
     rain: 'lightning',

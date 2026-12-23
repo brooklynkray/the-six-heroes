@@ -4,13 +4,16 @@
  */
 import Phaser from 'phaser';
 import { VIEW_W, VIEW_H } from '../config';
-import { Controls } from '../systems/controls';
+import { Controls, inputMode } from '../systems/controls';
+import { formatTime } from '../ui/text';
 import { text } from '../ui/text';
 import { addPanel } from '../art/textures';
 import { audio } from '../audio/Audio';
 import { settings } from '../systems/settings';
+import { STAR } from '../systems/stars';
+import { withFilm } from './StoryScene';
 import { LEVELS } from '../levels';
-import type { HeroId } from '../characters/definitions';
+import { HERO_ORDER, type HeroId } from '../characters/definitions';
 
 const GAP = 14;
 /** cards share the width: two big ones, or three a little narrower */
@@ -66,15 +69,20 @@ export class LevelSelectScene extends Phaser.Scene {
       text(this, cx, cy + 60, lv.name, { font: open ? 'gold' : 'white', align: 'center' }).setAlpha(open ? 1 : 0.6);
       text(this, cx, cy + 76, open ? lv.blurb : `BEAT LEVEL ${lv.n - 1} TO UNLOCK`, { align: 'center' }).setAlpha(open ? 0.85 : 0.6);
       if (!open) text(this, cx, cy - 26, 'LOCKED', { font: 'white', scale: 2, align: 'center' });
+      if (open) this.addRecord(cx, cy, lv.n);
       const frame = this.add.rectangle(cx, cy, CARD_W + 6, CARD_H + 6).setStrokeStyle(2, 0xf4c542).setVisible(false);
       this.frames.push(frame);
       const hit = this.add.zone(cx, cy, CARD_W, CARD_H).setInteractive({ useHandCursor: open });
       hit.on('pointerup', () => (this.index === i ? this.confirm() : this.choose(i)));
     });
 
-    text(this, VIEW_W / 2, VIEW_H - 16, 'CHOOSE A LEVEL, THEN PRESS START', { align: 'center' }).setAlpha(0.8);
+    text(this, VIEW_W / 2, VIEW_H - 16, inputMode() === 'touch' ? 'TAP A LEVEL TO CHOOSE IT, TAP AGAIN TO START' : 'CHOOSE A LEVEL, THEN PRESS START', { align: 'center' }).setAlpha(0.8);
     const back = text(this, 14, VIEW_H - 16, '< BACK', { font: 'ice' }).setInteractive({ useHandCursor: true });
     back.on('pointerup', () => this.back());
+
+    const film = text(this, VIEW_W - 14, VIEW_H - 16, 'WATCH THE STORY', { font: 'ice', align: 'right' }).setInteractive({ useHandCursor: true });
+    film.input!.hitArea.setTo(-10, -10, film.width + 20, film.height + 20);
+    film.on('pointerup', () => this.watch());
 
     this.choose(this.index, true);
     this.controls = new Controls(this);
@@ -98,7 +106,32 @@ export class LevelSelectScene extends Phaser.Scene {
     this.locked = true;
     audio.sfx('menuSelect');
     this.cameras.main.fadeOut(400);
-    this.time.delayedCall(420, () => this.scene.start('game', { hero: this.hero, level: lv.n }));
+    this.time.delayedCall(420, () => withFilm(this, { level: lv.n, part: 'intro', next: { scene: 'game', data: { hero: this.hero, level: lv.n } } }));
+  }
+
+  /** What has been won here: three stars, the best time, and everyone who finished it alone. */
+  private addRecord(cx: number, cy: number, n: number): void {
+    const won = settings().stars[n] ?? 0;
+    const left = cx - CARD_W / 2;
+    [STAR.cleared, STAR.secrets, STAR.flawless].forEach((bit, i) => {
+      const s = this.add.image(left + 18 + i * 14, cy - 82, 'star');
+      if (!(won & bit)) s.setTint(0x40406a).setAlpha(0.8);
+    });
+    const time = settings().times[n];
+    if (time) text(this, cx + CARD_W / 2 - 12, cy - 86, formatTime(time), { align: 'right', font: 'ice' });
+    HERO_ORDER.filter((id) => settings().solo[n]?.includes(id)).forEach((id, i) => {
+      this.add.image(left + 24 + i * 18, cy + 18, `portrait-${id}`).setScale(0.22).setCrop(8, 8, 64, 72);
+    });
+  }
+
+  private watch(): void {
+    if (this.locked) return;
+    const lv = LEVELS[this.index];
+    if (lv.n > settings().unlocked) return;
+    this.locked = true;
+    audio.sfx('menuSelect');
+    this.cameras.main.fadeOut(300);
+    this.time.delayedCall(320, () => this.scene.start('story', { level: lv.n, part: 'intro', next: { scene: 'levels', data: { hero: this.hero } } }));
   }
 
   private back(): void {
@@ -113,6 +146,7 @@ export class LevelSelectScene extends Phaser.Scene {
     if (c.pressed('left')) this.choose(this.index - 1);
     if (c.pressed('right')) this.choose(this.index + 1);
     if (c.pressed('confirm')) this.confirm();
+    if (c.pressed('special')) this.watch();
     if (c.pressed('back')) this.back();
   }
 }

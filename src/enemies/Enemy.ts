@@ -93,6 +93,9 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.setFlipX(this.facing < 0);
   }
 
+  /** its place in the level's entity list, so a saved run knows it is beaten (undefined: summoned later) */
+  entityId?: number;
+
   protected alwaysAwake = false;
   /** colour this enemy is tinted in the current level (white = none) */
   baseTint = 0xffffff;

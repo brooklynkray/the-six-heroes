@@ -29,6 +29,7 @@ export class TouchControls {
   private scene: Phaser.Scene;
   private gfx: Phaser.GameObjects.Graphics;
   private labels: Phaser.GameObjects.BitmapText[] = [];
+  private teamLabel: Phaser.GameObjects.BitmapText | null = null;
   /** finger id -> what it is pressing */
   private fingers = new Map<number, Action | null>();
   private enabled = true;
@@ -44,6 +45,7 @@ export class TouchControls {
       const t = text(scene, b.x, b.y - 4, b.label, { align: 'center', depth: DEPTH.hud + 6 });
       t.setScrollFactor(0).setAlpha(0.9);
       this.labels.push(t);
+      if (b.action === 'team') this.teamLabel = t;
     }
     const opts: AddEventListenerOptions = { passive: false };
     for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.addEventListener(type, this.onTouch as EventListener, opts);
@@ -60,6 +62,11 @@ export class TouchControls {
     this.labels.forEach((l) => l.setAlpha(on ? 0.9 : 0.25));
   }
 
+  /** The six-hero strike is charged, so its button is showing. */
+  private get teamReady(): boolean {
+    return !!this.scene.registry.get('teamReady');
+  }
+
   private toGame(t: Touch): { x: number; y: number } {
     const r = this.canvas.getBoundingClientRect();
     return { x: ((t.clientX - r.left) / r.width) * W, y: ((t.clientY - r.top) / r.height) * H };
@@ -74,7 +81,7 @@ export class TouchControls {
         continue;
       }
       const p = this.toGame(t);
-      const a = actionAt(p.x, p.y);
+      const a = actionAt(p.x, p.y, this.teamReady);
       const before = this.fingers.get(t.identifier);
       this.fingers.set(t.identifier, a);
       // a new press (finger down, or slid onto a different button) always counts
@@ -97,7 +104,9 @@ export class TouchControls {
   private draw(): void {
     const g = this.gfx;
     g.clear();
+    this.teamLabel?.setVisible(this.teamReady);
     for (const b of BUTTONS) {
+      if (b.action === 'team' && !this.teamReady) continue;
       const on = virtualPad[b.action];
       g.fillStyle(on ? b.tint : 0x0b0d26, on ? 0.5 : 0.38);
       g.fillCircle(b.x, b.y, b.r);
@@ -112,12 +121,12 @@ export class TouchControls {
       }
     }
     // POW glows when the special is charged
-    const pow = BUTTONS[4];
-    const ready = this.scene.registry.get('powReady') as boolean | undefined;
-    if (ready) {
-      const pulse = 0.5 + 0.5 * Math.sin(this.scene.time.now / 120);
-      g.lineStyle(3, 0xff8ac8, 0.5 + pulse * 0.5);
-      g.strokeCircle(pow.x, pow.y, pow.r + 3 + pulse * 2);
+    const pulse = 0.5 + 0.5 * Math.sin(this.scene.time.now / 120);
+    for (const b of BUTTONS) {
+      const ready = b.action === 'special' ? !!this.scene.registry.get('powReady') : b.action === 'team' && this.teamReady;
+      if (!ready) continue;
+      g.lineStyle(3, b.tint, 0.5 + pulse * 0.5);
+      g.strokeCircle(b.x, b.y, b.r + 3 + pulse * 2);
     }
   }
 

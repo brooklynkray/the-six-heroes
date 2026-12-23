@@ -6,6 +6,35 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.10.0] - 2026-12-23: Six heroes, one team
+
+The biggest update so far. You no longer play as one hero: you play as **all six**.
+
+### Fight as a team
+- **Swap heroes at any time.** Press Q or E, a number from 1 to 6, the SWAP button on a phone or iPad, or tap a face. The new hero jumps in with a burst that knocks enemies back. The team shares its hearts, so choose your moment.
+- **Six Heroes Strike!** Landing hits fills the new TEAM meter. When it's full, press L (or tap TEAM): time stops and all six heroes tear across the screen.
+- **Combos.** Keep hitting without getting hurt to build up a count, from NICE! all the way to LEGENDARY!
+- **Every boss is weak to one hero.** Hits from that hero do half as much damage again. Listen to your team mates and they'll tell you who.
+
+### A story
+- **The Hollow King** has stolen the five Dawn Stones that keep every world warm. There's now a short film before and after each level. Skip them if you like, or watch the opening ones again from the level select.
+- **The heroes talk to each other** as you travel through each level.
+
+### Bigger boss fights
+- Each boss gets a proper entrance, with a close-up, his name and something nasty to say.
+- The music speeds up when he's half beaten.
+- The final blow lands in slow motion.
+
+### Your progress is kept
+- **The game saves at every checkpoint.** Close it, come back later and choose CONTINUE.
+- **Out of lives? Try again from the last checkpoint** instead of starting the whole level over.
+- **Three stars to win on every level**: finish it, find every secret, and lose no lives.
+- **Best times** for each level, and a hero's face on the level card if they finish it alone, without swapping.
+
+### Fixed
+- RESTART LEVEL on Level 2 or 3 used to send you back to Level 1.
+- Some secrets could be counted more than once.
+
 ## [1.9.1] - 2026-12-21: Higher jumps and a licence
 
 Two small updates.

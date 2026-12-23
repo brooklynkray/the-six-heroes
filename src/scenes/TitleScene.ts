@@ -15,6 +15,7 @@ import { settings, saveSettings } from '../systems/settings';
 import { addPanel } from '../art/textures';
 import { toggleFullscreen, fullscreenLabel, fullscreenAction, autoFullscreen, fullscreenTip } from '../systems/fullscreen';
 import { guideNeeded, guideOpen, showGuide, whenGuideClosed } from '../ui/fullscreenGuide';
+import { loadRun } from '../systems/runSave';
 import { openSupport } from '../systems/support';
 
 /** Couples stand together (Floyd & Alisha, Brooklyn & Sofia), Mimi beside her dad. */
@@ -271,15 +272,17 @@ export class TitleScene extends Phaser.Scene {
   private showMenu(animate: boolean): void {
     this.phase = 'menu';
     if (!animate) audio.playMusic('title');
+    const run = loadRun();
     const back = this.add.rectangle(VIEW_W / 2, 176, 214, 106, 0x0b0d26, 0.62).setStrokeStyle(1, 0xf4c542, 0.7).setDepth(28);
     this.menu = new Menu(this, VIEW_W / 2, 132, [
+      ...(run ? [{ label: `CONTINUE LEVEL ${run.level}`, onSelect: () => this.go('game', { resume: run }) }] : []),
       { label: 'START ADVENTURE', onSelect: () => this.go('select') },
       { label: 'HOW TO PLAY', onSelect: () => this.showHelp() },
       { label: () => `MUSIC  < ${Math.round(settings().music * 10)} >`, onAdjust: (d) => this.adjust('music', d) },
       { label: () => `SOUND  < ${Math.round(settings().sfx * 10)} >`, onAdjust: (d) => this.adjust('sfx', d) },
       { label: () => fullscreenLabel(this), onSelect: () => { fullscreenAction(this); this.time.delayedCall(300, () => this.menu?.refresh()); } },
       { label: 'BUY ME A COFFEE', onSelect: () => this.support() },
-    ], { gap: 16, depth: 29 });
+    ], { gap: run ? 14 : 16, depth: 29 });
     this.menu.enabled = false;
     this.time.delayedCall(250, () => this.menu && (this.menu.enabled = true));
     if (animate) {
@@ -303,7 +306,7 @@ export class TitleScene extends Phaser.Scene {
     this.menu?.refresh();
   }
 
-  private go(scene: string): void {
+  private go(scene: string, data?: object): void {
     if (!this.menu) return;
     this.menu.enabled = false;
     this.phase = 'leaving';
@@ -314,7 +317,7 @@ export class TitleScene extends Phaser.Scene {
     });
     audio.sfx('whoosh');
     this.time.delayedCall(450, () => this.cameras.main.fadeOut(400));
-    this.time.delayedCall(870, () => this.scene.start(scene));
+    this.time.delayedCall(870, () => this.scene.start(scene, data));
   }
 
   private showHelp(): void {
@@ -330,8 +333,9 @@ export class TitleScene extends Phaser.Scene {
           ['JUMP', 'JUMP (TAP TWICE TO DOUBLE JUMP)'],
           ['ATTACK', 'HIT BUTTON'],
           ['SPECIAL', 'POW BUTTON (WHEN IT GLOWS)'],
+          ['SWAP HERO', 'SWAP BUTTON, OR TAP A FACE'],
+          ['TEAM', 'TEAM BUTTON (WHEN IT APPEARS)'],
           ['PAUSE', 'II BUTTON (TOP RIGHT)'],
-          ['FULLSCREEN', 'TOP RIGHT, NEXT TO PAUSE'],
           ['TIP', 'USE A THUMB ON EACH SIDE'],
           ['', 'TO RUN AND JUMP AT ONCE'],
         ]
@@ -340,18 +344,18 @@ export class TitleScene extends Phaser.Scene {
           ['JUMP', 'SPACE  (TWICE TO DOUBLE JUMP)'],
           ['ATTACK', 'J'],
           ['SPECIAL', 'K  (WHEN THE POW METER IS FULL)'],
-          ['PAUSE', 'ESC'],
-          ['FULLSCREEN', 'F'],
-          ['GAMEPAD', 'A JUMP, X ATTACK, Y SPECIAL'],
-          ['TOUCH', 'BUTTONS ON SCREEN'],
+          ['SWAP HERO', 'Q / E, OR 1 TO 6'],
+          ['TEAM', 'L  (WHEN THE TEAM METER IS FULL)'],
+          ['PAUSE', 'ESC     FULLSCREEN: F'],
+          ['GAMEPAD', 'A JUMP, X ATTACK, Y SPECIAL, LB SWAP, RT TEAM'],
         ];
     c.add(text(this, VIEW_W / 2, 58, 'HOW TO PLAY', { font: 'gold', scale: 2, align: 'center' }));
     lines.forEach(([k, v], i) => {
       c.add(text(this, 130, 96 + i * 16, k, { font: 'gold' }));
       c.add(text(this, 230, 96 + i * 16, v));
     });
-    c.add(text(this, VIEW_W / 2, 240, 'STOMP ENEMIES, GRAB COINS, FIND THE KEY,', { font: 'ice', align: 'center' }));
-    c.add(text(this, VIEW_W / 2, 252, 'AND DEFEAT THE FROST TROLL KING!', { font: 'ice', align: 'center' }));
+    c.add(text(this, VIEW_W / 2, 240, 'EVERY BOSS IS WEAK TO ONE OF THE SIX HEROES.', { font: 'ice', align: 'center' }));
+    c.add(text(this, VIEW_W / 2, 252, 'WIN BACK THE DAWN STONES FROM THE HOLLOW KING!', { font: 'ice', align: 'center' }));
     c.add(text(this, VIEW_W / 2, 276, touch ? 'TAP TO CLOSE' : 'PRESS ANY BUTTON', { align: 'center' }));
     this.help = c;
     const close = () => {

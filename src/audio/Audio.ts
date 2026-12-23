@@ -7,6 +7,7 @@ import { settings, saveSettings } from '../systems/settings';
 import { THEMES, parseLine, type Theme } from './music';
 
 export type SfxName =
+  | 'tag' | 'cheer' | 'charged' | 'talk'
   | 'thunder' | 'sting' | 'whoosh' | 'thud' | 'doubleJump' | 'kick' | 'goal'
   | 'jump' | 'land' | 'coin' | 'gem' | 'hit' | 'hurt' | 'die' | 'enemyDie'
   | 'sword' | 'hammer' | 'arrow' | 'magic' | 'chain' | 'shield' | 'smash' | 'volley' | 'nova' | 'fury'
@@ -26,6 +27,8 @@ class AudioEngine {
   private timer: number | null = null;
   private nextTime = 0;
   private step = 0;
+  /** 1 is normal; above that the music hurries and gains a driving beat (a boss's second half) */
+  private heat = 1;
   private compiled: { lead: ReturnType<typeof parseLine>; bass: ReturnType<typeof parseLine>; drums: string[]; theme: Theme } | null = null;
 
   get ready(): boolean {
@@ -139,9 +142,15 @@ class AudioEngine {
       drums: theme.drums.split(/\s+/).filter((t) => t && t !== '|'),
     };
     this.current = name;
+    this.heat = 1;
     this.step = 0;
     this.nextTime = this.ctx.currentTime + 0.08;
     this.timer = window.setInterval(() => this.schedule(), 25);
+  }
+
+  /** Push the music on: 1 is normal, 1.15 is a boss fighting for his life. */
+  setHeat(h: number): void {
+    this.heat = h;
   }
 
   stopMusic(): void {
@@ -153,7 +162,7 @@ class AudioEngine {
   private schedule(): void {
     if (!this.ctx || !this.compiled || !this.musicBus) return;
     const c = this.compiled;
-    const stepDur = 60 / c.theme.bpm / 2;
+    const stepDur = 60 / c.theme.bpm / 2 / this.heat;
     const total = Math.max(c.lead.steps, c.bass.steps);
     while (this.nextTime < this.ctx.currentTime + 0.12) {
       const s = this.step % total;
@@ -178,6 +187,10 @@ class AudioEngine {
       if (d === 'k') this.kick(t);
       else if (d === 's') this.noise(this.musicBus, t, 0.12, 0.22, 1800, 'bandpass');
       else if (d === 'h') this.noise(this.musicBus, t, 0.04, 0.08, 7000, 'highpass');
+      if (this.heat > 1) {
+        if (s % 4 === 0) this.kick(t);
+        this.noise(this.musicBus, t + stepDur / 2, 0.03, 0.06, 8000, 'highpass');
+      }
       this.nextTime += stepDur;
       this.step++;
     }
@@ -290,6 +303,10 @@ class AudioEngine {
         this.hiss(0.5, 0.25, 1500);
         [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.25, 'square', 0.12, undefined, 0.35 + i * 0.08));
         break;
+      case 'tag': this.hiss(0.14, 0.2, 2600, 'bandpass'); this.arpeggio([523, 784, 1047], 0.035, 'square', 0.16); break;
+      case 'cheer': this.arpeggio([784, 988, 1319], 0.05, 'triangle', 0.3); break;
+      case 'charged': this.arpeggio([392, 523, 659, 784, 1047], 0.07, 'triangle', 0.3); break;
+      case 'talk': this.tone(420 + Math.random() * 120, 0.03, 'square', 0.07); break;
       case 'whoosh': this.hiss(0.35, 0.25, 1800, 'bandpass'); break;
       case 'thud': this.tone(110, 0.16, 'square', 0.25, 45); this.hiss(0.12, 0.25, 700); break;
       // a solid boot on leather

@@ -8,13 +8,14 @@ import { PHYSICS, DEPTH } from '../config';
 import { HEROES, type HeroDef, type HeroId } from './definitions';
 import { stepHorizontal, stepJump, newJumpState, type JumpState, type Surface } from './movement';
 import { HERO_FRAME, type HeroAnim } from '../art/heroes';
-import type { Controls } from '../systems/controls';
+import type { HeroInput } from '../systems/controls';
+import { heartsFor, TAG_SAFE_MS } from '../systems/team';
 import type { GameWorld } from '../systems/world';
 
 type State = 'normal' | 'attack' | 'special' | 'hurt' | 'dead';
 
 export class Player extends Phaser.Physics.Arcade.Sprite {
-  readonly def: HeroDef;
+  def: HeroDef;
   health: number;
   facing: 1 | -1 = 1;
   state: State = 'normal';
@@ -36,6 +37,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   lastBlockAt = -1;
   /** Set while Floyd is slamming down from the air. */
   private slamming = false;
+  /** the exact share of hearts left, so swapping heroes back and forth never gains or loses any */
+  private wounds = { health: 0, ratio: 1 };
 
   declare body: Phaser.Physics.Arcade.Body;
 
@@ -48,11 +51,43 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     scene.physics.add.existing(this);
     this.setOrigin(0.5, 1);
     this.setDepth(DEPTH.player);
+    this.fitBody();
+    this.body.setMaxVelocityY(PHYSICS.maxFallSpeed);
+    this.play(`${id}-idle`);
+  }
+
+  private fitBody(): void {
     const { w, h } = this.def.body;
     this.body.setSize(w, h);
     this.body.setOffset((HERO_FRAME - w) / 2, HERO_FRAME - h - 1);
-    this.body.setMaxVelocityY(PHYSICS.maxFallSpeed);
-    this.play(`${id}-idle`);
+  }
+
+  /** Free to hand over to a team mate? Not mid-special, hurt or down. */
+  get canTag(): boolean {
+    return this.state === 'normal' || this.state === 'attack';
+  }
+
+  /** Another hero takes over on the spot, with the same share of hearts and POW. */
+  become(id: HeroId): void {
+    const now = this.scene.time.now;
+    const charge = this.specialCharge;
+    if (this.health !== this.wounds.health) this.wounds.ratio = this.health / this.def.maxHealth;
+    this.def = HEROES[id];
+    this.health = this.wounds.health = heartsFor(this.wounds.ratio, id);
+    this.specialReadyAt = now + (1 - charge) * this.def.special.cooldownMs;
+    this.attackReadyAt = now;
+    this.combo = 0;
+    this.state = 'normal';
+    this.setTexture(`hero-${id}`, 0);
+    this.fitBody();
+    // a broader hero beside a wall: step out of it
+    const side = this.def.body.w / 2;
+    const y = this.y - 18;
+    const wall = (x: number) => '#ID'.includes(this.world.cellAt(x, y));
+    if (wall(this.x - side)) this.x += 3;
+    else if (wall(this.x + side)) this.x -= 3;
+    this.invulnUntil = Math.max(this.invulnUntil, now + TAG_SAFE_MS);
+    this.anim('idle', false);
   }
 
   get alive(): boolean {
@@ -83,7 +118,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return below === 'I' ? 'ice' : 'ground';
   }
 
-  update(c: Controls, dtMs: number): void {
+  update(c: HeroInput, dtMs: number): void {
     if (this.state === 'dead') return;
     const now = this.scene.time.now;
     const dt = dtMs / 1000;

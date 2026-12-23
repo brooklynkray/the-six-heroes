@@ -6,8 +6,8 @@
 </p>
 
 A medieval fantasy pixel-art platformer starring six heroes: five friends and Mimi, the youngest hero, who helped make the game.
-Pick your hero, battle through **The Frozen Kingdom** to defeat **Grimfrost, the Frost Troll King**, then travel to
-**The Star Citadel**, a castle floating in space, to face **Vorlax, the Star Devourer**.
+The **Hollow King** has stolen the five Dawn Stones that keep every world warm. Swap between all six heroes as you fight
+through **The Frozen Kingdom**, **The Star Citadel** (a castle floating in space) and **Mount Fuji** to win them back.
 
 **▶ Play it in your browser:** https://brooklynkray.github.io/the-six-heroes/
 
@@ -21,6 +21,20 @@ Pick your hero, battle through **The Frozen Kingdom** to defeat **Grimfrost, the
 | ![Select](docs/screenshots/select.png) | ![Dungeon](docs/screenshots/play-dungeon.png) |
 | **Level 2: The Star Citadel** | **Choose your quest** |
 | ![The Star Citadel](docs/screenshots/level2-sky-bridges.png) | ![Level select](docs/screenshots/level-select.png) |
+
+| **All six heroes strike together** | **The Hollow King** |
+| ![Team strike](docs/screenshots/team-strike.png) | ![Story film](docs/screenshots/story-king.png) |
+| **Every boss makes an entrance** | **Level 3: Mount Fuji** |
+| ![Boss entrance](docs/screenshots/boss-entrance.png) | ![Mount Fuji](docs/screenshots/level3-fuji.png) |
+
+## Six heroes, one team
+
+- **Swap heroes whenever you like.** They share their hearts, and whoever jumps in knocks nearby enemies back.
+- **Fill the TEAM meter** by landing hits, then set off the **Six Heroes Strike**.
+- **Every boss is weak to one hero.** Your team mates will tell you who.
+- **The game saves at every checkpoint**, so you can close it and continue later.
+- **Three stars on every level**: finish it, find every secret, lose no lives. Finish a level with one hero alone
+  and their face goes on its card.
 
 ## The heroes
 
@@ -65,6 +79,14 @@ to open the engine gate.
 |---|---|
 | ![The Sky Bridges](docs/screenshots/level2-sky-bridges.png) | ![Vorlax and his shield](docs/screenshots/level2-vorlax.png) |
 
+## Level 3: Mount Fuji
+
+Unlocked by beating level 2. A climb from a cherry-blossom village to the crater at the top, with **taiko drums** that
+bounce you, **crumbling slabs**, **gusts of wind** and vents of hot air. Find **five small sakura trees** to open the summit gate.
+
+1. **The Sakura Village** 2. **The Bamboo Steps** 3. **The Windy Ridge** 4. **The Lava Caves** 5. **The Cloud Path**
+6. **Kagemaru's Crater**: the Oni Shogun guards his front with his sword, splits into three and calls down a storm.
+
 Collect coins (25 coins heal a heart, 100 give an extra life), gems and potions. Open chests and find the secrets.
 
 ## Controls
@@ -75,6 +97,8 @@ Collect coins (25 coins heal a heart, 100 give an extra life), gems and potions.
 | Jump (hold for higher, press again in the air to **double jump**) | Space, W or ↑ | A | JUMP |
 | Attack | J or X | X | HIT |
 | Special (when POW is full) | K or C | Y | POW |
+| Swap hero | Q / E, or 1 to 6 | LB / LT | SWAP, or tap a face |
+| Six Heroes Strike (when TEAM is full) | L or V | RT | TEAM |
 | Pause | Esc / P | Start | ❚❚ |
 | Fullscreen | F | | Fullscreen in the menu |
 | Mute | M | | Pause menu |
@@ -111,7 +135,7 @@ npm run build      # type-check and production build into dist/
 ```
 
 Add `?play=floyd` to the URL to jump straight into the level as a hero, `?scene=select` to open the hero
-select screen, or `?debug` to show physics bodies.
+select screen, `?film=2-intro` to watch a story film, or `?debug` to show physics bodies.
 
 Built with [Phaser 3](https://phaser.io), TypeScript and Vite. Every push to `main` is tested and
 deployed to GitHub Pages by `.github/workflows/deploy.yml`.
@@ -147,9 +171,10 @@ src/
   audio/       synthesised music and sound effects
   characters/  hero definitions, movement maths, the Player
   enemies/     snakes, skeletons, bats, spiders and the boss
-  levels/      level builder, both levels, their themes, reachability checker
-  scenes/      boot, title, select, game, HUD, pause, results
-  systems/     controls (keyboard, gamepad, touch), settings, fullscreen
+  levels/      level builder, all the levels, their themes, reachability checker
+  scenes/      boot, title, select, story films, game, HUD, pause, results
+  story/       the story: films and what the heroes say
+  systems/     controls (keyboard, gamepad, touch), team rules, saved runs, stars, settings, fullscreen
   ui/          bitmap text, menus, touch buttons
 tests/         Vitest unit tests
 ```
