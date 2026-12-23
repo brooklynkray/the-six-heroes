@@ -6,6 +6,22 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.15.0] - 2026-12-23: Light and Thunder
+
+### Light and dark
+- Every level has real shadows now, and everything that glows cuts through them: torches, beacons, magic, burning footballs. Caves are properly dark until you light them.
+- Lightning lights up the whole screen for a moment.
+- If a phone can't keep up, the shadows switch themselves off.
+
+### Weather that means it
+- **Lightning strikes** on The Sunken Isle. It crackles on the ground for a second first. Step aside, or let it land on somebody you don't like.
+- **Blizzards** in The Frozen Kingdom. The snow leans over, then the wind leans on you. Stand still and you brace.
+- Rain splashes where it lands, and the palm trees sway.
+
+### Sound
+- The music has grown up: chords underneath, an echo behind the tune, second verses, a quieter pass, and everybody in for the last time round.
+- Caves and halls ring. Put your head under water and the whole world goes muffled.
+
 ## [1.14.0] - 2026-12-23: The Rum Shop
 
 Coins are finally worth something. Michael has opened the bar.

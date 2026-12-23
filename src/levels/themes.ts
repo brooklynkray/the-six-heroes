@@ -42,6 +42,8 @@ export interface LevelTheme {
   insideTint: number;
   cameraColor: number;
   weather: 'snow' | 'stars' | 'petals' | 'rain';
+  /** how deep the shadows are, outside and in, and their colour */
+  dark: { outside: number; inside: number; colour: number };
   /** water so cold that staying in it hurts */
   coldWater?: boolean;
   /** what crumbling slabs look like (Mount Fuji's stone, unless it says) */
@@ -86,6 +88,7 @@ export const FROZEN: LevelTheme = {
   inside: 'bg-icehall',
   insideTint: 0xffffff,
   cameraColor: 0x0b0d26,
+  dark: { outside: 0.2, inside: 0.5, colour: 0x050a20 },
   weather: 'snow',
   climb: true,
   coldWater: true,
@@ -130,6 +133,7 @@ export const SPACE: LevelTheme = {
   inside: 'bg-station',
   insideTint: 0xffffff,
   cameraColor: 0x07041a,
+  dark: { outside: 0.14, inside: 0.55, colour: 0x040818 },
   weather: 'stars',
   coin: { texture: 'coin', name: 'COINS' },
   relic: { texture: 'core', name: 'STAR CORE', plural: 'STAR CORES', gate: 'ENGINE GATE' },
@@ -172,6 +176,7 @@ export const SAKURA: LevelTheme = {
   inside: 'bg-volcano',
   insideTint: 0xffffff,
   cameraColor: 0x1a0a20,
+  dark: { outside: 0.12, inside: 0.55, colour: 0x140408 },
   weather: 'petals',
   climb: true,
   coin: { texture: 'ramen', name: 'RAMEN' },
@@ -215,6 +220,7 @@ export const ISLE: LevelTheme = {
   inside: 'bg-reef',
   insideTint: 0xffffff,
   cameraColor: 0x061a2a,
+  dark: { outside: 0.24, inside: 0.5, colour: 0x04101c },
   weather: 'rain',
   climb: true,
   coin: { texture: 'coin', name: 'DOUBLOONS' },

@@ -24,6 +24,13 @@ class AudioEngine {
   private musicBus: GainNode | null = null;
   private sfxBus: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
+  /** everything passes through here: closes down when your head is under water */
+  private ears: BiquadFilterNode | null = null;
+  /** the echo of a big room, and a repeating echo for the tune */
+  private room: GainNode | null = null;
+  private echo: DelayNode | null = null;
+  private echoSend: GainNode | null = null;
+  private roomNow = { inside: -1, under: false };
   private current: ThemeName | null = null;
   private wanted: ThemeName | null = null;
   private timer: number | null = null;
@@ -31,7 +38,7 @@ class AudioEngine {
   private step = 0;
   /** 1 is normal; above that the music hurries and gains a driving beat (a boss's second half) */
   private heat = 1;
-  private compiled: { lead: ReturnType<typeof parseLine>; bass: ReturnType<typeof parseLine>; drums: string[]; theme: Theme } | null = null;
+  private compiled: { lead: ReturnType<typeof parseLine>; verse: ReturnType<typeof parseLine> | null; bass: ReturnType<typeof parseLine>; drums: string[]; theme: Theme } | null = null;
 
   get ready(): boolean {
     return this.ctx !== null && this.ctx.state === 'running';
@@ -44,11 +51,19 @@ class AudioEngine {
       if (!Ctx) return;
       this.ctx = new Ctx();
       this.master = this.ctx.createGain();
-      this.master.connect(this.ctx.destination);
+      // a limiter on the way out, so a busy fight never crackles
+      const limit = this.ctx.createDynamicsCompressor();
+      limit.threshold.value = -12;
+      limit.ratio.value = 6;
+      this.ears = this.ctx.createBiquadFilter();
+      this.ears.type = 'lowpass';
+      this.ears.frequency.value = 18000;
+      this.master.connect(this.ears).connect(limit).connect(this.ctx.destination);
       this.musicBus = this.ctx.createGain();
       this.musicBus.connect(this.master);
       this.sfxBus = this.ctx.createGain();
       this.sfxBus.connect(this.master);
+      this.buildRooms(this.ctx);
       const len = this.ctx.sampleRate;
       this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const d = this.noiseBuf.getChannelData(0);
@@ -129,6 +144,46 @@ class AudioEngine {
     if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().then(() => this.onRunning(), () => undefined);
   }
 
+  // ------------------------------------------------------------- rooms
+  private buildRooms(ctx: AudioContext): void {
+    // a stone hall, made of fading noise
+    const len = Math.floor(ctx.sampleRate * 1.6);
+    const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+    }
+    const hall = ctx.createConvolver();
+    hall.buffer = ir;
+    this.room = ctx.createGain();
+    this.room.gain.value = 0.05;
+    this.sfxBus!.connect(this.room);
+    this.musicBus!.connect(this.room);
+    this.room.connect(hall).connect(this.master!);
+    // the tune's own echo, a dotted beat behind it
+    this.echo = ctx.createDelay(1.5);
+    this.echoSend = ctx.createGain();
+    this.echoSend.gain.value = 0.24;
+    const again = ctx.createGain();
+    again.gain.value = 0.32;
+    const soft = ctx.createBiquadFilter();
+    soft.type = 'lowpass';
+    soft.frequency.value = 2600;
+    this.echoSend.connect(this.echo).connect(soft).connect(this.musicBus!);
+    soft.connect(again).connect(this.echo);
+  }
+
+  /** Where the hero is: `inside` 0 to 1 (caves and halls ring), and whether their head is under water. */
+  setRoom(inside: number, under: boolean): void {
+    if (!this.ctx || !this.room || !this.ears) return;
+    const near = Math.round(inside * 10) / 10;
+    if (near === this.roomNow.inside && under === this.roomNow.under) return;
+    this.roomNow = { inside: near, under };
+    const t = this.ctx.currentTime;
+    this.room.gain.setTargetAtTime(0.05 + near * 0.2, t, 0.3);
+    this.ears.frequency.setTargetAtTime(under ? 620 : 18000, t, under ? 0.06 : 0.12);
+  }
+
   // ------------------------------------------------------------- music
   playMusic(name: ThemeName | null): void {
     this.wanted = name;
@@ -140,6 +195,7 @@ class AudioEngine {
     this.compiled = {
       theme,
       lead: parseLine(theme.lead),
+      verse: theme.verse ? parseLine(theme.verse) : null,
       bass: parseLine(theme.bass),
       drums: theme.drums.split(/\s+/).filter((t) => t && t !== '|'),
     };
@@ -166,27 +222,44 @@ class AudioEngine {
     const c = this.compiled;
     const stepDur = 60 / c.theme.bpm / 2 / this.heat;
     const total = Math.max(c.lead.steps, c.bass.steps);
+    this.echo?.delayTime.setTargetAtTime(Math.min(1.4, stepDur * 3), this.ctx.currentTime, 0.05);
     while (this.nextTime < this.ctx.currentTime + 0.12) {
       const s = this.step % total;
       const t = this.nextTime;
-      for (const e of c.lead.events) {
+      const th = c.theme;
+      // four times round: the tune, its second verse, a quieter pass, then everybody in
+      const pass = Math.floor(this.step / total) % 4;
+      const calm = pass === 2 && !th.driving && this.heat <= 1;
+      const lead = pass === 1 && c.verse ? c.verse : c.lead;
+      const full = pass === 3 || this.heat > 1;
+      for (const e of lead.events) {
         if (e.step !== s) continue;
-        const th = c.theme;
+        if (this.echoSend) this.voice(this.echoSend, 'triangle', e.freq, t, e.len * stepDur * 0.7, 0.16, 0);
+        // the last time round it is doubled an octave down
+        if (full) this.voice(this.musicBus, 'triangle', e.freq / 2, t, e.len * stepDur * 0.9, 0.12, 0);
         if (th.pluck) this.pluck(this.musicBus, th.wave ?? 'triangle', e.freq, t, e.len * stepDur, th.vibrato ?? 0);
         else this.voice(this.musicBus, th.wave ?? 'square', e.freq, t, e.len * stepDur * 0.92, th.wave === 'triangle' ? 0.26 : 0.16, 0.25, undefined, th.vibrato ?? 0);
       }
       for (const e of c.bass.events) if (e.step === s) this.voice(this.musicBus, 'triangle', e.freq, t, e.len * stepDur * 0.95, 0.42, 0);
-      if (c.theme.arp) {
+      // chords underneath, two to a bar, following the bass
+      if (s % 8 === 0) {
+        const b = c.bass.events.filter((e) => e.step <= s && e.step + Math.max(e.len, 8) > s).pop();
+        if (b) this.pad(b.freq, t, stepDur * 8, calm ? 0.05 : 0.034);
+      }
+      if (c.theme.arp || full) {
         // arpeggio from the most recent bass root: root, fifth, octave, fifth
         let root = 0;
         for (const e of c.bass.events) if (e.step <= s) root = e.freq;
         if (root) {
           const mult = [2, 3, 4, 3][s % 4];
-          this.voice(this.musicBus, 'square', root * mult, t, stepDur * 0.5, 0.045, 0.5);
+          this.voice(this.side(s % 2 ? 0.45 : -0.45), 'square', root * mult, t, stepDur * 0.5, c.theme.arp ? 0.045 : 0.028, 0.5);
         }
       }
       const d = c.drums[s % c.drums.length];
-      if (d === 'k') this.kick(t);
+      const last = s >= total - 4 && pass === 3;
+      if (last && !calm) this.noise(this.musicBus, t, 0.1, 0.1 + (s - total + 4) * 0.04, 1500, 'bandpass'); // a fill to come round on
+      if (calm && s < total / 2) { /* the drums sit this half out */ }
+      else if (d === 'k') this.kick(t);
       else if (d === 's') this.noise(this.musicBus, t, 0.12, 0.22, 1800, 'bandpass');
       else if (d === 'h') this.noise(this.musicBus, t, 0.04, 0.08, 7000, 'highpass');
       if (this.heat > 1) {
@@ -195,6 +268,47 @@ class AudioEngine {
       }
       this.nextTime += stepDur;
       this.step++;
+    }
+  }
+
+  /** Left (-1) to right (1). */
+  private side(pan: number): AudioNode {
+    const bus = this.musicBus!;
+    if (!this.ctx || typeof this.ctx.createStereoPanner !== 'function') return bus;
+    const key = pan < 0 ? 'l' : 'r';
+    const have = this.sides[key];
+    if (have) return have;
+    const n = this.ctx.createStereoPanner();
+    n.pan.value = pan;
+    n.connect(bus);
+    this.sides[key] = n;
+    return n;
+  }
+
+  private sides: { l?: AudioNode; r?: AudioNode } = {};
+
+  /** A soft open chord (root, fifth, octave) that swells and fades. */
+  private pad(root: number, t: number, dur: number, vol: number): void {
+    if (!this.ctx || !this.musicBus) return;
+    const base = root < 90 ? root * 2 : root;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(500, t);
+    f.frequency.linearRampToValueAtTime(1100, t + dur * 0.5);
+    f.frequency.linearRampToValueAtTime(500, t + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + dur * 0.3);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur * 1.1);
+    f.connect(g).connect(this.musicBus);
+    for (const [mult, detune] of [[1, -6], [1.5, 5], [2, 7]] as const) {
+      const o = this.ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = base * mult;
+      o.detune.value = detune;
+      o.connect(f);
+      o.start(t);
+      o.stop(t + dur * 1.1 + 0.02);
     }
   }
 

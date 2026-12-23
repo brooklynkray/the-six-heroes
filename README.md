@@ -29,8 +29,8 @@ through **The Frozen Kingdom**, **The Star Citadel** (a castle floating in space
 | ![Boss entrance](docs/screenshots/boss-entrance.png) | ![Mount Fuji](docs/screenshots/level3-fuji.png) |
 | **Level 4: The Sunken Isle** | **Captain Dredge's ghost ship** |
 | ![Swimming through the wrecked galleon](docs/screenshots/level4-galleon.png) | ![Captain Dredge and his ghost ship](docs/screenshots/level4-dredge.png) |
-| **Spend your coins at Michael's rum shop** | |
-| ![Buying new moves at the rum shop](docs/screenshots/rum-shop.png) | |
+| **Spend your coins at Michael's rum shop** | **Mind the weather** |
+| ![Buying new moves at the rum shop](docs/screenshots/rum-shop.png) | ![Lightning striking the beach](docs/screenshots/level4-lightning.png) |
 
 ## Six heroes, one team
 

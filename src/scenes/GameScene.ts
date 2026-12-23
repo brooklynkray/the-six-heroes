@@ -22,6 +22,8 @@ import { Grimfrost, type GrimfrostHost } from '../enemies/Grimfrost';
 import { Penguin, Frostling, type WinterHost } from '../enemies/winter';
 import { CHATTINESS, pickBark, type Moment } from '../story/voices';
 import { bank, has, GEM_VALUE } from '../systems/upgrades';
+import { Lighting } from '../systems/lighting';
+import { Storm, type StormHost } from '../systems/storm';
 import { avalancheSpeed, AVALANCHE_WARN_MS, AVALANCHE_START_GAP, AVALANCHE_RECOIL } from '../systems/avalanche';
 import { Dredge, type DredgeHost } from '../enemies/Dredge';
 import { Barracuda, Jellyfish } from '../enemies/sea';
@@ -124,7 +126,7 @@ interface Gate {
   entityId: number;
 }
 
-export class GameScene extends Phaser.Scene implements GameWorld, BossHost, VorlaxHost, OniHost, JapanHost, DredgeHost, GrimfrostHost, WinterHost {
+export class GameScene extends Phaser.Scene implements GameWorld, BossHost, VorlaxHost, OniHost, JapanHost, DredgeHost, GrimfrostHost, WinterHost, StormHost {
   player!: Player;
   level!: LevelData;
   controls!: Controls;
@@ -183,6 +185,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private winds: Wind[] = [];
   /** a climbing level: how far "inside" the backgrounds are (0-1), eased */
   private insideT = 0;
+  /** the same for every kind of level: 0 outside, 1 inside */
+  private bgInside = 0;
   pylonSpots: { x: number; y: number }[] = [];
   private bg: Record<string, Phaser.GameObjects.TileSprite | Phaser.GameObjects.Image> = {};
   private snow!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -198,6 +202,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   /** how much ground the camera shows: less when you stand on it, more when you fall towards it */
   private lookY = CAMERA_RISE;
   private avalanches: Avalanche[] = [];
+  private lighting!: Lighting;
+  private storm: Storm | null = null;
   private bubble: Phaser.GameObjects.Container | null = null;
   private barkAt = 0;
   private lastBark = '';
@@ -303,6 +309,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.cameras.main.setRoundPixels(true);
     this.cameras.main.setBackgroundColor(this.theme.cameraColor);
 
+    // first, so that it sees every lamp being hung
+    this.lighting = new Lighting(this);
     this.buildBackgrounds();
     this.buildTiles();
 
@@ -329,6 +337,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.secretsTotal = L.entities.filter((e) => e.secret).length + (L.grid.some((r) => r.includes('G') || r.includes('F')) ? 1 : 0);
 
     this.buildWeather();
+    const w = this.theme.weather;
+    this.storm = w === 'rain' || w === 'snow' ? new Storm(this, w, this.lighting) : null;
     this.buildColliders();
 
     const cam = this.cameras.main;
@@ -462,6 +472,26 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     c.setScale(0.4);
     this.tweens.add({ targets: c, scale: 1, duration: 130, ease: 'Back.easeOut' });
     this.tweens.add({ targets: c, alpha: 0, delay: 1500 + msg.length * 28, duration: 200, onComplete: () => { c.destroy(); if (this.bubble === c) this.bubble = null; } });
+  }
+
+  /** Shadows: deep indoors, a dusk outside, and lighter in a boss's arena so every tell can be read. */
+  private updateLight(dtMs: number): void {
+    const p = this.player;
+    const d = this.theme.dark;
+    const inside = this.theme.climb ? this.insideT : this.bgInside;
+    const dark = (d.outside + (d.inside - d.outside) * inside) * (this.bossActive ? 0.55 : 1);
+    const lights: { x: number; y: number; r: number; power?: number }[] = [{ x: p.x, y: p.y - 20, r: 118, power: 0.95 }];
+    if (this.boss && !this.boss.dead && this.bossActive) lights.push({ x: this.boss.x, y: this.boss.y - 44, r: 130, power: 0.9 });
+    // you can always make out who is there
+    for (const o of this.enemies.getChildren()) {
+      const e = o as Enemy;
+      if (e !== this.boss && !e.dead && e.visible) lights.push({ x: e.x, y: e.y - 14, r: 44, power: 0.5 });
+    }
+    for (const o of this.hazards.getChildren()) {
+      const h = o as Phaser.GameObjects.Image;
+      lights.push({ x: h.x, y: h.y, r: 48, power: 0.8 });
+    }
+    this.lighting.update(dark, d.colour, lights, dtMs);
   }
 
   /** Sticky Fingers: loose coins and hearts nearby drift over. */
@@ -637,6 +667,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       if (Math.abs(this.insideT - want) < 0.01) this.insideT = want;
       t = this.insideT;
     }
+    this.bgInside = t;
     dungeon.setAlpha(t);
     for (const k of ['sky', 'far', 'castle', 'pines']) this.bg[k].setVisible(t < 1);
     this.snow.setAlpha(1 - t);
@@ -644,6 +675,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     const m = this.theme.music;
     const wantMusic = this.bossActive ? m.boss : t > 0.5 ? m.inside : m.outside;
     if (!this.levelDone) audio.playMusic(wantMusic);
+    audio.setRoom(t, this.player.swimming && (this.player.waterDepth ?? 0) > 12);
   }
 
   private buildTiles(): void {
@@ -754,6 +786,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
           if (this.insideT > 0.3 || this.bossActive) return;
           // one soft glow behind the scenery: no strobing
           this.tweens.add({ targets: flash, alpha: { from: 0.28, to: 0 }, duration: 900, ease: 'Quad.easeOut' });
+          this.lighting.flash(220);
           this.time.delayedCall(700, () => this.sfx('thunder'));
         },
       });
@@ -1053,7 +1086,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         this.addEnemy(new Jellyfish(this, x, y, e.range));
         break;
       case 'palm':
-        this.add.image(x, y, 'palm').setOrigin(0.5, 1).setDepth(DEPTH.decorBack - 2);
+        // leaning about in the wind
+        this.tweens.add({ targets: this.add.image(x, y, 'palm').setOrigin(0.5, 1).setDepth(DEPTH.decorBack - 2).setAngle(-2), angle: 2.5, duration: 1500 + ((x * 7) % 600), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         break;
       case 'crumble':
         for (let i = 0; i < (e.w ?? 1); i++) {
@@ -1663,6 +1697,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.updateCold(now);
     this.updateBark(now);
     if (has('magnet')) this.pullPickups(dtMs);
+    this.storm?.update(this.player, this.insideT < 0.3 && !this.bossActive && !this.levelDone && !this.avalanches.some((a) => a.state === 'rumble' || a.state === 'running'), dtMs);
   }
 
   /** A beacon burning: it stays lit, and warms the place up. */
@@ -2369,6 +2404,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       // knocked off into the void
       if (!e.dead && e.y > this.level.height * TILE + 64) e.die();
     }
+    this.updateLight(dt);
     this.updateMachinery(dt);
 
     if (p.alive) {
