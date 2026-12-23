@@ -132,7 +132,7 @@ export class TitleScene extends Phaser.Scene {
   private buildLogo(): void {
     this.logo = this.add.image(VIEW_W / 2, LOGO_Y, 'logo').setDepth(20);
     this.ribbon = this.add.image(VIEW_W / 2, 104, 'ribbon').setDepth(19);
-    this.subtitle = text(this, VIEW_W / 2, 97, 'A FROZEN KINGDOM ADVENTURE', { align: 'center', depth: 21 });
+    this.subtitle = text(this, VIEW_W / 2, 97, 'WHO TURNED OFF THE SUN?', { align: 'center', depth: 21 });
   }
 
   private buildHeroes(): void {
@@ -277,12 +277,13 @@ export class TitleScene extends Phaser.Scene {
     this.menu = new Menu(this, VIEW_W / 2, 132, [
       ...(run ? [{ label: `CONTINUE LEVEL ${run.level}`, onSelect: () => this.go('game', { resume: run }) }] : []),
       { label: 'START ADVENTURE', onSelect: () => this.go('select') },
+      { label: 'WATCH THE MOVIE', onSelect: () => { TitleScene.introPlayed = false; this.go('movie'); } },
       { label: 'HOW TO PLAY', onSelect: () => this.showHelp() },
       { label: () => `MUSIC  < ${Math.round(settings().music * 10)} >`, onAdjust: (d) => this.adjust('music', d) },
       { label: () => `SOUND  < ${Math.round(settings().sfx * 10)} >`, onAdjust: (d) => this.adjust('sfx', d) },
       { label: () => fullscreenLabel(this), onSelect: () => { fullscreenAction(this); this.time.delayedCall(300, () => this.menu?.refresh()); } },
       { label: 'BUY ME A COFFEE', onSelect: () => this.support() },
-    ], { gap: run ? 14 : 16, depth: 29 });
+    ], { gap: run ? 12 : 14, depth: 29 });
     this.menu.enabled = false;
     this.time.delayedCall(250, () => this.menu && (this.menu.enabled = true));
     if (animate) {

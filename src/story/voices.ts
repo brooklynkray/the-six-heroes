@@ -1,7 +1,7 @@
 /**
  * What the heroes shout while you play, each in their own way of talking:
  *
- *  - Brooklyn: northern, ex British Army, with a bit of London on top.
+ *  - Brooklyn: a cool British lad, bit of a road man, usually thinking about curry.
  *  - Floyd and Alisha: South African.
  *  - Michael: Grenadian.
  *  - Mimi: a British teenager, fluent in internet.
@@ -23,14 +23,14 @@ export const MAX_BARK = 34;
 
 export const VOICES: Record<HeroId, Record<Moment, readonly string[]>> = {
   brooklyn: {
-    swap: ['Yo!', 'Yo yo yo!', 'Ey up!', 'Right, crack on.', 'Stand to!', 'On me, lads and lasses!', 'Say less.'],
-    kill: ['Have that!', 'Jog on, pal.', 'Allow it, bruv.', 'Target down.', 'Sit down, son.', 'Too easy, innit.', 'Absolute doughnut.'],
-    hurt: ['Oi!', 'Cheeky sod!', 'Yo, allow it, man!', 'Ow! Flipping heck!', "That's bang out of order!"],
-    low: ['Hanging out here, fam!', "I've had better days, me.", 'Medic! Or a brew. Either.'],
-    treasure: ['Get in!', 'Yo, happy days!', "That's peng, that.", 'Finders keepers, innit.'],
-    team: ['Yo! Whole squad, on me!', 'Section, ATTACK!', 'Up and at em!'],
-    idle: ['Brew, anyone?', "I'm not on stag all night, pal.", 'Hurry up and wait. Classic.', 'Yo. You still there, fam?', "Is it scoff time yet?"],
-    back: ['Right. That never happened.', 'Yo, I meant to do that.', 'Dust off. Crack on.'],
+    swap: ['Yo!', "Yo, what's good!", 'Say less.', 'I got this, fam.', 'Safe. My turn, yeah?', 'Come on then!'],
+    kill: ['Have that!', 'Too easy, innit.', 'Sit down, mate.', 'Next!!', 'Too spicy for you?', 'Cooked. Literally.', 'Mild. Very mild.'],
+    hurt: ['Oi!', 'Yo, allow it, man!', 'Ow! You mug!', 'Nah, that hurt, still.', 'Watch the tattoos!'],
+    low: ['Hanging out here, fam!', 'Yo, I need a curry. Quick.', 'Not like this. Not hungry.'],
+    treasure: ['Get in!', 'Yo, happy days!', "That's peng, that.", "That's dinner paid for."],
+    team: ['Yo! Everybody, now!', 'All of us, fam! Go!', 'Come on, let them have it!'],
+    idle: ['Yo. You still there, fam?', 'Thai or Indian tonight?', 'Needs more naga. Everything does.', "I'm starving, you know.", 'Could murder a green curry.'],
+    back: ['Nah, that never happened.', 'Yo, I meant to do that.', "I'm good, I'm good. Again."],
   },
   floyd: {
     swap: ['Howzit, bru!', 'Sharp sharp!', 'Hammer time, my bru.', "Ja, I'm here, I'm here.", 'Lekker, my turn!'],

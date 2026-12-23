@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { STORY } from '../src/story/story';
+import { MOVIE, MAX_MOVIE_LINE } from '../src/story/movie';
 import { LEVELS } from '../src/levels';
 import { FONT_CHARS } from '../src/art/font';
 import { HERO_ORDER } from '../src/characters/definitions';
@@ -28,5 +29,22 @@ describe('the story', () => {
   });
   it('the hero who gives the tip is the one the boss is weak to', () => {
     STORY.forEach((s, i) => expect(s.tip.who).toBe(LEVELS[i].theme.boss.weakTo));
+  });
+});
+
+describe('the opening movie', () => {
+  const lines = MOVIE.flatMap((s) => s.lines);
+  it('fits its captions, in letters the font has', () => {
+    for (const l of lines) {
+      // the storyteller gets narrower lines than the heroes
+      expect(l.text.length, l.text).toBeLessThanOrEqual(l.who && l.who !== 'king' ? MAX_MOVIE_LINE : 92);
+      for (const ch of l.text.toUpperCase()) if (ch !== ' ') expect(FONT_CHARS, ch).toContain(ch);
+    }
+  });
+  it('gives all six heroes a line, and is over in about a minute', () => {
+    for (const id of HERO_ORDER) expect(lines.some((l) => l.who === id), id).toBe(true);
+    const ms = MOVIE.reduce((t, s) => t + (s.ms ?? 500) + s.lines.reduce((n, l) => n + (l.ms ?? 1500 + l.text.length * 48), 0), 0);
+    expect(ms).toBeGreaterThan(45000);
+    expect(ms).toBeLessThan(80000);
   });
 });

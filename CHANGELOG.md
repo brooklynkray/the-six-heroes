@@ -6,6 +6,23 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.16.0] - 2026-12-23: The Movie
+
+### An opening movie
+- The game now starts with a film of just over a minute: how the mornings were stolen, who stole them, and what was cooking at Brooklyn's house at the time.
+- It ends with a card for each of the six heroes. Any button moves it on, SKIP leaves, and WATCH THE MOVIE on the title screen plays it again.
+
+### Better films between the levels
+- Every level begins on a map of the five worlds, with the six of them walking the road to the next one.
+- After each boss there is supper round the fire. Brooklyn cooks. Everybody else copes.
+- Whoever is talking stands in the light and acts it out, the camera moves, bosses roar and come apart, and each Dawn Stone flies home to its place.
+- Two new tunes: one for the dark, one for supper.
+- WATCH THE STORY plays a beaten level's ending as well as its beginning.
+- The films count as new, so you will see them once even if you had watched the old ones.
+
+### Voices
+- Brooklyn has new lines everywhere. Fewer orders, more curry.
+
 ## [1.15.0] - 2026-12-23: Light and Thunder
 
 ### Light and dark

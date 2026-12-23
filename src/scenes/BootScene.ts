@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { registerAllArt } from '../art/textures';
+import { MOVIE_ID } from './MovieScene';
+import { settings } from '../systems/settings';
 import type { FilmPart } from './StoryScene';
 import { VIEW_W, VIEW_H } from '../config';
 
@@ -28,6 +30,7 @@ export class BootScene extends Phaser.Scene {
         const [level, part] = params.get('film')!.split('-');
         this.scene.start('story', { level: Number(level), part: (part === 'outro' ? part : 'intro') as FilmPart, next: { scene: 'title' } });
       } else if (params.get('scene') === 'select') this.scene.start('select');
+      else if (params.has('movie') || !settings().films.includes(MOVIE_ID)) this.scene.start('movie');
       else this.scene.start('title');
     });
   }

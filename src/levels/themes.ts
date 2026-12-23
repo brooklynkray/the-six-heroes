@@ -5,7 +5,7 @@
  */
 import type { HeroId } from '../characters/definitions';
 
-export type MusicName = 'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien' | 'sakura' | 'cave' | 'oni' | 'isle' | 'reef' | 'captain';
+export type MusicName = 'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien' | 'sakura' | 'cave' | 'oni' | 'isle' | 'reef' | 'captain' | 'hollow' | 'camp';
 
 export interface BossTheme {
   /** how the fight plays: the troll's stomp-and-charge, Vorlax's shield, or the Oni's sword duel */

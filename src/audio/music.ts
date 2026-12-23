@@ -22,7 +22,7 @@ export interface Theme {
   vibrato?: number;
 }
 
-export const THEMES: Record<'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien' | 'sakura' | 'cave' | 'oni' | 'isle' | 'reef' | 'captain', Theme> = {
+export const THEMES: Record<'title' | 'outside' | 'dungeon' | 'boss' | 'space' | 'station' | 'alien' | 'sakura' | 'cave' | 'oni' | 'isle' | 'reef' | 'captain' | 'hollow' | 'camp', Theme> = {
   title: {
     bpm: 96,
     lead: 'G4 - - - D5 - - - C5 - B4 - A4 - - - | B4 - - - G4 - - - A4 - - - - - - - | G4 - - - D5 - - - E5 - D5 - C5 - B4 - | A4 - B4 - C5 - A4 - G4 - - - - - - -',
@@ -132,6 +132,26 @@ export const THEMES: Record<'title' | 'outside' | 'dungeon' | 'boss' | 'space' |
     driving: true,
     bass: 'D2 - A2 D3 - A2 D2 - A2 D3 - A2 | C2 - G2 C3 - G2 C2 - G2 C3 - G2 | D2 - A2 D3 - A2 F2 - C3 F3 - C3 | A1 - E2 A2 - E2 D2 - A2 D3 - A2 | F2 - C3 F3 - C3 C2 - G2 C3 - G2 | D2 - A2 D3 - A2 A1 - E2 A2 - E2 | D2 - A2 D3 - A2 G2 - D3 G3 - D3 | A1 - E2 A2 - E2 D2 - A2 D2 - A2',
     drums: 'k . h s . h k . k s . h | k . h s . h k k k s s s',
+  },
+  // ---- the films: the morning gone, and supper by the fire
+  hollow: {
+    bpm: 84,
+    lead: 'D4 - - - F4 - - - A4 - - - G#4 - - - | A4 - - - - - F4 - D4 - - - - - . . | C5 - - - Bb4 - A4 - G4 - - - F4 - - - | E4 - - - C#4 - - - D4 - - - - - . .',
+    verse: 'A4 - - - D5 - - - F5 - - - E5 - C#5 - | D5 - - - - - A4 - F4 - - - - - . . | A4 - - - D5 - C5 - Bb4 - - - A4 - - - | G4 - - - E4 - - - D4 - - - - - . .',
+    bass: 'D2 - - - - - - - Bb1 - - - - - - - | D2 - - - - - - - D2 - - - - - - - | F2 - - - - - - - G2 - - - - - - - | A1 - - - - - - - D2 - - - - - - -',
+    drums: 'k . . . . . . . s . . . . . k . | k . . . . . . . s . . . . . h .',
+    arp: true,
+    wave: 'triangle',
+    vibrato: 20,
+  },
+  camp: {
+    bpm: 92,
+    lead: 'E4 - G4 - C5 - - - B4 - G4 - E4 - - - | F4 - A4 - C5 - D5 - C5 - - - A4 - - - | E4 - G4 - C5 - E5 - D5 - C5 - A4 - - - | G4 - A4 - B4 - D5 - C5 - - - - - . .',
+    verse: 'G4 - C5 - E5 - - - D5 - B4 - G4 - - - | A4 - C5 - F5 - E5 - C5 - - - F4 - - - | C5 - E5 - G5 - E5 - F5 - E5 - D5 - - - | B4 - D5 - F5 - D5 - E5 - - - - - . .',
+    bass: 'C2 - - - G2 - - - E2 - - - G2 - - - | F2 - - - C3 - - - F2 - - - C3 - - - | A2 - - - E2 - - - D2 - - - A2 - - - | G2 - - - D2 - - - C2 - - - G2 - - -',
+    drums: 'k . . h . . h . s . . h . . h .',
+    wave: 'triangle',
+    pluck: true,
   },
 };
 

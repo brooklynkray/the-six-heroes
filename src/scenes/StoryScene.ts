@@ -13,6 +13,8 @@ import { storyFor, DAWN_STONES, type Line, type Shot } from '../story/story';
 import { text, wrap } from '../ui/text';
 import { addPanel } from '../art/textures';
 import { audio } from '../audio/Audio';
+import { MAP_NODES } from '../art/movie';
+import { LEVELS } from '../levels';
 
 export type FilmPart = 'intro' | 'outro';
 
@@ -23,7 +25,8 @@ export interface FilmData {
   next: { scene: string; data?: object };
 }
 
-export const filmId = (level: number, part: FilmPart): string => `${level}-${part}`;
+/** The films were remade in v1.16: the new ids let everybody see them again. */
+export const filmId = (level: number, part: FilmPart): string => `${level}-${part}-remake`;
 
 /** Go to `next`, by way of the film if the player has not seen it yet. */
 export function withFilm(scene: Phaser.Scene, film: FilmData): void {
@@ -53,6 +56,9 @@ export class StoryScene extends Phaser.Scene {
   private full = '';
   private shown = 0;
   private leaving = false;
+  private wipe!: Phaser.GameObjects.Rectangle;
+  /** where each shot's speaker stands out from the rest */
+  private spot!: Phaser.GameObjects.Image;
 
   constructor() {
     super('story');
@@ -85,7 +91,9 @@ export class StoryScene extends Phaser.Scene {
     this.add.rectangle(0, FEET - 1, VIEW_W, VIEW_H, 0x0b0d1e, 1).setOrigin(0);
     this.add.rectangle(0, FEET - 1, VIEW_W, 2, 0xf4c542, 0.5).setOrigin(0);
     this.stage = this.add.container(0, 0);
+    this.spot = this.add.image(0, 0, 'glow-torch');
 
+    this.wipe = this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x05030a).setOrigin(0).setVisible(false);
     this.add.rectangle(0, 0, VIEW_W, BAR, 0x000000).setOrigin(0);
     this.add.image(VIEW_W / 2, BOX_Y, addPanel(this, 560, 92, 0x141633));
     this.portrait = this.add.image(88, BOX_Y, 'portrait-brooklyn').setScale(0.8);
@@ -133,6 +141,7 @@ export class StoryScene extends Phaser.Scene {
     this.bossFace.setVisible(line.who === 'boss' || line.who === 'king');
     if (line.who === 'boss') this.bossFace.setTexture(th.boss.texture).play(`${th.boss.texture}-idle`);
     if (line.who === 'king') this.bossFace.setTexture('king').play('king-idle');
+    this.bossFace.setScale(line.who === 'king' ? 0.56 : 0.8);
     const narrator = line.who === 'story';
     const name = hero ? HEROES[hero].name : line.who === 'boss' ? th.boss.title.split(',')[0] : line.who === 'king' ? 'The Hollow King' : '';
     this.nameText.setText(name.toUpperCase());
@@ -140,22 +149,47 @@ export class StoryScene extends Phaser.Scene {
     this.full = wrap(line.text.toUpperCase(), narrator ? 56 : 48);
     this.shown = 0;
     this.speech.setText('');
-    // whoever is speaking gives a little hop
+    // whoever is speaking stands in the light, and does something about it
     const s = hero && this.cast.get(hero);
-    if (s) this.tweens.add({ targets: s, y: FEET - 9, yoyo: true, duration: 110, repeat: 1, ease: 'Quad.easeOut' });
+    const marching = line.shot === 'march';
+    this.cast.forEach((o) => (!s || o === s ? o.clearTint() : o.setTint(0x9a92b8)));
+    if (s && this.spot.active) this.spot.setVisible(true).setPosition(s.x, FEET - 34);
+    else if (this.spot.active) this.spot.setVisible(false);
+    if (s && line.act) {
+      s.play(`${hero}-${line.act}`);
+      const back = () => s.active && s.play(`${hero}-${marching ? 'run' : 'idle'}`);
+      if (line.act === 'cheer') this.time.delayedCall(1400, back);
+      else s.once('animationcomplete', back);
+    }
+    if (s) this.tweens.add({ targets: s, y: FEET - (line.act === 'jump' ? 34 : 9), yoyo: true, duration: line.act === 'jump' ? 190 : 110, repeat: 1, ease: 'Quad.easeOut' });
+    if (line.who === 'boss' && line.shot === 'boss') {
+      audio.sfx('roar');
+      this.cameras.main.shake(400, 0.006);
+    }
   }
 
   // ------------------------------------------------------------------ the stage
   private setStage(shot: Shot): void {
     this.shot = shot;
-    this.stage.removeAll(true);
+    this.tweens.killTweensOf(this.stage);
+    this.stage.removeAll(true).setScale(1).setPosition(0, 0);
     this.cast.clear();
-    this.cameras.main.flash(160, 5, 4, 12);
+    // a black curtain sweeps off the new scene
+    this.wipe.setVisible(true).setPosition(0, 0);
+    this.tweens.killTweensOf(this.wipe);
+    this.tweens.add({ targets: this.wipe, x: VIEW_W, duration: 340, ease: 'Quad.easeIn', onComplete: () => this.wipe.setVisible(false) });
+    if (this.at) audio.sfx('whoosh');
+    this.spot = this.add.image(0, 0, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setScale(1.2, 1.5).setAlpha(0.55).setVisible(false);
+    this.stage.add(this.spot);
+    // the camera is always creeping in on something
+    if (shot !== 'map') this.tweens.add({ targets: this.stage, scale: 1.09, x: -VIEW_W * 0.045, y: -FEET * 0.09, duration: 14000, ease: 'Sine.easeOut' });
     const th = levelDef(this.film.level).theme;
     if (shot === 'king') this.kingShot();
     else if (shot === 'stone') this.stoneShot();
     else if (shot === 'ship') this.shipShot();
     else if (shot === 'rumshop') this.rumShopShot();
+    else if (shot === 'map') this.mapShot();
+    else if (shot === 'camp') this.campShot();
     else if (shot === 'boss' || shot === 'beaten') {
       this.heroes(70, 40, false, 1.5);
       const b = this.add.sprite(500, FEET, th.boss.texture).setOrigin(0.5, 1).setScale(2).setFlipX(true);
@@ -164,6 +198,12 @@ export class StoryScene extends Phaser.Scene {
       else {
         b.play(`${th.boss.texture}-hurt`);
         this.tweens.add({ targets: b, y: FEET + 8, alpha: 0.55, duration: 900, yoyo: true, repeat: -1 });
+        // coming apart at the seams, and everybody pleased about it
+        const burst = { snowburst: 'dot-snow', plasma: 'dot-green', petals: 'dot-petal', splash: 'dot-cyan' }[th.boss.burst];
+        this.stage.add(this.add.particles(500, FEET - 90, burst, { x: { min: -60, max: 60 }, y: { min: -70, max: 60 }, speed: { min: 20, max: 110 }, lifespan: 1100, frequency: 45, scale: { start: 2, end: 0 } }));
+        this.cast.forEach((s, id) => s.play(`${id}-cheer`));
+        audio.sfx('bossDown');
+        this.cameras.main.shake(500, 0.008);
       }
     } else this.heroes(shot === 'march' ? 110 : 95, shot === 'march' ? 84 : 90, shot === 'march', 2);
   }
@@ -191,7 +231,90 @@ export class StoryScene extends Phaser.Scene {
       const s = this.add.image(VIEW_W / 2 + (i - (DAWN_STONES - 1) / 2) * 44, 212, 'dawn-stone').setScale(1.5);
       if (i >= won) s.setTint(0x3a3a5a).setAlpha(0.6);
       this.stage.add(s);
+      // the one just won flies down into its place
+      if (this.film.part === 'outro' && i === won - 1) {
+        s.setTint(0x3a3a5a).setAlpha(0.6);
+        const fly = this.add.image(VIEW_W / 2, 122, 'dawn-stone').setScale(5).setVisible(false);
+        this.stage.add(fly);
+        this.tweens.add({ targets: fly, x: s.x, y: s.y, scale: 1.5, angle: 360, delay: 1500, duration: 620, ease: 'Quad.easeIn', onStart: () => fly.setVisible(true), onComplete: () => {
+          s.clearTint().setAlpha(1);
+          fly.destroy();
+          audio.sfx('beacon');
+          this.cameras.main.flash(260, 255, 236, 170);
+          const g = this.add.image(s.x, s.y, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setScale(2.2);
+          this.stage.add(g);
+          this.tweens.add({ targets: g, scale: 0.8, duration: 700 });
+        } });
+      }
     }
+  }
+
+  /** The map: a dotted road from the last place to the next, and six small people on it. */
+  private mapShot(): void {
+    const n = Math.min(this.film.level, MAP_NODES.length - 1);
+    const from = MAP_NODES[n - 1];
+    const to = MAP_NODES[n];
+    this.stage.add(this.add.image(0, 0, 'map').setOrigin(0));
+    const mark = (k: number, x: number, y: number) => {
+      // won already, going there now, or nobody knows
+      if (k === 0) return;
+      if (k < n) this.stage.add([this.add.image(x, y - 34, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setScale(0.7), this.add.image(x, y - 34, 'dawn-stone')]);
+      else if (k > n) this.stage.add([this.add.ellipse(x, y + 2, 84, 56, 0x2a1838, 0.72), text(this, x, y - 8, '?', { font: 'gold', scale: 2, align: 'center' })]);
+    };
+    MAP_NODES.forEach((m, k) => mark(k, m.x, m.y));
+    // the road bends a little: nobody has ever walked in a straight line with these six
+    const bend = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 - 34 };
+    const road = new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(from.x, from.y + 16), new Phaser.Math.Vector2(bend.x, bend.y), new Phaser.Math.Vector2(to.x - 6, to.y + 16));
+    const steps = 15;
+    for (let i = 1; i <= steps; i++) {
+      const at = road.getPoint(i / steps);
+      const d = this.add.rectangle(at.x, at.y, 5, 3, 0xb0241c).setAlpha(0);
+      this.stage.add(d);
+      this.tweens.add({ targets: d, alpha: 1, delay: 500 + (i / steps) * 2600, duration: 60, onStart: () => i % 2 && audio.sfx('land') });
+    }
+    const walkers = [...CAST].reverse().map((id, i) => ({ id, lag: i * 0.045, s: this.add.sprite(from.x, from.y + 18, `hero-${id}`).setOrigin(0.5, 1).setScale(0.6).play(`${id}-run`) }));
+    this.stage.add(walkers.map((w) => w.s));
+    const go = { t: 0 };
+    this.tweens.add({
+      targets: go, t: 1.25, delay: 400, duration: 3300,
+      onUpdate: () => walkers.forEach(({ s, lag }) => {
+        if (!s.active) return;
+        const at = road.getPoint(Phaser.Math.Clamp(go.t - lag, 0, 1));
+        s.setPosition(at.x, at.y + 2);
+      }),
+      onComplete: () => walkers.forEach(({ s, id }, i) => s.active && s.setX(to.x - 34 + i * 12).play(`${id}-cheer`)),
+    });
+    const title = text(this, VIEW_W / 2, 42, `LEVEL ${this.film.level}: ${LEVELS[this.film.level - 1].name}`, { font: 'gold', scale: 2, align: 'center' });
+    const plate = this.add.rectangle(VIEW_W / 2, 50, title.width + 28, 26, 0x1a0e20, 0.88).setStrokeStyle(1, 0xf4c542);
+    this.stage.add([plate, title]);
+    const zoom = 1.25;
+    const mx = Phaser.Math.Clamp((from.x + to.x) / 2, VIEW_W / 2 / zoom, VIEW_W - VIEW_W / 2 / zoom);
+    this.tweens.add({ targets: [plate, title], alpha: { from: 0, to: 1 }, delay: 300, duration: 400 });
+    // the title stays put while the map slides about underneath
+    this.tweens.add({ targets: this.stage, scale: zoom, x: VIEW_W / 2 - mx * zoom, y: -26, duration: 3600, ease: 'Sine.easeInOut', onUpdate: () => {
+      if (!title.active) return;
+      for (const o of [plate, title]) o.setScale((o === title ? 2 : 1) / this.stage.scale);
+      plate.setPosition((VIEW_W / 2 - this.stage.x) / this.stage.scale, (50 - this.stage.y) / this.stage.scale);
+      title.setPosition(plate.x, plate.y - 8 / this.stage.scale);
+    } });
+  }
+
+  /** Supper: whatever world they are in, there is a fire, a pot, and an argument. */
+  private campShot(): void {
+    this.stage.add(this.add.rectangle(0, 0, VIEW_W, FEET - 1, 0x0a0618, 0.62).setOrigin(0));
+    const glow = this.add.image(320, FEET - 24, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setScale(4.6, 3);
+    const fire = this.add.sprite(320, FEET + 2, 'camp').setOrigin(0.5, 1).setScale(1.5).play('camp-burn');
+    const steam = this.add.particles(320, FEET - 74, 'dot-dust', { x: { min: -14, max: 14 }, speedY: { min: -30, max: -14 }, speedX: { min: -7, max: 7 }, lifespan: 2800, frequency: 120, scale: { start: 1, end: 3.4 }, alpha: { start: 0.4, end: 0 }, tint: 0xffe8d0 });
+    const embers = this.add.particles(320, FEET - 20, 'dot-ember', { x: { min: -16, max: 16 }, speedY: { min: -70, max: -28 }, speedX: { min: -16, max: 16 }, lifespan: 1700, frequency: 110, scale: { start: 1, end: 0 } });
+    this.stage.add([glow, steam, fire, embers]);
+    this.tweens.add({ targets: glow, scaleX: 5, scaleY: 3.3, alpha: 0.75, yoyo: true, repeat: -1, duration: 460, ease: 'Sine.easeInOut' });
+    const x: Record<HeroId, number> = { michael: 70, sofia: 146, brooklyn: 226, mimi: 420, floyd: 498, alisha: 574 };
+    for (const id of CAST) {
+      const s = this.add.sprite(x[id], FEET, `hero-${id}`).setOrigin(0.5, 1).setScale(1.8).setFlipX(x[id] > 320).play({ key: `${id}-idle`, startFrame: x[id] % 5 });
+      this.stage.add(s);
+      this.cast.set(id, s);
+    }
+    audio.playMusic('camp');
   }
 
   /** The ghost ship, rising and falling on a black sea, with the rain coming in sideways. */

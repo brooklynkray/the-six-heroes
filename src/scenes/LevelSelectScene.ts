@@ -144,7 +144,12 @@ export class LevelSelectScene extends Phaser.Scene {
     this.locked = true;
     audio.sfx('menuSelect');
     this.cameras.main.fadeOut(300);
-    this.time.delayedCall(320, () => this.scene.start('story', { level: lv.n, part: 'intro', next: { scene: 'levels', data: { hero: this.hero } } }));
+    this.time.delayedCall(320, () => {
+      // once a level is beaten, its ending plays straight after its beginning
+      const back = { scene: 'levels', data: { hero: this.hero } };
+      const won = ((settings().stars[lv.n] ?? 0) & STAR.cleared) !== 0;
+      this.scene.start('story', { level: lv.n, part: 'intro', next: won ? { scene: 'story', data: { level: lv.n, part: 'outro', next: back } } : back });
+    });
   }
 
   private back(): void {

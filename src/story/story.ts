@@ -7,13 +7,15 @@ import type { HeroId } from '../characters/definitions';
 
 export type Speaker = HeroId | 'boss' | 'king' | 'story';
 
-/** What is on stage: the heroes marching, standing together, facing the boss, the stone, the Hollow King, the ghost ship in a storm, or the rum shop. */
-export type Shot = 'march' | 'team' | 'boss' | 'beaten' | 'stone' | 'king' | 'ship' | 'rumshop';
+/** What is on stage: the heroes marching, standing together, facing the boss, the stone, the Hollow King, the ghost ship in a storm, the rum shop, the road on the map, or supper round the fire. */
+export type Shot = 'march' | 'team' | 'boss' | 'beaten' | 'stone' | 'king' | 'ship' | 'rumshop' | 'map' | 'camp';
 
 export interface Line {
   who: Speaker;
   text: string;
   shot: Shot;
+  /** what the speaker does while they say it */
+  act?: 'cheer' | 'hurt' | 'special' | 'attack' | 'jump';
 }
 
 export interface LevelStory {
@@ -32,22 +34,27 @@ export const DAWN_STONES = 5;
 export const STORY: readonly LevelStory[] = [
   {
     intro: [
-      { who: 'story', shot: 'stone', text: 'Five Dawn Stones once kept every world warm and bright.' },
-      { who: 'story', shot: 'king', text: 'Then, in a single night, the Hollow King stole them all.' },
-      { who: 'king', shot: 'king', text: 'No more mornings. No more songs. Only me, and the quiet.' },
-      { who: 'brooklyn', shot: 'march', text: 'Yo. First stone\'s gone to a troll. So first job is the troll, innit. Crack on.' },
-      { who: 'floyd', shot: 'march', text: 'Howzit, bru! I brought the big hammer.' },
+      { who: 'story', shot: 'map', text: 'First stop, the Frozen Kingdom. Population: penguins, mostly.' },
+      { who: 'floyd', shot: 'march', text: 'Howzit, bru! I brought the big hammer.', act: 'attack' },
       { who: 'alisha', shot: 'march', text: 'Floyd, my bru, you only HAVE the one hammer.' },
-      { who: 'mimi', shot: 'team', text: 'Six of us, one of him? No cap, he is cooked. I call captain!' },
+      { who: 'brooklyn', shot: 'march', text: 'Yo, it\'s FREEZING. Good job I brought the naga. That\'s basically a coat.' },
+      { who: 'boss', shot: 'boss', text: 'WARM ONES! In MY kingdom! Get out, before you drip on something!' },
+      { who: 'sofia', shot: 'team', text: 'He has the first Dawn Stone. I can feel it, under all that ice.' },
+      { who: 'michael', shot: 'team', text: 'Big fella, dread. Big fella fall hard.' },
+      { who: 'mimi', shot: 'team', text: 'Six of us, one of him? No cap, he is cooked. I call captain!', act: 'cheer' },
     ],
     outro: [
       { who: 'boss', shot: 'beaten', text: 'My lovely ice... You are too warm, all of you. Too warm!' },
       { who: 'sofia', shot: 'stone', text: 'The first Dawn Stone. It is like holding sunshine in your hands.' },
-      { who: 'michael', shot: 'team', text: 'Bless up, dread! One home, four to go. We not stopping now.' },
-      { who: 'alisha', shot: 'team', text: 'Yoh. The next one is up there, hey. And I do mean UP there.' },
+      { who: 'brooklyn', shot: 'camp', text: 'Right, supper. Red curry, extra naga. That\'ll sort the cold out.' },
+      { who: 'mimi', shot: 'camp', text: 'I can see through TIME. Is it meant to do that?', act: 'hurt' },
+      { who: 'floyd', shot: 'camp', text: 'Yoh! I licked the spoon, bru! I need the snow! Give me ALL the snow!', act: 'jump' },
+      { who: 'king', shot: 'king', text: 'One stone. One little candle. Enjoy it while it lasts.' },
+      { who: 'michael', shot: 'camp', text: 'Bless up, dread. One home, four to go. We not stopping now.' },
+      { who: 'alisha', shot: 'camp', text: 'Yoh. The next one is up there, hey. And I do mean UP there.' },
     ],
     banter: [
-      { who: 'brooklyn', text: 'Yo, stay close, you lot. Swap me out whenever, I\'m not proud.' },
+      { who: 'brooklyn', text: 'Yo, stay close, yeah? Swap me out whenever, I\'m not proud.' },
       { who: 'alisha', text: 'Thin ice, hey. Floyd, my bru, you might want to go LAST.' },
       { who: 'floyd', text: 'Eish. Nobody sneeze.' },
       { who: 'sofia', text: 'I can feel a draught. One of these walls is not real.' },
@@ -59,22 +66,27 @@ export const STORY: readonly LevelStory[] = [
   },
   {
     intro: [
-      { who: 'story', shot: 'stone', text: 'The second Dawn Stone powers a castle that sails between the stars.' },
-      { who: 'mimi', shot: 'march', text: 'We are in SPACE! Bruh. Nobody at football is going to believe this.' },
+      { who: 'story', shot: 'map', text: 'The second Dawn Stone powers a castle that sails between the stars.' },
+      { who: 'mimi', shot: 'march', text: 'We are in SPACE! Bruh. Nobody at football is going to believe this.', act: 'jump' },
       { who: 'floyd', shot: 'march', text: 'Yoh, don\'t look down, bru. Wait. Is there a down?' },
+      { who: 'brooklyn', shot: 'march', text: 'Yo, what\'s good, space! Anywhere up here do a decent biryani?' },
       { who: 'boss', shot: 'boss', text: 'Tiny warm creatures. I have eaten suns bigger than you.' },
-      { who: 'michael', shot: 'team', text: 'Then you never taste one from the Spice Isle, dread.' },
+      { who: 'alisha', shot: 'team', text: 'Shame, hey. And not ONE of them stayed down, by the look of you.' },
+      { who: 'michael', shot: 'team', text: 'You never taste one from the Spice Isle, dread. Come, try.', act: 'cheer' },
     ],
     outro: [
       { who: 'boss', shot: 'beaten', text: 'Beaten... by six specks of dust? The King will be furious!' },
       { who: 'mimi', shot: 'stone', text: 'Two nil! Massive W for us, minus aura for him!' },
+      { who: 'brooklyn', shot: 'camp', text: 'Biryani, in zero gravity. Just open your mouth and wait, fam.' },
+      { who: 'alisha', shot: 'camp', text: 'Haibo! There is rice in my HAIR. It came from above!', act: 'hurt' },
+      { who: 'sofia', shot: 'camp', text: 'It is very good. Mine keeps leaving, but it is very good.' },
       { who: 'king', shot: 'king', text: 'Two stones. How sweet. My shogun will not be so careless.' },
-      { who: 'brooklyn', shot: 'team', text: 'A shogun. Up a mountain. Get a brew on, fam, tomorrow is going to be long.' },
+      { who: 'brooklyn', shot: 'camp', text: 'A shogun? Japan? Yo. They\'ve got RAMEN in Japan. Get your coats.', act: 'cheer' },
     ],
     banter: [
       { who: 'floyd', text: 'A beam that floats you up? Lekker, bru. I am getting one for the house.' },
       { who: 'alisha', text: 'Lekker view, hey. Terrible railings.' },
-      { who: 'brooklyn', text: 'High road or low road, same RV. That\'s army for same place, innit.' },
+      { who: 'brooklyn', text: 'High road or low road, both go the same way. I\'m going where the coins are.' },
       { who: 'sofia', text: 'The lasers flicker before they fire. Be patient.' },
       { who: 'michael', text: 'You hear that engine, dread? She singing. We close now.' },
       null,
@@ -84,18 +96,22 @@ export const STORY: readonly LevelStory[] = [
   },
   {
     intro: [
-      { who: 'story', shot: 'stone', text: 'The third Dawn Stone sleeps in the fire at the top of Mount Fuji.' },
+      { who: 'story', shot: 'map', text: 'The third Dawn Stone sleeps in the fire at the top of Mount Fuji.' },
       { who: 'sofia', shot: 'march', text: 'Look at the blossom. It should be spring here for ever.' },
       { who: 'alisha', shot: 'march', text: 'And now it only falls. Shame, hey. That is his doing.' },
       { who: 'boss', shot: 'boss', text: 'I guard the summit. None pass my blade from the front.' },
-      { who: 'brooklyn', shot: 'team', text: 'Yo, did he just tell us how to beat him? What a top lad.' },
+      { who: 'brooklyn', shot: 'team', text: 'Yo, did he just tell us how to beat him? What a guy.' },
+      { who: 'michael', shot: 'team', text: 'Sword that long, dread, he must be making up for something.' },
     ],
     outro: [
       { who: 'boss', shot: 'beaten', text: 'I am free of him... Take the stone. Bring back the spring.' },
       { who: 'sofia', shot: 'stone', text: 'Three stones. Look, the blossom is opening again!' },
+      { who: 'brooklyn', shot: 'camp', text: 'Real ramen. Twelve hours, that broth. Nobody talk to me for a minute.' },
+      { who: 'mimi', shot: 'camp', text: 'Dad is crying into the noodles. He is ACTUALLY crying.' },
+      { who: 'brooklyn', shot: 'camp', text: 'It\'s the naga, innit. I put a bit of naga in. It\'s the naga.', act: 'hurt' },
       { who: 'king', shot: 'king', text: 'Enough. Two stones are left, and you will not reach them.' },
-      { who: 'michael', shot: 'team', text: 'Easy, dread. That is what the last three said.' },
-      { who: 'mimi', shot: 'team', text: 'Same squad tomorrow? Same squad tomorrow! Six SEVEN!' },
+      { who: 'michael', shot: 'camp', text: 'Easy, dread. That is what the last three said.' },
+      { who: 'mimi', shot: 'camp', text: 'Same squad tomorrow? Same squad tomorrow! Six SEVEN!', act: 'cheer' },
     ],
     banter: [
       { who: 'mimi', text: 'Giant drums you can BOUNCE on? This mountain has so much aura.' },
@@ -110,15 +126,15 @@ export const STORY: readonly LevelStory[] = [
   },
   {
     intro: [
-      { who: 'story', shot: 'stone', text: 'The fourth Dawn Stone kept a spice island afloat. Now the sea wants it back.' },
+      { who: 'story', shot: 'map', text: 'The fourth Dawn Stone kept a spice island afloat. Now the sea wants it back.' },
       { who: 'michael', shot: 'march', text: 'Smell that, dread? Nutmeg, salt and rain. That is home, and he drowning it.' },
       { who: 'floyd', shot: 'march', text: 'Sun, sea and a rum shop? Lekker, bru. I may never fight again.' },
       { who: 'alisha', shot: 'march', text: 'You had one rum on our honeymoon and proposed to me. We were already married.' },
       { who: 'story', shot: 'ship', text: 'Out in the storm sails a ship that sank three hundred years ago.' },
       { who: 'mimi', shot: 'ship', text: 'Dad. That boat is cooked. Look at the HOLES in it.' },
-      { who: 'brooklyn', shot: 'ship', text: 'Seen worse in the army, me. Sailed in worse, and all.' },
+      { who: 'brooklyn', shot: 'ship', text: 'Yo, that\'s got more holes in it than my old trainers.' },
       { who: 'boss', shot: 'boss', text: 'Three hundred years at sea, and not one drop left in the barrel!' },
-      { who: 'brooklyn', shot: 'boss', text: 'Dead, soaking wet and out of rum. No wonder he\'s threaders, fam.' },
+      { who: 'brooklyn', shot: 'boss', text: 'Dead, soaking wet and out of rum. I\'d be fuming and all, fam.' },
       { who: 'michael', shot: 'team', text: 'Nobody sinking my island, dread. Follow me, and mind the tide.' },
     ],
     outro: [
@@ -127,10 +143,12 @@ export const STORY: readonly LevelStory[] = [
       { who: 'sofia', shot: 'stone', text: 'Four stones. Listen, the whole island is singing.' },
       { who: 'story', shot: 'rumshop', text: 'And so the oldest bar tab in the Caribbean was finally settled.' },
       { who: 'boss', shot: 'rumshop', text: 'It goes straight through me these days. But the THOUGHT is lovely.' },
+      { who: 'brooklyn', shot: 'rumshop', text: 'Michael. This oil down. I need the recipe. I\'m not even joking, fam.' },
+      { who: 'michael', shot: 'rumshop', text: 'Breadfruit, coconut milk, and minding your business, dread.' },
       { who: 'floyd', shot: 'rumshop', text: 'I have made a decision, bru. This barrel and I are getting married.' },
       { who: 'alisha', shot: 'rumshop', text: 'Shame, good luck to it. It has not heard you snore yet.' },
       { who: 'mimi', shot: 'team', text: 'I swam further than Dad. No cap. Somebody clip that.' },
-      { who: 'brooklyn', shot: 'team', text: 'I was guarding the rear, innit. My knees have retired without telling me.' },
+      { who: 'brooklyn', shot: 'team', text: 'You can\'t swim on a full belly, Mimi. That\'s science. And I was VERY full.' },
       { who: 'king', shot: 'king', text: 'Four stones. Then bring them to me. I have waited for you in the dark.' },
       { who: 'floyd', shot: 'team', text: 'Yoh, creepy. So... one for the road, bru?' },
       { who: 'alisha', shot: 'team', text: 'Haibo. That is what you said four worlds ago, my love.' },

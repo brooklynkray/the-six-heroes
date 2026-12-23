@@ -13,7 +13,9 @@ import * as SP from './space';
 import * as SK from './sakura';
 import * as IS from './isle';
 import * as FR from './frost';
-import { kingFrames } from './king';
+import { kingSheet, crownFrame } from './king';
+import * as HO from './hollow';
+import * as MV from './movie';
 import { drawPortrait, PORTRAIT_W, PORTRAIT_H } from './portraits';
 
 export interface CatalogEntry {
@@ -168,7 +170,30 @@ export function catalog(): CatalogEntry[] {
   out.push(frames('bg-wrecks', [IS.wrecksLayer(960, 220)]));
   out.push(frames('bg-palms', [IS.palmsLayer(960, 130)]));
   out.push(frames('bg-reef', [IS.reefWall(512, 360)]));
-  out.push(frames('king', kingFrames(), { idle: { start: 0, count: 2, fps: 2, repeat: -1 } }));
+  // Level 5: The Hollow Castle
+  out.push(spec('king', kingSheet()));
+  out.push(frames('crown', [crownFrame()]));
+  out.push({ name: 'tiles-hollow', pix: HO.hollowTileset(), frameW: W.T, frameH: W.T });
+  out.push(spec('shade', HO.shadeSheet()));
+  out.push(frames('shade-eyes', [HO.shadeEyesFrame()]));
+  out.push(frames('brazier', HO.brazierFrames(), { burn: { start: 1, count: 4, fps: 9, repeat: -1 } }));
+  out.push(frames('dawnspark', HO.sparkFrames(), { spin: { start: 0, count: 4, fps: 7, repeat: -1 } }));
+  out.push(frames('soulfire', [HO.soulfireFrame()]));
+  out.push(frames('hand', [HO.handFrame()]));
+  out.push(frames('dot-ash', [W.dot(0x8a7ab0, 2)]));
+  out.push(frames('bg-eclipse', [HO.eclipseSky(640, 360)]));
+  out.push(frames('bg-dawn', [HO.dawnSky(640, 360)]));
+  out.push(frames('bg-ruins', [HO.ruinsLayer(960, 200)]));
+  out.push(frames('bg-hollow', [HO.castleLayer(960, 220)]));
+  out.push(frames('bg-thorns', [HO.thornLayer(960, 130)]));
+  out.push(frames('bg-throne', [HO.throneHall(512, 360)]));
+  out.push(frames('bg-morning', [HO.throneHall(512, 360, true)]));
+  // the films
+  out.push(frames('kitchen', [MV.kitchenRoom(640, 298)]));
+  out.push(frames('cooker', MV.cookerFrames(), { burn: { start: 0, count: 2, fps: 6, repeat: -1 } }));
+  out.push(frames('table', [MV.tableFrame()]));
+  out.push(frames('camp', MV.campFrames(), { burn: { start: 0, count: 4, fps: 8, repeat: -1 } }));
+  out.push(frames('map', [MV.mapFrame(640, 270)]));
   out.push(...portraitCatalog());
   return out;
 }
