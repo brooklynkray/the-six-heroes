@@ -102,6 +102,11 @@ export class LevelBuilder {
     return this.add('wind', x0, bottom, { w: x1 - x0 + 1, to: top, dx: dir, phase });
   }
 
+  /** Water in columns x0..x1 from its surface at row `top` down to row `bottom`; `fall` rows lower at low tide. */
+  water(x0: number, x1: number, top: number, bottom: number, fall = 0, phase = 0): this {
+    return this.add('water', x0, bottom, { w: x1 - x0 + 1, to: top, dy: fall, phase });
+  }
+
   section(name: string, x0: number, x1: number, bg: Section['bg']): this {
     this.secs.push({ name, x0, x1, bg });
     return this;

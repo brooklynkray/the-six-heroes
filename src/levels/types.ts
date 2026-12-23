@@ -53,6 +53,8 @@ export type EntityType =
   | 'crumble' // stone slabs `w` wide with their top at row y: stand on them and they fall (and come back)
   | 'drum' // a taiko drum standing in row y: land on it and it bounces you up to row `to`
   | 'wind' // gusts across columns x..x+w-1, rows `to`..y, blowing in direction `dx` (+1 right, -1 left)
+  // Level 4: The Sunken Isle
+  | 'water' // water across columns x..x+w-1, from its surface (row `to`) down to row y; `dy` is how many rows the tide drops it
   | 'tree' // a big sakura tree (decoration); `variant` 0-2
   | 'torii'; // a torii gate (decoration)
 
@@ -73,7 +75,7 @@ export interface EntityDef {
   /** mover: distance travelled in tiles */
   dx?: number;
   dy?: number;
-  /** laser and wind: where in its cycle it starts, 0-1 */
+  /** laser, wind and water: where in its cycle it starts, 0-1 */
   phase?: number;
   /** tree: which of the drawings */
   variant?: number;

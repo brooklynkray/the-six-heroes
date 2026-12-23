@@ -8,6 +8,7 @@ import { THEMES, parseLine, type Theme } from './music';
 
 export type SfxName =
   | 'tag' | 'cheer' | 'charged' | 'talk'
+  | 'splash' | 'stroke'
   | 'thunder' | 'sting' | 'whoosh' | 'thud' | 'doubleJump' | 'kick' | 'goal'
   | 'jump' | 'land' | 'coin' | 'gem' | 'hit' | 'hurt' | 'die' | 'enemyDie'
   | 'sword' | 'hammer' | 'arrow' | 'magic' | 'chain' | 'shield' | 'smash' | 'volley' | 'nova' | 'fury'
@@ -308,6 +309,8 @@ class AudioEngine {
       case 'charged': this.arpeggio([392, 523, 659, 784, 1047], 0.07, 'triangle', 0.3); break;
       case 'talk': this.tone(420 + Math.random() * 120, 0.03, 'square', 0.07); break;
       case 'whoosh': this.hiss(0.35, 0.25, 1800, 'bandpass'); break;
+      case 'splash': this.hiss(0.3, 0.3, 900, 'bandpass'); break;
+      case 'stroke': this.hiss(0.14, 0.14, 500, 'lowpass'); break;
       case 'thud': this.tone(110, 0.16, 'square', 0.25, 45); this.hiss(0.12, 0.25, 700); break;
       // a solid boot on leather
       case 'kick': this.tone(190, 0.09, 'triangle', 0.45, 70); this.hiss(0.05, 0.3, 1400); break;

@@ -10,6 +10,7 @@ import { stepHorizontal, stepJump, newJumpState, type JumpState, type Surface } 
 import { HERO_FRAME, type HeroAnim } from '../art/heroes';
 import type { HeroInput } from '../systems/controls';
 import { heartsFor, TAG_SAFE_MS } from '../systems/team';
+import { stepSwim, SWIM } from '../systems/water';
 import type { GameWorld } from '../systems/world';
 
 type State = 'normal' | 'attack' | 'special' | 'hurt' | 'dead';
@@ -39,6 +40,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private slamming = false;
   /** the exact share of hearts left, so swapping heroes back and forth never gains or loses any */
   private wounds = { health: 0, ratio: 1 };
+  /** depth of the hero's chest under water in pixels, or null on dry land (GameScene sets it) */
+  waterDepth: number | null = null;
+  private wasSwimming = false;
+  private strokeAt = 0;
 
   declare body: Phaser.Physics.Arcade.Body;
 
@@ -112,6 +117,41 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.play(`${this.def.id}-${name}`, ignoreIfPlaying);
   }
 
+  /** Under water, and not being thrown about by a special or a hit. */
+  get swimming(): boolean {
+    return this.waterDepth !== null && this.waterDepth > 0 && this.alive;
+  }
+
+  /** Vertical movement under water. Returns true when it took over from jumping. */
+  private swim(c: HeroInput, now: number, dt: number): boolean {
+    const body = this.body;
+    const wet = this.swimming && !this.slamming;
+    if (wet !== this.wasSwimming) {
+      this.wasSwimming = wet;
+      body.setAllowGravity(!wet);
+      this.world.fx('splash', this.x, this.y - 18);
+      this.world.sfx('splash');
+      // back in the air: the double jump is ready again
+      if (!wet) this.jump = { ...newJumpState(), rising: body.velocity.y < 0 };
+    }
+    if (!wet) return false;
+    const can = this.state === 'normal' || this.state === 'attack';
+    const s = stepSwim(body.velocity.y, {
+      pressed: can && c.pressed('jump'),
+      held: can && c.held('jump'),
+      sinceStroke: now - this.strokeAt,
+      depth: this.waterDepth ?? 0,
+    }, dt);
+    body.setVelocityY(s.vy);
+    if (s.leap) this.world.sfx('jump');
+    if (s.stroke) {
+      this.strokeAt = now;
+      this.world.sfx('stroke');
+      this.world.fx('bubbles', this.x, this.y - 20);
+    }
+    return true;
+  }
+
   private surface(): Surface {
     if (!this.onGround) return 'air';
     const below = this.world.cellAt(this.body.center.x, this.body.bottom + 2);
@@ -129,7 +169,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     if (this.state !== 'normal' && now >= this.stateUntil && !this.slamming) {
       this.state = 'normal';
-      body.setAllowGravity(true);
+      body.setAllowGravity(!this.wasSwimming);
     }
 
     const ground = this.onGround;
@@ -142,7 +182,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     // --- horizontal movement
     let dir = c.axis();
     if (this.state === 'hurt') dir = 0;
-    let top = this.def.speed;
+    let top = this.def.speed * (this.swimming ? SWIM.speed : 1);
     if (this.state === 'attack' && ground) top *= 0.35;
     if (this.state === 'special' && this.def.special.kind === 'jabJabFury') top *= 0.6;
     if (this.state === 'special' && this.def.special.kind === 'shieldBash') {
@@ -154,8 +194,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.setFlipX(this.facing < 0);
 
     // --- jumping
+    const swam = this.swim(c, now, dt);
     const canJump = this.state === 'normal' || this.state === 'attack';
-    const j = stepJump(this.jump, { pressed: canJump && c.pressed('jump'), held: c.held('jump') }, ground, body.velocity.y, dtMs);
+    const j = swam ? { jump: false, cut: false, double: false } : stepJump(this.jump, { pressed: canJump && c.pressed('jump'), held: c.held('jump') }, ground, body.velocity.y, dtMs);
     if (j.jump && j.double) {
       body.setVelocityY(-PHYSICS.doubleJumpVelocity);
       this.world.sfx('doubleJump');
@@ -376,7 +417,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const away = this.x < fromX ? -1 : 1;
     this.body.setVelocity(away * 170, -230);
     this.slamming = false;
-    this.body.setAllowGravity(true);
+    this.body.setAllowGravity(!this.wasSwimming);
     if (this.health <= 0) {
       this.die();
     } else {
@@ -412,6 +453,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.health = this.def.maxHealth;
     this.body.checkCollision.none = false;
     this.body.reset(x, y);
+    this.wasSwimming = false;
+    this.waterDepth = null;
     this.body.setAllowGravity(true);
     this.slamming = false;
     this.invulnUntil = this.scene.time.now + 1500;

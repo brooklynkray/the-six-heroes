@@ -18,6 +18,7 @@ import { Snake, Skeleton, Bat, Spider } from '../enemies/kinds';
 import { Boss, type BossHost } from '../enemies/Boss';
 import { Vorlax, type VorlaxHost } from '../enemies/Vorlax';
 import { Oni, type OniHost } from '../enemies/Oni';
+import { depthIn, surfaceY, type WaterArea } from '../systems/water';
 import { GhostSamurai, Ninja, LanternGhost, type JapanHost } from '../enemies/japan';
 import { audio, type SfxName } from '../audio/Audio';
 import { text, wrap } from '../ui/text';
@@ -86,6 +87,8 @@ const LASER_PERIOD = 2600;
 const LASER_WARN = 0.5;
 const LASER_ON = 0.7;
 
+interface Water { area: WaterArea; body: Phaser.GameObjects.Rectangle; line: Phaser.GameObjects.Rectangle; foam: Phaser.GameObjects.Graphics }
+
 /** A gate, and the invisible wall above it that reaches the ceiling, so it can't be jumped over. */
 interface Gate {
   sprite: Phaser.Physics.Arcade.Image;
@@ -145,6 +148,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private moverGroup!: Phaser.Physics.Arcade.Group;
   private lasers: Laser[] = [];
   private crumbles: Crumble[] = [];
+  private waters: Water[] = [];
   private crumbleGroup!: Phaser.Physics.Arcade.StaticGroup;
   private drums: Drum[] = [];
   private drumLaunch = false;
@@ -203,6 +207,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.movers = [];
     this.lasers = [];
     this.crumbles = [];
+    this.waters = [];
     this.drums = [];
     this.drumLaunch = false;
     this.winds = [];
@@ -866,6 +871,15 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         this.winds.push({ x0, x1, top, bottom, dir, phase: e.phase ?? 0, em, state: 'calm' });
         break;
       }
+      case 'water': {
+        const high = e.to! * TILE;
+        const area: WaterArea = { x0: e.x * TILE, x1: (e.x + (e.w ?? 1)) * TILE, high, low: high + (e.dy ?? 0) * TILE, bottom: (e.y + 1) * TILE, phase: e.phase ?? 0 };
+        const w = area.x1 - area.x0;
+        const body = this.add.rectangle(area.x0, high, w, area.bottom - high, 0x1a8ab8, 0.38).setOrigin(0).setDepth(DEPTH.fx + 3);
+        const line = this.add.rectangle(area.x0, high, w, 2, 0x9ff0ff, 0.85).setOrigin(0).setDepth(DEPTH.fx + 4);
+        this.waters.push({ area, body, line, foam: this.add.graphics().setDepth(DEPTH.fx + 4) });
+        break;
+      }
       case 'tree':
         this.add.image(x, y, `sakura-${(e.variant ?? 0) % 3}`).setOrigin(0.5, 1).setDepth(DEPTH.decorBack - 2);
         break;
@@ -1207,6 +1221,13 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         this.burst('dot-petal', x, y, 14, 120, 700, -200);
         this.burst('dot-petal-dark', x, y, 8, 90, 600, -180);
         break;
+      case 'splash':
+        this.burst('dot-ice', x, y, 14, 110, 500, -220);
+        this.burst('dot-white', x, y, 6, 80, 400, -180);
+        break;
+      case 'bubbles':
+        this.burst('dot-ice', x, y, 4, 24, 700, -70);
+        break;
       case 'smoke': {
         const em = this.add.particles(x, y, 'dot-dust', {
           speed: { min: 20, max: 70 }, angle: { min: 0, max: 360 }, lifespan: 500, scale: { start: 2.2, end: 0.4 },
@@ -1378,6 +1399,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.updateCrumbles(now);
     this.updateDrums(now);
     this.updateWinds(now, dtMs);
+    this.updateWaters(now);
   }
 
   /** Stand on a slab: it shakes, then drops away; it comes back a few seconds later. */
@@ -1466,6 +1488,32 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         p.x += w.dir * push * (dtMs / 1000);
       }
     }
+  }
+
+  /** The tide comes and goes, and the hero learns how deep they are. */
+  private updateWaters(now: number): void {
+    const p = this.player;
+    const chest = p.body.center.y;
+    let depth: number | null = null;
+    for (const w of this.waters) {
+      const y = surfaceY(w.area, now);
+      const { x0, x1, bottom } = w.area;
+      w.body.setPosition(x0, y).setSize(x1 - x0, bottom - y);
+      w.line.setPosition(x0, y);
+      const view = this.cameras.main.worldView;
+      w.foam.clear();
+      if (x1 > view.x && x0 < view.right) {
+        // little crests running along the surface
+        w.foam.fillStyle(0xe8fcff, 0.9);
+        for (let x = Math.max(x0, Math.floor(view.x / 8) * 8); x < Math.min(x1, view.right); x += 8) {
+          const h = Math.sin(x * 0.09 + now / 420) + Math.sin(x * 0.041 - now / 610);
+          if (h > 0.4) w.foam.fillRect(x, Math.round(y - h), Math.min(8, x1 - x), 1);
+        }
+      }
+      const d = depthIn(w.area, p.body.center.x, chest, now);
+      if (d !== null) depth = depth === null ? d : Math.max(depth, d);
+    }
+    p.waterDepth = depth;
   }
 
   spawnBossShockwave(x: number, y: number, dir: number): void {
