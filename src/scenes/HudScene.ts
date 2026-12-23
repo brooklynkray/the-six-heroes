@@ -16,6 +16,7 @@ import { isTouchDevice } from '../systems/controls';
 import { settings } from '../systems/settings';
 import { audio } from '../audio/Audio';
 import { toggleFullscreen, canFullscreen } from '../systems/fullscreen';
+import { PartyHud } from '../ui/PartyHud';
 import { fullscreenHelp, showGuide } from '../ui/fullscreenGuide';
 
 export class HudScene extends Phaser.Scene {
@@ -43,6 +44,7 @@ export class HudScene extends Phaser.Scene {
   /** what the boss's entrance hid, to bring back afterwards */
   private hidden: Phaser.GameObjects.GameObject[] = [];
   private touch: TouchControls | null = null;
+  private party: PartyHud | null = null;
   private toastQueue: string[] = [];
   private toastBusy = false;
 
@@ -113,6 +115,7 @@ export class HudScene extends Phaser.Scene {
     const t = settings().touch;
     const touchOn = t === 'on' || (t === 'auto' && isTouchDevice());
     if (touchOn) this.touch = new TouchControls(this);
+    this.party = g.mates ? new PartyHud(this, g, g.mates) : null;
 
     // fullscreen button (next to the touch pause button on phones and tablets)
     const help = fullscreenHelp();
@@ -182,6 +185,7 @@ export class HudScene extends Phaser.Scene {
       f.ring.setStrokeStyle(on ? 2 : 1, on ? 0xf4c542 : 0x5f6f95, on ? 1 : 0.8);
       f.img.setAlpha(on ? 1 : 0.6);
     });
+    this.party?.markFaces(this.faces);
   }
 
   /** A hero says something: a small box under the top of the screen, out of the way of the action. */
@@ -283,9 +287,10 @@ export class HudScene extends Phaser.Scene {
   update(): void {
     const g = this.gs;
     const p = g.player;
+    this.party?.update(!!this.card, this.faces);
     if (!p || this.card) return;
     this.hearts.forEach((h, i) => h.setVisible(i < p.maxHealth).setFrame(i < p.health ? 0 : 2));
-    this.livesText.setText(`${p.def.name.toUpperCase()} X${g.lives}`);
+    this.livesText.setText(g.mates ? `FALLS ${g.deaths}` : `${p.def.name.toUpperCase()} X${g.lives}`);
     this.scoreText.setText(`${g.score}`.padStart(7, '0'));
     this.coinText.setText(`${g.coins}`);
     this.keyIcon.setVisible(g.hasKey);
@@ -319,7 +324,7 @@ export class HudScene extends Phaser.Scene {
     if (this.touch) {
       this.registry.set('powReady', ready);
       this.registry.set('teamReady', full);
-      this.touch.setEnabled(!this.scene.isPaused('game') && !g.levelDone);
+      this.touch.setEnabled(!this.scene.isPaused('game') && !g.menuOpen && !g.levelDone);
       this.touch.update();
     }
   }

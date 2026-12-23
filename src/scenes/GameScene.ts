@@ -20,7 +20,7 @@ import { Vorlax, type VorlaxHost } from '../enemies/Vorlax';
 import { Oni, type OniHost } from '../enemies/Oni';
 import { Grimfrost, type GrimfrostHost } from '../enemies/Grimfrost';
 import { Penguin, Frostling, type WinterHost } from '../enemies/winter';
-import { CHATTINESS, pickBark, type Moment } from '../story/voices';
+import { CHATTINESS, MOMENTS, pickBark, VOICES, type Moment } from '../story/voices';
 import { bank, has, GEM_VALUE } from '../systems/upgrades';
 import { Lighting } from '../systems/lighting';
 import { Storm, type StormHost } from '../systems/storm';
@@ -41,6 +41,9 @@ import { clearRun, loadRun, saveRun, type RunSave } from '../systems/runSave';
 import { HERO_ORDER } from '../characters/definitions';
 import { storyFor } from '../story/story';
 import { withFilm } from './StoryScene';
+import { speechBubble } from '../ui/bubble';
+import { Mates } from '../systems/Mates';
+import { Party } from '../net/party';
 
 /** How long a boss's entrance lasts, and how close the camera goes. */
 const INTRO_MS = 1900;
@@ -247,6 +250,10 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private slowUntil = 0;
   private bossTipped = false;
   private visited = new Set<string>();
+  /** friends in the same level, or null when playing alone */
+  mates: Mates | null = null;
+  /** the pause menu is up but the world goes on: a race does not wait */
+  menuOpen = false;
   private stompGrace: { enemy: Enemy | null; until: number } = { enemy: null, until: 0 };
 
   constructor() {
@@ -257,7 +264,9 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     return this;
   }
 
-  init(data: { hero?: HeroId; level?: number; resume?: RunSave }): void {
+  init(data: { hero?: HeroId; level?: number; resume?: RunSave; party?: boolean }): void {
+    this.mates = data.party && Party.current?.room ? new Mates(this, Party.current) : null;
+    this.menuOpen = false;
     this.resume = data.resume ?? null;
     this.heroId = data.resume?.hero ?? data.hero ?? 'brooklyn';
     this.levelNo = levelDef(data.resume?.level ?? data.level ?? 1).n;
@@ -351,7 +360,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.moverGroup = this.physics.add.group({ allowGravity: false, immovable: true });
     this.crumbleGroup = this.physics.add.staticGroup();
 
-    this.player = new Player(this, this, this.respawn.x, this.respawn.y, this.heroId);
+    this.player = new Player(this, this, this.respawn.x + (this.mates?.lane ?? 0), this.respawn.y, this.heroId);
 
     L.entities.forEach((e, i) => {
       // opened chests and lit beacons stay where they are
@@ -378,6 +387,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     cam.setDeadzone(40, 50);
 
     this.controls = new Controls(this);
+    this.mates?.create();
     this.scene.launch('hud', { game: this });
     audio.playMusic(this.skin.music.outside);
     this.events.emit('toast', this.resume ? 'WELCOME BACK, HEROES!' : `LEVEL ${this.levelNo}: ${def.name}`);
@@ -385,6 +395,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
 
     this.events.on(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scene.stop('hud');
+      this.mates?.destroy();
+      if (this.mates) this.scene.stop('pause');
       clearVirtualPad();
       // the animation clock is shared by every scene, so never leave it in slow motion
       this.anims.globalTimeScale = 1;
@@ -447,6 +459,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   }
 
   private saveProgress(): void {
+    // a race with friends never touches the adventure you have saved
+    if (this.mates) return this.bankCoins();
     this.savedThisRun = true;
     this.bankCoins();
     saveRun({
@@ -488,6 +502,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private tagTo(id: HeroId): void {
     const now = this.time.now;
     const p = this.player;
+    if (this.mates?.isTaken(id)) return this.mates.tellTaken(id);
     if (id === this.heroId || now < this.tagReadyAt || !p.alive || !p.canTag) return;
     this.tagReadyAt = now + TAG_COOLDOWN_MS;
     this.heroId = id;
@@ -519,19 +534,16 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     if (now < this.barkAt || this.ride?.riding || this.introUntil || this.levelDone || Math.random() > CHATTINESS[moment]) return;
     this.barkAt = now + (big ? 3500 : 6500);
     this.lastBark = pickBark(this.heroId, moment, this.lastBark);
+    this.speak(this.lastBark);
+    this.mates?.act({ k: 'bark', hero: this.heroId, m: MOMENTS.indexOf(moment), i: VOICES[this.heroId][moment].indexOf(this.lastBark) });
+  }
+
+  /** A bubble over the hero you are playing. */
+  speak(line: string): void {
     this.bubble?.destroy();
-    const msg = wrap(this.lastBark.toUpperCase(), 20);
-    const lines = msg.split('\n');
-    const w = Math.max(...lines.map((l) => l.length)) * 6 + 9;
-    const h = lines.length * 10 + 5;
-    const c = this.add.container(this.player.x, this.player.y).setDepth(DEPTH.fx + 7);
-    c.add(this.add.rectangle(0, -58 - h / 2, w, h, 0x0b0d26, 0.88).setStrokeStyle(1, 0xf4f0ff, 0.9));
-    c.add(this.add.triangle(0, -55, 0, 0, 8, 0, 4, 6, 0xf4f0ff, 0.9));
-    c.add(text(this, 0, -54 - h, msg, { align: 'center' }));
+    const c = speechBubble(this, this.player.x, this.player.y, line);
     this.bubble = c;
-    c.setScale(0.4);
-    this.tweens.add({ targets: c, scale: 1, duration: 130, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: c, alpha: 0, delay: 1500 + msg.length * 28, duration: 200, onComplete: () => { c.destroy(); if (this.bubble === c) this.bubble = null; } });
+    c.once(Phaser.GameObjects.Events.DESTROY, () => { if (this.bubble === c) this.bubble = null; });
   }
 
   /** Shadows: deep indoors, a dusk outside, and lighter in a boss's arena so every tell can be read. */
@@ -552,6 +564,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       const h = o as Phaser.GameObjects.Image;
       lights.push({ x: h.x, y: h.y, r: 48, power: 0.8 });
     }
+    if (this.mates) lights.push(...this.mates.lights());
     this.lighting.update(dark, d.colour, lights, dtMs);
   }
 
@@ -1389,6 +1402,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     a.setDepth(DEPTH.projectiles);
     a.setVelocity(vx, vy);
     a.setRotation(Math.atan2(vy, vx));
+    this.mates?.shot('arrow', x, y, vx, vy);
     a.setData({ damage, kind: 'arrow', pierce, born: this.time.now, life: 1100, tag: `arr${this.time.now}${Math.random()}` });
     (a.body as Phaser.Physics.Arcade.Body).setSize(10, 4);
   }
@@ -1396,6 +1410,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   spawnBolt(x: number, y: number, dir: number, damage: number, range: number): void {
     const b = this.projectiles.create(x, y, 'bolt') as Phaser.Physics.Arcade.Sprite;
     b.play('bolt');
+    this.mates?.shot('bolt', x, y, dir * 280, 0);
     b.setDepth(DEPTH.projectiles);
     b.setVelocityX(dir * 280);
     // homing magic: lock on to the nearest enemy ahead (wide cone, so bats
@@ -1420,6 +1435,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       vy = Phaser.Math.Clamp((ty - 0.5 * g * time * time) / time, -560, 60);
     }
     const now = this.time.now;
+    this.mates?.shot('football', x, y, vx, vy);
     const b = this.balls.create(x, y, 'football') as Phaser.Physics.Arcade.Image;
     b.setDepth(DEPTH.projectiles);
     const body = b.body as Phaser.Physics.Arcade.Body;
@@ -1434,6 +1450,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
 
   spawnWave(x: number, y: number, dir: number, damage: number, by: HeroId): void {
     const light = by === 'brooklyn';
+    this.mates?.shot(light ? 'light' : 'aftershock', x, y, dir * (light ? 360 : 230), 0);
     const w = this.projectiles.create(x, y, light ? 'slash' : 'shockwave') as Phaser.Physics.Arcade.Sprite;
     w.play({ key: light ? 'slash' : 'shockwave', repeat: -1 });
     w.setDepth(DEPTH.fx).setFlipX(dir < 0).setBlendMode(light ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
@@ -1453,6 +1470,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     for (let i = 0; i < shots; i++) {
       const now = this.time.now;
       const ang = (i - (shots - 1) / 2) * 0.22;
+      this.mates?.shot('football', x, y - i * 2, Math.cos(ang) * dir * 330, Math.sin(ang) * 330);
       const b = this.balls.create(x, y - i * 2, 'football') as Phaser.Physics.Arcade.Image;
       b.setDepth(DEPTH.projectiles).setScale(1.3);
       const body = b.body as Phaser.Physics.Arcade.Body;
@@ -2407,7 +2425,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
 
   private playerDied(): void {
     this.deaths++;
-    this.lives--;
+    // with friends nobody runs out of lives: a fall costs you time instead
+    if (!this.mates) this.lives--;
     // a lost life counts straight away, so closing the game can't undo it
     const run = this.savedThisRun && this.lives > 0 ? loadRun() : null;
     if (run) saveRun({ ...run, lives: this.lives, deaths: this.deaths });
@@ -2486,6 +2505,11 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.respawn = { x: arenaLeft + 3 * TILE, y: floor };
     this.bossAwaited = true;
     this.player.invulnUntil = Infinity;
+    if (this.mates) {
+      // nobody stops to read a comic in the middle of a race
+      this.time.delayedCall(1, () => this.bossEntrance());
+      return;
+    }
     // the comic page comes down over the game; when it is torn away, there he is
     this.events.once(Phaser.Scenes.Events.RESUME, () => this.time.delayedCall(1, () => this.bossEntrance()));
     clearVirtualPad();
@@ -2526,10 +2550,23 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.boss?.wake();
   }
 
+  /** Out of the race, by choice. */
+  giveUp(): void {
+    this.finish(false);
+  }
+
   private finish(won: boolean): void {
     if (this.levelDone) return;
     this.levelDone = true;
     this.bankCoins();
+    if (this.mates) {
+      this.mates.done(won);
+      audio.playMusic(null);
+      this.physics.world.pause();
+      this.cameras.main.fadeOut(600, 0, 0, 0);
+      this.time.delayedCall(620, () => this.scene.start('party-result'));
+      return;
+    }
     if (won) clearRun();
     else if (this.savedThisRun) {
       // out of lives: the run can still be picked up at its last checkpoint, with the score back at nothing
@@ -2568,17 +2605,21 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   // ===================================================================== frame
   update(_time: number, delta: number): void {
     const dt = Math.min(delta, 50);
+    // friends keep moving whatever happens to time in here
+    if (this.mates && !this.mates.update()) return;
     if (this.slowUntil && this.time.now > this.slowUntil) {
       this.slowUntil = 0;
       this.setSpeed(1);
     }
     if (this.time.now < this.hitStopUntil) return;
     this.controls.update();
-    if (this.controls.pressed('pause') && !this.levelDone) {
+    if (this.controls.pressed('pause') && !this.levelDone && !this.menuOpen) {
       this.openPause();
       return;
     }
     if (!this.levelDone) this.elapsed += dt;
+    const waiting = this.menuOpen || !!this.mates?.holding;
+    if (waiting) this.player.invulnUntil = Math.max(this.player.invulnUntil, this.time.now + 120);
 
     // the six-hero strike holds the whole world still
     if (this.time.now < this.strikeUntil) return;
@@ -2588,9 +2629,9 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     if (this.introUntil > 0) {
       const skip = this.time.now > this.introStarted + 500 && (this.controls.pressed('attack') || this.controls.pressed('confirm') || this.controls.pressed('jump'));
       if (skip || this.time.now > this.introUntil) this.endBossIntro();
-    } else if (!this.levelDone && !this.ride?.riding) this.teamControls();
-    p.update(intro ? NO_INPUT : this.controls, dt);
-    if (intro) p.setAlpha(1);
+    } else if (!this.levelDone && !this.ride?.riding && !waiting) this.teamControls();
+    p.update(intro || waiting ? NO_INPUT : this.controls, dt);
+    if (intro || waiting) p.setAlpha(1);
     // (a copy: some of them leave while we are looking)
     for (const o of [...this.enemies.getChildren()]) {
       const e = o as Enemy;
@@ -2632,22 +2673,30 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
 
   private teamControls(): void {
     const c = this.controls;
-    if (c.pressed('tag')) this.tagTo(nextHero(this.heroId, 1));
-    else if (c.pressed('tagBack')) this.tagTo(nextHero(this.heroId, -1));
+    if (c.pressed('tag')) this.tagTo(this.nextUp(1));
+    else if (c.pressed('tagBack')) this.tagTo(this.nextUp(-1));
     const pick = c.pickedHero();
-    if (pick !== null) this.pickHero(pick);
+    if (pick !== null && !this.mates?.shoutKey(pick)) this.pickHero(pick);
     if (c.pressed('team')) this.teamStrike();
+  }
+
+  /** The next hero in the line-up, passing over any a friend is playing. */
+  private nextUp(step: 1 | -1): HeroId {
+    let id = nextHero(this.heroId, step);
+    while (this.mates?.isTaken(id) && id !== this.heroId) id = nextHero(id, step);
+    return id;
   }
 
   /** Swap straight to a hero by their place in the line-up (number keys, or tapping their face). */
   pickHero(i: number): void {
-    if (HERO_ORDER[i] && !this.ride?.riding && !this.introUntil && !this.levelDone && this.time.now >= this.strikeUntil) this.tagTo(HERO_ORDER[i]);
+    if (HERO_ORDER[i] && !this.menuOpen && !this.mates?.holding && !this.ride?.riding && !this.introUntil && !this.levelDone && this.time.now >= this.strikeUntil) this.tagTo(HERO_ORDER[i]);
   }
 
   openPause(): void {
     audio.sfx('pause');
     clearVirtualPad();
-    this.scene.pause();
+    if (this.mates) this.menuOpen = true;
+    else this.scene.pause();
     this.scene.launch('pause');
   }
 
@@ -2675,7 +2724,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         this.sfx('checkpoint');
         this.heal(this.player.maxHealth);
         this.saveProgress();
-        this.events.emit('toast', 'CHECKPOINT! HEALTH RESTORED, GAME SAVED');
+        this.events.emit('toast', this.mates ? 'CHECKPOINT! HEALTH RESTORED' : 'CHECKPOINT! HEALTH RESTORED, GAME SAVED');
       }
     }
   }

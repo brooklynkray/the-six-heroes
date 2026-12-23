@@ -1,0 +1,275 @@
+/**
+ * What friends' games say to each other, and when to believe it. No network
+ * and no Phaser in here, so all of it can be tested. Everything that arrives
+ * is checked and rebuilt from known parts: anything odd is simply ignored.
+ */
+import { HERO_ORDER, isHeroId, type HeroId } from '../characters/definitions';
+import { HERO_ANIMS, type HeroAnim } from '../art/heroes';
+import { LEVELS } from '../levels';
+import { MOMENTS } from '../story/voices';
+import { SHOUTS, SHOUT_KINDS } from '../story/shouts';
+
+export const MAX_PLAYERS = 3;
+
+// ------------------------------------------------------------------ codes and names
+const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
+const CODE = new RegExp(`^[${LETTERS}]{6}$`);
+
+/** Short enough to read out over the phone, with no letters that look alike. */
+export function newCode(): string {
+  let out = '';
+  while (out.length < 6) for (const b of crypto.getRandomValues(new Uint8Array(12))) if (b < 248 && out.length < 6) out += LETTERS[b % LETTERS.length];
+  return out;
+}
+
+/** The party code in whatever somebody typed or pasted: the code itself, or the whole link. */
+export function codeFrom(raw: string): string | null {
+  const s = raw.trim();
+  const c = (/[?&]join=([^&#\s]+)/.exec(s)?.[1] ?? s).toLowerCase().replace(/[\s-]/g, '');
+  return CODE.test(c) ? c : null;
+}
+
+/** Only what the game's own font can draw. */
+export function cleanName(s: unknown): string {
+  if (typeof s !== 'string') return '';
+  return s.slice(0, 80).normalize('NFD').toUpperCase().replace(/[^A-Z0-9 .!?'+*-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 12).trim();
+}
+
+// ------------------------------------------------------------------ the room
+export interface Seat {
+  id: string;
+  name: string;
+  hero: HeroId;
+  ready: boolean;
+}
+
+/** Everything about a party. Each change raises `rev`, and the higher `rev` wins. */
+export interface Room {
+  v: 1;
+  rev: number;
+  seats: Seat[];
+  level: number;
+  phase: 'lobby' | 'run';
+  /** which race this is, counting from 1 */
+  run: number;
+  /** everybody has loaded: count down and go */
+  go: boolean;
+}
+
+export const openRoom = (me: Seat, level: number): Room => ({ v: 1, rev: 1, seats: [me], level, phase: 'lobby', run: 0, go: false });
+export const seatOf = (r: Room | null, id: string): Seat | null => r?.seats.find((s) => s.id === id) ?? null;
+const next = (r: Room, change: Partial<Room>): Room => ({ ...r, ...change, rev: r.rev + 1 });
+
+/** The hero somebody asked for, or the next one nobody has. */
+export function freeHero(taken: readonly HeroId[], want: HeroId): HeroId {
+  const from = HERO_ORDER.indexOf(want);
+  for (let i = 0; i < HERO_ORDER.length; i++) {
+    const id = HERO_ORDER[(from + i) % HERO_ORDER.length];
+    if (!taken.includes(id)) return id;
+  }
+  return want;
+}
+
+/** Null when there is no room left. */
+export function sit(r: Room, who: Omit<Seat, 'ready'>): Room | null {
+  if (seatOf(r, who.id)) return r;
+  if (r.seats.length >= MAX_PLAYERS) return null;
+  return next(r, { seats: [...r.seats, { ...who, hero: freeHero(r.seats.map((s) => s.hero), who.hero), ready: false }] });
+}
+
+/** One player changes their mind about their own seat. Nobody gets a hero somebody else already has. */
+export function change(r: Room, id: string, want: Partial<Omit<Seat, 'id'>>): Room {
+  const old = seatOf(r, id);
+  if (!old) return r;
+  const s = { ...old, ...want };
+  if (r.seats.some((o) => o.id !== id && o.hero === s.hero)) s.hero = old.hero;
+  if (s.name === old.name && s.hero === old.hero && s.ready === old.ready) return r;
+  return next(r, { seats: r.seats.map((o) => (o.id === id ? s : o)) });
+}
+
+export const leave = (r: Room, id: string): Room => (seatOf(r, id) ? next(r, { seats: r.seats.filter((s) => s.id !== id) }) : r);
+export const startRun = (r: Room, level: number): Room => next(r, { level, phase: 'run', run: r.run + 1, go: false, seats: r.seats.map((s) => ({ ...s, ready: false })) });
+export const sayGo = (r: Room): Room => next(r, { go: true });
+export const toLobby = (r: Room): Room => next(r, { phase: 'lobby', go: false });
+export const setLevel = (r: Room, level: number): Room => (level === r.level ? r : next(r, { level }));
+
+/** Whoever has been here longest and is still here runs the party. */
+export const hostOf = (r: Room | null, here: (id: string) => boolean): string | null => r?.seats.find((s) => here(s.id))?.id ?? null;
+
+/** Should their version of the room replace mine? */
+export function believe(mine: Room | null, theirs: Room): boolean {
+  if (!mine) return true;
+  if (theirs.run !== mine.run) return theirs.run > mine.run;
+  if (theirs.rev !== mine.rev) return theirs.rev > mine.rev;
+  return JSON.stringify(theirs) < JSON.stringify(mine);
+}
+
+// ------------------------------------------------------------------ checking what arrives
+const num = (n: unknown, lo: number, hi: number): n is number => typeof n === 'number' && Number.isFinite(n) && n >= lo && n <= hi;
+const int = (n: unknown, lo: number, hi: number): n is number => num(n, lo, hi) && Number.isInteger(n);
+export const isId = (s: unknown): s is string => typeof s === 'string' && /^[a-z0-9]{8,40}$/.test(s);
+
+export function readRoom(x: unknown): Room | null {
+  const r = x as Room;
+  if (!r || typeof r !== 'object' || r.v !== 1 || !int(r.rev, 1, 1e9) || !int(r.run, 0, 1e6) || !int(r.level, 1, LEVELS.length)) return null;
+  if ((r.phase !== 'lobby' && r.phase !== 'run') || !Array.isArray(r.seats) || r.seats.length > MAX_PLAYERS) return null;
+  const seats: Seat[] = [];
+  for (const s of r.seats) {
+    if (!s || !isId(s.id) || !isHeroId(s.hero) || seats.some((o) => o.id === s.id)) return null;
+    seats.push({ id: s.id, name: cleanName(s.name), hero: s.hero, ready: s.ready === true });
+  }
+  return { v: 1, rev: r.rev, seats, level: r.level, phase: r.phase, run: r.run, go: r.go === true };
+}
+
+/** What a guest asks for: a seat, or a change to their own. */
+export function readWish(x: unknown): Partial<Omit<Seat, 'id'>> | null {
+  const w = x as Partial<Seat>;
+  if (!w || typeof w !== 'object') return null;
+  return {
+    ...(w.name !== undefined && { name: cleanName(w.name) }),
+    ...(isHeroId(w.hero) && { hero: w.hero }),
+    ...(typeof w.ready === 'boolean' && { ready: w.ready }),
+  };
+}
+
+/** How one player is getting on. Sent again and again, so a lost message never matters. */
+export interface Status {
+  run: number;
+  phase: 'lobby' | 'load' | 'run' | 'done';
+  won: boolean;
+  ms: number;
+  falls: number;
+  coins: number;
+  kills: number;
+  /** how far through the level, 0 to 1 */
+  at: number;
+}
+export const FRESH: Status = { run: 0, phase: 'lobby', won: false, ms: 0, falls: 0, coins: 0, kills: 0, at: 0 };
+
+export function readStatus(x: unknown): Status | null {
+  const s = x as Status;
+  if (!s || typeof s !== 'object' || !['lobby', 'load', 'run', 'done'].includes(s.phase)) return null;
+  if (!int(s.run, 0, 1e6) || !num(s.ms, 0, 1e9) || !int(s.falls, 0, 1e5) || !int(s.coins, 0, 1e6) || !int(s.kills, 0, 1e6) || !num(s.at, 0, 1)) return null;
+  return { run: s.run, phase: s.phase, won: s.won === true, ms: s.ms, falls: s.falls, coins: s.coins, kills: s.kills, at: s.at };
+}
+
+/** First home first, then whoever got furthest, and last anybody who gave up. */
+export function places(list: { id: string; status: Status }[]): string[] {
+  const rank = (s: Status) => (s.phase !== 'done' ? 1 : s.won ? 0 : 2);
+  return [...list].sort((a, b) => rank(a.status) - rank(b.status) || (rank(a.status) === 0 ? a.status.ms - b.status.ms : b.status.at - a.status.at) || (a.id < b.id ? -1 : 1)).map((p) => p.id);
+}
+
+// ------------------------------------------------------------------ where a hero is, many times a second
+export const ANIMS = Object.keys(HERO_ANIMS) as HeroAnim[];
+
+export interface Pos {
+  /** the sender's own clock, in ms */
+  t: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  hero: HeroId;
+  anim: HeroAnim;
+  /** goes up each time an animation starts, so two swings in a row look like two swings */
+  n: number;
+  left: boolean;
+  dead: boolean;
+  /** carried by the Naga: do not draw them */
+  riding: boolean;
+  /** has a menu open */
+  busy: boolean;
+  run: number;
+  at: number;
+}
+
+export const packPos = (p: Pos): number[] => [
+  Math.round(p.t), Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.vx), Math.round(p.vy),
+  HERO_ORDER.indexOf(p.hero), ANIMS.indexOf(p.anim), p.n % 256, (p.left ? 1 : 0) | (p.dead ? 2 : 0) | (p.riding ? 4 : 0) | (p.busy ? 8 : 0), p.run, Math.round(p.at * 1000),
+];
+
+export function readPos(a: unknown): Pos | null {
+  if (!Array.isArray(a) || a.length !== 11) return null;
+  const [t, x, y, vx, vy, h, an, n, f, run, at] = a as unknown[];
+  if (!num(t, 0, 1e13) || !num(x, -2000, 200_000) || !num(y, -20_000, 200_000) || !num(vx, -5000, 5000) || !num(vy, -5000, 5000)) return null;
+  if (!int(h, 0, HERO_ORDER.length - 1) || !int(an, 0, ANIMS.length - 1) || !int(n, 0, 255) || !int(f, 0, 15) || !int(run, 0, 1e6) || !int(at, 0, 1000)) return null;
+  return { t, x, y, vx, vy, hero: HERO_ORDER[h], anim: ANIMS[an], n, left: !!(f & 1), dead: !!(f & 2), riding: !!(f & 4), busy: !!(f & 8), run, at: at / 1000 };
+}
+
+/**
+ * Where a friend is right now. Their messages arrive unevenly, so they are
+ * shown a moment in the past, moving smoothly between two places they really
+ * were. The moment is as short as the connection allows.
+ */
+export class Track {
+  private buf: Pos[] = [];
+  /** the smallest (my clock - theirs) seen lately: the fastest a message has travelled */
+  private offset = Infinity;
+  private offsets: { at: number; d: number }[] = [];
+  private lag = 90;
+  heardAt = -Infinity;
+
+  push(p: Pos, now: number): void {
+    const last = this.buf[this.buf.length - 1];
+    if (last && p.run === last.run && p.t <= last.t && now - this.heardAt < 3000) return; // late, or out of order
+    if (last && (p.run !== last.run || now - this.heardAt > 3000)) this.buf = [];
+    const d = now - p.t;
+    this.offsets.push({ at: now, d });
+    while (this.offsets.length > 1 && now - this.offsets[0].at > 6000) this.offsets.shift();
+    this.offset = Math.min(...this.offsets.map((o) => o.d));
+    // room for the gap between messages, and for how unevenly they arrive
+    const gap = last && p.run === last.run ? Math.min(400, p.t - last.t) : 50;
+    const want = Math.min(500, gap * 1.3 + (d - this.offset) + 15);
+    this.lag += (want - this.lag) * (want > this.lag ? 0.3 : 0.03);
+    this.buf.push(p);
+    if (this.buf.length > 40) this.buf.shift();
+    this.heardAt = now;
+  }
+
+  get last(): Pos | null {
+    return this.buf[this.buf.length - 1] ?? null;
+  }
+
+  at(now: number): Pos | null {
+    const b = this.buf;
+    if (!b.length) return null;
+    const t = now - this.offset - this.lag;
+    let i = b.length - 1;
+    while (i > 0 && b[i].t > t) i--;
+    const a = b[i];
+    const c = b[i + 1];
+    if (!c) {
+      // nothing newer yet: carry on the way they were going, briefly
+      const s = Math.min(0.12, Math.max(0, (t - a.t) / 1000));
+      return a.dead ? a : { ...a, x: a.x + a.vx * s, y: a.y + a.vy * s };
+    }
+    // back at a checkpoint: be there, do not fly there
+    if (Math.abs(c.x - a.x) > 140 || Math.abs(c.y - a.y) > 160) return a;
+    const f = Math.min(1, Math.max(0, (t - a.t) / (c.t - a.t)));
+    return { ...a, x: a.x + (c.x - a.x) * f, y: a.y + (c.y - a.y) * f };
+  }
+}
+
+// ------------------------------------------------------------------ things they do
+export const SHOTS = ['arrow', 'bolt', 'football', 'light', 'aftershock'] as const;
+export type ShotKind = (typeof SHOTS)[number];
+export type Act =
+  | { k: 'shot'; shot: ShotKind; x: number; y: number; vx: number; vy: number }
+  | { k: 'bark'; hero: HeroId; m: number; i: number }
+  | { k: 'shout'; hero: HeroId; m: number; i: number };
+
+export function readAct(x: unknown): Act | null {
+  const a = x as Record<string, unknown>;
+  if (!a || typeof a !== 'object') return null;
+  if (a.k === 'shot') {
+    if (!SHOTS.includes(a.shot as ShotKind) || !num(a.x, -2000, 200_000) || !num(a.y, -20_000, 200_000) || !num(a.vx, -1000, 1000) || !num(a.vy, -1000, 1000)) return null;
+    return { k: 'shot', shot: a.shot as ShotKind, x: a.x, y: a.y, vx: a.vx, vy: a.vy };
+  }
+  if ((a.k === 'bark' || a.k === 'shout') && isHeroId(a.hero) && int(a.i, 0, 30)) {
+    // only ever lines from the game itself: nobody can put words in a hero's mouth
+    if (!int(a.m, 0, (a.k === 'bark' ? MOMENTS : SHOUT_KINDS).length - 1)) return null;
+    if (a.k === 'shout' && !SHOUTS[a.hero][SHOUT_KINDS[a.m]][a.i]) return null;
+    return { k: a.k, hero: a.hero, m: a.m, i: a.i };
+  }
+  return null;
+}

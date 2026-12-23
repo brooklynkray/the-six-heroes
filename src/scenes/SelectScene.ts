@@ -15,7 +15,7 @@ import { withFilm } from './StoryScene';
 import { autoFullscreen } from '../systems/fullscreen';
 
 /** Backdrop colour behind each portrait, from their outfit and homeland. */
-const ACCENT: Record<HeroId, number> = { brooklyn: 0x2f4f8a, floyd: 0x1f6a46, alisha: 0x8a3768, sofia: 0x4e2a7e, michael: 0x7a1622, mimi: 0xa8121e };
+export const ACCENT: Record<HeroId, number> = { brooklyn: 0x2f4f8a, floyd: 0x1f6a46, alisha: 0x8a3768, sofia: 0x4e2a7e, michael: 0x7a1622, mimi: 0xa8121e };
 
 const STAT_COLORS: Record<string, number> = { power: 0xe8344a, speed: 0x4ad6ff, health: 0x5ae07a, range: 0xf4c542 };
 

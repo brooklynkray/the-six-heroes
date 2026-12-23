@@ -7,6 +7,8 @@ import { text } from '../ui/text';
 import { addPanel } from '../art/textures';
 import { audio } from '../audio/Audio';
 import { settings, saveSettings } from '../systems/settings';
+import type { GameScene } from './GameScene';
+import { Party } from '../net/party';
 import { fullscreenAction, fullscreenLabel } from '../systems/fullscreen';
 
 /** Pause menu: resume, volume, fullscreen, restart or quit. */
@@ -23,7 +25,9 @@ export class PauseScene extends Phaser.Scene {
     this.ready = false;
     this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x05040c, 0.6).setOrigin(0);
     this.add.image(VIEW_W / 2, VIEW_H / 2, addPanel(this, 260, 210));
-    text(this, VIEW_W / 2, 92, 'PAUSED', { font: 'gold', scale: 2, align: 'center' });
+    const game = this.scene.get('game') as GameScene;
+    const race = !!game.mates;
+    text(this, VIEW_W / 2, 92, race ? 'STILL RACING!' : 'PAUSED', { font: 'gold', scale: 2, align: 'center' });
     const vol = (k: 'music' | 'sfx', d: -1 | 1) => {
       saveSettings({ [k]: Math.round(Math.min(1, Math.max(0, settings()[k] + d * 0.1)) * 10) / 10 });
       audio.applyVolumes();
@@ -35,8 +39,9 @@ export class PauseScene extends Phaser.Scene {
       { label: () => `SOUND < ${Math.round(settings().sfx * 10)} >`, onAdjust: (d) => vol('sfx', d) },
       { label: () => (settings().muted ? 'UNMUTE' : 'MUTE ALL'), onSelect: () => { audio.toggleMute(); this.menu.refresh(); } },
       { label: () => fullscreenLabel(this), onSelect: () => { fullscreenAction(this); this.time.delayedCall(300, () => this.menu.refresh()); } },
-      { label: 'RESTART LEVEL', onSelect: () => this.restart() },
-      { label: 'QUIT TO TITLE', onSelect: () => this.quit() },
+      ...(race
+        ? [{ label: 'GIVE UP THIS RACE', onSelect: () => { this.resume(); game.giveUp(); } }, { label: 'LEAVE THE PARTY', onSelect: () => { Party.current?.leave(); this.quit(); } }]
+        : [{ label: 'RESTART LEVEL', onSelect: () => this.restart() }, { label: 'QUIT TO TITLE', onSelect: () => this.quit() }]),
     ], { gap: 18 });
     this.controls = new Controls(this);
     // ignore the key press that opened the menu
@@ -45,6 +50,9 @@ export class PauseScene extends Phaser.Scene {
 
   private resume(): void {
     clearVirtualPad();
+    // the press that closed the menu must not reach the hero, or open it again
+    const game = this.scene.get('game') as GameScene;
+    if (game.menuOpen) game.events.once(Phaser.Scenes.Events.POST_UPDATE, () => (game.menuOpen = false));
     this.scene.stop();
     this.scene.resume('game');
   }

@@ -16,8 +16,11 @@ import { LevelSelectScene } from './scenes/LevelSelectScene';
 import { ComicScene } from './scenes/ComicScene';
 import { MovieScene } from './scenes/MovieScene';
 import { ShopScene } from './scenes/ShopScene';
+import { PartyScene } from './scenes/PartyScene';
+import { PartyResultScene } from './scenes/PartyResultScene';
 import { StoryScene } from './scenes/StoryScene';
 import { audio } from './audio/Audio';
+import { Party } from './net/party';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -37,7 +40,7 @@ const game = new Phaser.Game({
     default: 'arcade',
     arcade: { gravity: { x: 0, y: PHYSICS.gravity }, tileBias: 20, debug: new URLSearchParams(location.search).has('debug') },
   },
-  scene: [BootScene, MovieScene, TitleScene, SelectScene, LevelSelectScene, ShopScene, StoryScene, GameScene, HudScene, ComicScene, PauseScene, EndingScene, ResultScene],
+  scene: [BootScene, MovieScene, TitleScene, SelectScene, LevelSelectScene, ShopScene, StoryScene, GameScene, HudScene, ComicScene, PauseScene, EndingScene, ResultScene, PartyScene, PartyResultScene],
 });
 
 // Sound starts on the first tap, click or key press (browsers require one).
@@ -63,4 +66,5 @@ window.visualViewport?.addEventListener('resize', remeasure);
 
 // Exposed for automated checks in a headless browser.
 (window as unknown as { __game: Phaser.Game; __audio: typeof audio }).__game = game;
+(window as unknown as { __party: () => Party | null }).__party = () => Party.current;
 (window as unknown as { __audio: typeof audio }).__audio = audio;

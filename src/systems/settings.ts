@@ -22,6 +22,8 @@ export interface Settings {
   /** coins brought home and not yet spent, and what they have bought (see upgrades.ts) */
   purse: number;
   upgrades: string[];
+  /** what friends see over your hero; missing until you have been asked */
+  friendName?: string;
 }
 
 /** Every upgrade there is (kept here so this file needs nothing from upgrades.ts; a test keeps the two in step). */
@@ -91,6 +93,7 @@ export function parseSettings(raw: string | null): Settings {
     solo: byLevel(o.solo, (x) => (Array.isArray(x) ? [...new Set(x.filter(isHeroId))] : null)),
     purse: Math.floor(nonNeg(o.purse, 0)),
     upgrades: Array.isArray(o.upgrades) ? [...new Set(o.upgrades.filter((x): x is string => typeof x === 'string' && KNOWN.has(x)))] : [],
+    ...(typeof o.friendName === 'string' && { friendName: o.friendName.slice(0, 12) }),
   };
 }
 

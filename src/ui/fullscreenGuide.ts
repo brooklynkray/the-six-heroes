@@ -68,10 +68,12 @@ const CSS = `
 .fh-btn { font: inherit; font-size: 16px; padding: 12px 18px; min-height: 48px; border: 3px solid #120c18; cursor: pointer;
   background: #f4c542; color: #141633; box-shadow: inset 0 -4px 0 #c08a1e; }
 .fh-btn.secondary { background: #2b2f5c; color: #e8eefc; box-shadow: inset 0 -4px 0 #1b1d3a; }
+.fh-input { font: inherit; font-size: 22px; letter-spacing: 2px; text-align: center; width: 100%; max-width: 360px; box-sizing: border-box; padding: 10px 12px;
+  border: 3px solid #f4c542; background: #0b0d26; color: #fff; text-transform: uppercase; -webkit-user-select: text; user-select: text; outline: none; }
 .fh-small { font-size: 12px; color: #8fa2cc; margin-top: 10px; }
 `;
 
-function ensureCss(): void {
+export function ensureCss(): void {
   if (document.getElementById('fh-guide-css')) return;
   const s = document.createElement('style');
   s.id = 'fh-guide-css';
@@ -88,6 +90,12 @@ function close(kind: GuideKind): void {
   const w = closedWaiters;
   closedWaiters = [];
   w.forEach((f) => f());
+}
+
+/** The address of the game, and of the party if this is an invitation to one. */
+function shareable(): string {
+  const code = new URLSearchParams(location.search).get('join');
+  return location.href.split(/[?#]/)[0] + (code ? `?join=${encodeURIComponent(code)}` : '');
 }
 
 function button(label: string, secondary: boolean, onClick: () => void): HTMLButtonElement {
@@ -126,7 +134,7 @@ export function showGuide(kind: GuideKind): void {
     const url = openInBrowserUrl(location.href, ua(), navigator.maxTouchPoints);
     if (url) buttons.appendChild(button(`OPEN IN ${browser.toUpperCase()}`, false, () => (location.href = url)));
     const copy = button('COPY LINK', true, () => {
-      void navigator.clipboard?.writeText(location.href.split('?')[0]).then(
+      void navigator.clipboard?.writeText(shareable()).then(
         () => (copy.textContent = 'LINK COPIED!'),
         () => (copy.textContent = 'COPY FAILED'),
       );

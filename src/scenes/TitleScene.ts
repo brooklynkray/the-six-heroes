@@ -16,6 +16,7 @@ import { addPanel } from '../art/textures';
 import { toggleFullscreen, fullscreenLabel, fullscreenAction, autoFullscreen, fullscreenTip } from '../systems/fullscreen';
 import { guideNeeded, guideOpen, showGuide, whenGuideClosed } from '../ui/fullscreenGuide';
 import { loadRun } from '../systems/runSave';
+import { Party } from '../net/party';
 import { openSupport } from '../systems/support';
 
 /** Couples stand together (Floyd & Alisha, Brooklyn & Sofia), Mimi beside her dad. */
@@ -51,6 +52,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create(): void {
+    Party.current?.leave();
     this.heroes = [];
     this.menu = null;
     this.help = null;
@@ -273,17 +275,18 @@ export class TitleScene extends Phaser.Scene {
     this.phase = 'menu';
     if (!animate) audio.playMusic('title');
     const run = loadRun();
-    const back = this.add.rectangle(VIEW_W / 2, 176, 214, 106, 0x0b0d26, 0.62).setStrokeStyle(1, 0xf4c542, 0.7).setDepth(28);
+    const back = this.add.rectangle(VIEW_W / 2, 177, 214, 108, 0x0b0d26, 0.62).setStrokeStyle(1, 0xf4c542, 0.7).setDepth(28);
     this.menu = new Menu(this, VIEW_W / 2, 132, [
       ...(run ? [{ label: `CONTINUE LEVEL ${run.level}`, onSelect: () => this.go('game', { resume: run }) }] : []),
       { label: 'START ADVENTURE', onSelect: () => this.go('select') },
+      { label: 'PLAY WITH FRIENDS', onSelect: () => this.go('party') },
       { label: 'REPLAY THE MOVIE', onSelect: () => { TitleScene.introPlayed = false; this.go('movie'); } },
       { label: 'HOW TO PLAY', onSelect: () => this.showHelp() },
       { label: () => `MUSIC  < ${Math.round(settings().music * 10)} >`, onAdjust: (d) => this.adjust('music', d) },
       { label: () => `SOUND  < ${Math.round(settings().sfx * 10)} >`, onAdjust: (d) => this.adjust('sfx', d) },
       { label: () => fullscreenLabel(this), onSelect: () => { fullscreenAction(this); this.time.delayedCall(300, () => this.menu?.refresh()); } },
       { label: 'BUY ME A COFFEE', onSelect: () => this.support() },
-    ], { gap: run ? 12 : 14, depth: 29 });
+    ], { gap: run ? 11 : 12.5, depth: 29 });
     this.menu.enabled = false;
     this.time.delayedCall(250, () => this.menu && (this.menu.enabled = true));
     if (animate) {

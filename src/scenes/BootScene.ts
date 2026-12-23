@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { registerAllArt } from '../art/textures';
+import { codeFrom } from '../net/wire';
 import type { FilmPart } from './StoryScene';
 import { VIEW_W, VIEW_H } from '../config';
 
@@ -23,6 +24,8 @@ export class BootScene extends Phaser.Scene {
       // ?scene=select / ?play=michael / ?play=sofia&level=2 make testing quick
       const play = params.get('play');
       if (play) this.scene.start('game', { hero: play, level: Number(params.get('level') ?? 1) });
+      // ?join=abc234 is an invitation from a friend
+      else if (codeFrom(params.get('join') ?? '') || params.get('scene') === 'party') this.scene.start('party');
       else if (params.get('film')) {
         // ?film=2-intro plays one story film
         const [level, part] = params.get('film')!.split('-');
