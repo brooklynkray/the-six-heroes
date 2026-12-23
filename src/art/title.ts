@@ -5,14 +5,14 @@
 import { Pix, CLEAR, rng, type Color } from './pix';
 import { drawText, textWidth } from './font';
 
-function silhouette(src: Pix, c: Color): Pix {
+export function silhouette(src: Pix, c: Color): Pix {
   const out = new Pix(src.w, src.h);
   for (let y = 0; y < src.h; y++) for (let x = 0; x < src.w; x++) if (src.get(x, y) !== CLEAR) out.set(x, y, c);
   return out;
 }
 
 /** Bevelled gold letters with snow on top, a dark outline and a deep shadow. */
-function goldWords(text: string, scale: number, seed: number): Pix {
+export function goldWords(text: string, scale: number, seed: number): Pix {
   const pad = 6;
   const bold = Math.max(1, Math.round(scale * 0.4));
   const w = textWidth(text, scale) + pad * 2 + bold;

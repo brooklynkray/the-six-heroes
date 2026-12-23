@@ -1,40 +1,47 @@
-# The Six Heroes
+<h1 align="center">The Six Heroes</h1>
+
+<p align="center"><b>Four worlds. Four very angry bosses. One curry, going cold.</b></p>
 
 <p align="center">
-  <a href="https://brooklynkray.github.io/the-six-heroes/"><img src="https://img.shields.io/badge/%E2%96%B6-play%20in%20your%20browser-2ea44f" alt="play in your browser"></a>
-  <a href="https://buymeacoffee.com/brooklynkrm"><img src="https://img.shields.io/badge/%E2%98%95-buy%20me%20a%20coffee-ffdd00" alt="buy me a coffee"></a>
+  <a href="https://brooklynkray.github.io/the-six-heroes/"><img src="docs/clips/gameplay.webp" alt="The game being played: outrunning an avalanche, Mount Fuji, all four bosses, a wall-jump climb and a swim through a sunken galleon" width="100%"></a>
 </p>
 
-A medieval fantasy pixel-art platformer starring six heroes: five friends and Mimi, the youngest hero, who helped make the game.
-The **Hollow King** has stolen the five Dawn Stones that keep every world warm. Swap between all six heroes as you fight
-through **The Frozen Kingdom**, **The Star Citadel** (a castle floating in space), **Mount Fuji** and **The Sunken Isle** to win them back.
+<h3 align="center"><a href="https://brooklynkray.github.io/the-six-heroes/">▶ Play it now, free, in your browser</a></h3>
 
-**▶ Play it in your browser:** https://brooklynkray.github.io/the-six-heroes/
-
-<p align="center"><sub>Free to play, no sign-up, works on phones, tablets and computers ·
+<p align="center"><sub>Phone, tablet or computer · keyboard, touch or controller · no sign-up ·
   <a href="https://buymeacoffee.com/brooklynkrm">support the project ☕</a></sub></p>
 
-![Title screen](docs/screenshots/title.png)
+The **Hollow King** has stolen the five Dawn Stones that keep every world warm, and put the sun out in the middle of dinner.
+Six heroes, five friends and Mimi, the youngest, who helped make the game, are going to get it back.
 
-| Choose your hero | Level 1: outrun the avalanche |
+There isn't a single image or sound file in here. **Every pixel, every note and every explosion is made by code.**
+
+<p align="center"><img src="docs/clips/heroes.png" alt="The six heroes: Brooklyn, Floyd, Alisha, Sofia, Michael and Mimi" width="100%"></p>
+
+## The worlds
+
+| **1. The Frozen Kingdom** | **2. The Star Citadel** |
 |---|---|
-| ![Select](docs/screenshots/select.png) | ![Floyd running from an avalanche](docs/screenshots/level1-avalanche.png) |
-| **Level 2: The Star Citadel** | **Choose your quest** |
-| ![The Star Citadel](docs/screenshots/level2-sky-bridges.png) | ![Level select](docs/screenshots/level-select.png) |
-| **The Frozen Village** | **Grimfrost, rolled into a snowball** |
-| ![The snowed-in village](docs/screenshots/level1-village.png) | ![Grimfrost rolling as a giant snowball](docs/screenshots/level1-grimfrost.png) |
-| **All six heroes strike together** | **The Hollow King** |
-| ![Team strike](docs/screenshots/team-strike.png) | ![Story film](docs/screenshots/story-king.png) |
-| **Every boss makes an entrance** | **Level 3: Mount Fuji** |
-| ![Boss entrance](docs/screenshots/boss-entrance.png) | ![Mount Fuji](docs/screenshots/level3-fuji.png) |
-| **Level 4: The Sunken Isle** | **Captain Dredge's ghost ship** |
-| ![Swimming through the wrecked galleon](docs/screenshots/level4-galleon.png) | ![Captain Dredge and his ghost ship](docs/screenshots/level4-dredge.png) |
-| **An opening movie, and films between the levels** | **Supper round the fire** |
-| ![Who stole the morning](docs/screenshots/movie-king.png) | ![Supper](docs/screenshots/film-supper.png) |
-| **Every boss gets a comic page** | **He does not fit in his panel** |
-| ![The deal he made](docs/screenshots/comic-deal.png) | ![Vorlax bursts out of the page](docs/screenshots/comic-vorlax.png) |
-| **Spend your coins at Michael's rum shop** | **Mind the weather** |
-| ![Buying new moves at the rum shop](docs/screenshots/rum-shop.png) | ![Lightning striking the beach](docs/screenshots/level4-lightning.png) |
+| ![Outrunning an avalanche](docs/clips/frozen.webp) | ![A castle floating in space](docs/clips/stars.webp) |
+| **3. Mount Fuji** | **4. The Sunken Isle** |
+| ![Climbing Mount Fuji under pink blossom](docs/clips/fuji.webp) | ![Swimming through a wrecked galleon](docs/clips/isle.webp) |
+
+## The bosses
+
+| **Grimfrost, the Frost Troll King** | **Vorlax, the Star Devourer** |
+|---|---|
+| ![Grimfrost rolling as a giant snowball](docs/clips/grimfrost.webp) | ![Vorlax in his bubble](docs/clips/vorlax.webp) |
+| **Kagemaru, the Oni Shogun** | **Captain Dredge, the Drowned** |
+| ![Kagemaru on top of Mount Fuji](docs/clips/kagemaru.webp) | ![Captain Dredge and his ghost ship](docs/clips/dredge.webp) |
+
+## It thinks it's a film
+
+An opening movie, films between the levels, and a comic page for every boss. They play every time, and you can always skip them.
+
+| | |
+|---|---|
+| ![The Hollow King by lightning](docs/screenshots/movie-king.png) | ![Vorlax bursts out of the page](docs/screenshots/comic-vorlax.png) |
+| ![Supper round the fire](docs/screenshots/film-supper.png) | ![Buying new moves at Michael's rum shop](docs/screenshots/rum-shop.png) |
 
 ## Six heroes, one team
 
