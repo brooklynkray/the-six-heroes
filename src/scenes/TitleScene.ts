@@ -277,7 +277,7 @@ export class TitleScene extends Phaser.Scene {
     this.menu = new Menu(this, VIEW_W / 2, 132, [
       ...(run ? [{ label: `CONTINUE LEVEL ${run.level}`, onSelect: () => this.go('game', { resume: run }) }] : []),
       { label: 'START ADVENTURE', onSelect: () => this.go('select') },
-      { label: 'WATCH THE MOVIE', onSelect: () => { TitleScene.introPlayed = false; this.go('movie'); } },
+      { label: 'REPLAY THE MOVIE', onSelect: () => { TitleScene.introPlayed = false; this.go('movie'); } },
       { label: 'HOW TO PLAY', onSelect: () => this.showHelp() },
       { label: () => `MUSIC  < ${Math.round(settings().music * 10)} >`, onAdjust: (d) => this.adjust('music', d) },
       { label: () => `SOUND  < ${Math.round(settings().sfx * 10)} >`, onAdjust: (d) => this.adjust('sfx', d) },

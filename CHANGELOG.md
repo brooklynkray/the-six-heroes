@@ -6,6 +6,12 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.17.1] - 2026-12-23: Straight Into the Film
+
+- The opening movie now starts by itself as soon as the game opens, instead of waiting behind a PRESS ANY BUTTON screen.
+- Browsers keep a page silent until you touch it, so a small prompt asks for one press to turn the sound on. That press does not skip anything.
+- On the title menu, WATCH THE MOVIE is now REPLAY THE MOVIE.
+
 ## [1.17.0] - 2026-12-23: Big Entrances
 
 ### Every boss gets a comic page
