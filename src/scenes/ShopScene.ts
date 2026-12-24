@@ -13,6 +13,7 @@ import { settings } from '../systems/settings';
 import { HEROES, HERO_ORDER, type HeroId } from '../characters/definitions';
 import { UPGRADES, buy, canBuy, needs, upgrade, type Upgrade } from '../systems/upgrades';
 import { LEVELS } from '../levels';
+import { Party } from '../net/party';
 
 const FLOOR = 300;
 const LEFT = 224;
@@ -39,12 +40,15 @@ export class ShopScene extends Phaser.Scene {
   private speech!: Phaser.GameObjects.BitmapText;
   private customer!: Phaser.GameObjects.Sprite;
   private leaving = false;
+  /** where the party is waiting, when you have only popped in */
+  private party: 'party' | 'party-result' | null = null;
 
   constructor() {
     super('shop');
   }
 
-  init(data: { hero?: HeroId }): void {
+  init(data: { hero?: HeroId; back?: 'party' | 'party-result' }): void {
+    this.party = data.back ?? null;
     this.hero = data.hero ?? settings().lastHero;
   }
 
@@ -160,11 +164,19 @@ export class ShopScene extends Phaser.Scene {
     this.leaving = true;
     audio.sfx('menuMove');
     this.cameras.main.fadeOut(250);
-    this.time.delayedCall(270, () => (settings().unlocked >= 2 ? this.scene.start('levels', { hero: this.hero }) : this.scene.start('select')));
+    this.time.delayedCall(270, () => (this.party ? this.scene.start(this.party) : settings().unlocked >= 2 ? this.scene.start('levels', { hero: this.hero }) : this.scene.start('select')));
+  }
+
+  /** The party does not wait at the bar: once the next level is on, or they have moved on, so do you. */
+  private get calledAway(): boolean {
+    if (!this.party) return false;
+    const p = Party.current;
+    return !p?.room || !p.seated || (this.party === 'party' ? p.room.phase === 'run' : p.room.phase === 'lobby' || p.room.run !== p.status.run);
   }
 
   update(): void {
     this.controls.update();
+    if (this.calledAway) return this.leave();
     const c = this.controls;
     if (c.pressed('up')) this.choose(this.row - 1, this.col);
     if (c.pressed('down')) this.choose(this.row + 1, this.col);

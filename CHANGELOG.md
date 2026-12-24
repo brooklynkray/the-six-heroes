@@ -6,6 +6,21 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.20.0] - 2026-12-24: The Whole Story, Together
+
+Playing together is now the full game, just with friends in it. The first version left out the story, the boss pages and the shop.
+
+### Together
+- **The story films play for everybody**, before and after every level, with the ending and the credits after the last one. Watch at your own pace or skip: the level waits until everyone is ready.
+- **Every boss gets his comic page**, on every screen, with your own hero giving him some lip. Then he makes his entrance for all of you at the same moment.
+- **Michael's rum shop** is open from the party lobby and from the results screen. Your seat is kept while you shop.
+- **One TEAM bar between you**: whatever any of you does fills it. When it is full, anybody can call the six-hero strike, and everybody sees it and feels it.
+- Levels beaten together now count: you keep the stars, and the next level opens in your own adventure.
+- A secret room one of you finds counts for all of you.
+
+### Race
+- Still straight into the action: no films and no comic pages while the clock is running. The shop is open before and after.
+
 ## [1.19.0] - 2026-12-24: Play With Friends
 
 The Six Heroes is now a multiplayer game, wherever in the world you are.

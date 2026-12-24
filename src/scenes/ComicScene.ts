@@ -2,7 +2,7 @@
  * A boss turns up, and a comic page slams down on top of the game: five
  * panels, one after another, the last one too small for him. Any button
  * turns to the next panel, SKIP or BACK gets on with the fight. The game is
- * paused underneath. The words are in story/comics.ts.
+ * paused underneath, unless friends are in it. The words are in story/comics.ts.
  */
 import Phaser from 'phaser';
 import { VIEW_W, VIEW_H } from '../config';
@@ -19,6 +19,8 @@ import { text, wrap } from '../ui/text';
 export interface ComicData {
   level: number;
   hero: HeroId;
+  /** called once the page is gone, when the game underneath was never paused */
+  done?: () => void;
 }
 
 type Poly = [number, number][];
@@ -43,6 +45,7 @@ export class ComicScene extends Phaser.Scene {
   private level = 1;
   private hero: HeroId = 'brooklyn';
   private words!: BossComic;
+  private done?: () => void;
   private controls!: Controls;
   private panels: Panel[] = [];
   private at = -1;
@@ -60,6 +63,7 @@ export class ComicScene extends Phaser.Scene {
   init(data: ComicData): void {
     this.level = data.level;
     this.hero = data.hero;
+    this.done = data.done;
     this.words = comicFor(data.level)!;
     this.at = -1;
     this.nextAt = Infinity;
@@ -158,7 +162,8 @@ export class ComicScene extends Phaser.Scene {
     this.tweens.killTweensOf(cam);
     this.tweens.add({ targets: cam, y: -VIEW_H - 40, rotation: 0.12, duration: 300, ease: 'Quad.easeIn', onComplete: () => {
       this.scene.stop();
-      this.scene.resume('game');
+      if (this.done) this.done();
+      else this.scene.resume('game');
     } });
   }
 

@@ -140,7 +140,7 @@ export function readWish(x: unknown): Partial<Omit<Seat, 'id'>> | null {
 /** How one player is getting on. Sent again and again, so a lost message never matters. */
 export interface Status {
   run: number;
-  phase: 'lobby' | 'load' | 'run' | 'done';
+  phase: 'lobby' | 'film' | 'load' | 'run' | 'done';
   won: boolean;
   ms: number;
   falls: number;
@@ -155,7 +155,7 @@ export const FRESH: Status = { run: 0, phase: 'lobby', won: false, ms: 0, falls:
 
 export function readStatus(x: unknown): Status | null {
   const s = x as Status;
-  if (!s || typeof s !== 'object' || !['lobby', 'load', 'run', 'done'].includes(s.phase)) return null;
+  if (!s || typeof s !== 'object' || !['lobby', 'film', 'load', 'run', 'done'].includes(s.phase)) return null;
   if (!int(s.run, 0, 1e6) || !num(s.ms, 0, 1e9) || !int(s.falls, 0, 1e5) || !int(s.coins, 0, 1e6) || !int(s.kills, 0, 1e6) || !int(s.saves, 0, 1e5) || !num(s.at, 0, 1)) return null;
   return { run: s.run, phase: s.phase, won: s.won === true, ms: s.ms, falls: s.falls, coins: s.coins, kills: s.kills, saves: s.saves, at: s.at };
 }
@@ -287,7 +287,8 @@ export type Act =
   | { k: 'hurt'; to: string; dmg: number; x: number; hard: boolean }
   /** back on your feet */
   | { k: 'save'; to: string }
-  | { k: 'boss' }
+  /** the boss fight: 0 reading his comic page, 1 finished reading, 2 fighting */
+  | { k: 'boss'; at: 0 | 1 | 2 }
   /** something a boss has called up: a crystal, a skeleton, a shark */
   | { k: 'minion'; id: number; what: Minion; x: number; y: number }
   /** the hero here has touched what the boss dropped */
@@ -297,6 +298,10 @@ export type Act =
   /** the Naga has been called: when, and how many times that makes */
   | { k: 'ride'; at: number; n: number }
   | { k: 'exit' }
+  /** something for the TEAM gauge everybody shares */
+  | { k: 'gauge'; n: number }
+  /** the six-hero strike, and the middle of the screen it was called on */
+  | { k: 'strike'; x: number; y: number }
   /** something an enemy did to the world, to be done here too */
   | { k: 'do'; f: Deed; a: number[]; s: string }
   | { k: 'bark'; hero: HeroId; m: number; i: number }
@@ -325,7 +330,8 @@ function readTeamAct(a: Record<string, unknown>): Act | null {
     case 'save':
       return isId(a.to) ? { k: 'save', to: a.to } : null;
     case 'boss':
-      return { k: 'boss' };
+      // (nobody who leaves it out has a page to read)
+      return { k: 'boss', at: a.at === 0 || a.at === 1 ? a.at : 2 };
     case 'minion':
       return int(a.id, FIRST_MINION, FIRST_RIVER - 1) && MINIONS.includes(a.what as Minion) && num(a.x, -2000, 200_000) && num(a.y, -20_000, 200_000) ? { k: 'minion', id: a.id, what: a.what as Minion, x: a.x, y: a.y } : null;
     case 'touch':
@@ -336,6 +342,10 @@ function readTeamAct(a: Record<string, unknown>): Act | null {
       return num(a.at, 0, 1e13) && int(a.n, 1, 1e6) ? { k: 'ride', at: a.at, n: a.n } : null;
     case 'exit':
       return { k: 'exit' };
+    case 'gauge':
+      return int(a.n, 1, 100) ? { k: 'gauge', n: a.n } : null;
+    case 'strike':
+      return num(a.x, -2000, 200_000) && num(a.y, -20_000, 200_000) ? { k: 'strike', x: a.x, y: a.y } : null;
     case 'do': {
       if (typeof a.f !== 'string' || !Object.hasOwn(DEEDS, a.f) || !Array.isArray(a.a) || typeof a.s !== 'string' || !/^[a-zA-Z0-9-]{0,24}$/.test(a.s)) return null;
       const f = a.f as Deed;

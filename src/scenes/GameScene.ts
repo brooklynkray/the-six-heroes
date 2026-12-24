@@ -43,8 +43,10 @@ import { storyFor } from '../story/story';
 import { withFilm } from './StoryScene';
 import { speechBubble } from '../ui/bubble';
 import { Mates } from '../systems/Mates';
-import { bossHearts } from '../systems/Coop';
+import { bossHearts, SECRET_ROOM, type Coop } from '../systems/Coop';
 import { Party } from '../net/party';
+import { settings, saveSettings } from '../systems/settings';
+import { starsFor } from '../systems/stars';
 import type { Minion } from '../net/wire';
 import { moverAt } from '../systems/mover';
 
@@ -250,6 +252,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private introStarted = 0;
   /** the comic page is up: nothing moves until he has made his entrance */
   private bossAwaited = false;
+  /** with friends the game is not paused under the page: it is about to open, or it is open */
+  private comic: 'due' | 'open' | null = null;
   private floorGone = false;
   private slowUntil = 0;
   private bossTipped = false;
@@ -355,6 +359,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.taken = new Set();
     this.introUntil = this.introStarted = this.slowUntil = 0;
     this.bossAwaited = this.floorGone = false;
+    this.comic = null;
     this.bossTipped = false;
     this.visited = new Set();
   }
@@ -428,7 +433,10 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.events.on(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scene.stop('hud');
       this.mates?.destroy();
-      if (this.mates) this.scene.stop('pause');
+      if (this.mates) {
+        this.scene.stop('pause');
+        this.scene.stop('comic');
+      }
       clearVirtualPad();
       // the animation clock is shared by every scene, so never leave it in slow motion
       this.anims.globalTimeScale = 1;
@@ -550,7 +558,16 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.bark('swap');
   }
 
+  /** With friends there is one TEAM gauge between you: whatever anybody does fills it for all. */
   private addGauge(n: number): void {
+    const co = this.mates?.coop;
+    // (whoever really did it has told everybody already)
+    if (co?.echo) return;
+    if (co) this.mates!.act({ k: 'gauge', n });
+    this.fillUp(n);
+  }
+
+  fillUp(n: number): void {
     const before = this.gauge;
     this.gauge = fillGauge(before, n);
     if (before < GAUGE_MAX && this.gauge >= GAUGE_MAX) {
@@ -630,12 +647,24 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     }
   }
 
-  /** The TEAM gauge is full: time stops and all six heroes tear across the screen. */
-  private teamStrike(): void {
+  /**
+   * The TEAM gauge is full: time stops and all six heroes tear across the
+   * screen. `from`: a friend called it, so it happens on this screen too.
+   */
+  teamStrike(from: { x: number; y: number; name: string } | null = null): void {
     const now = this.time.now;
-    if (this.gauge < GAUGE_MAX || !this.player.alive || !this.player.canTag) return;
-    this.gauge = 0;
-    this.bark('team');
+    if (from) {
+      this.gauge = 0;
+      if (this.menuOpen || this.mates?.holding || this.ride?.riding || this.introUntil || this.bossAwaited || this.levelDone || now < this.strikeUntil) return;
+    } else {
+      if (this.gauge < GAUGE_MAX || !this.player.alive || !this.player.canTag) return;
+      this.gauge = 0;
+      this.bark('team');
+      if (this.mates?.coop) {
+        const v = this.cameras.main.worldView;
+        this.mates.act({ k: 'strike', x: Math.round(v.centerX), y: Math.round(v.centerY) });
+      }
+    }
     this.strikeUntil = now + STRIKE_MS;
     this.player.invulnUntil = this.strikeUntil + 900;
     this.physics.world.pause();
@@ -669,10 +698,13 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       this.cameras.main.startFollow(this.player, true, 0.12, 0.12, this.cameras.main.followOffset.x, this.lookY);
       this.physics.world.resume();
       this.cameras.main.flash(260, 255, 240, 200);
+      if (from) this.toast(`${from.name} CALLED THE TEAM!`, true);
       this.shake(0.02, 450);
       this.sfx('smash');
       for (const e of this.onScreen()) {
         const boss = e instanceof Boss;
+        // whatever was on their screen as well has had it from them
+        if (from && Math.abs(e.body.center.x - from.x) <= VIEW_W / 2 && Math.abs(e.body.center.y - from.y) <= VIEW_H / 2) continue;
         this.strike(e, boss ? STRIKE_BOSS_DAMAGE : STRIKE_DAMAGE, e.x >= this.player.x ? 1 : -1, 260, `team${now}`, null);
         this.fx(this.theme.boss.burst, e.x, e.y - 20);
       }
@@ -1773,6 +1805,11 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       return;
     }
     if (own) this.bark('kill');
+    // a friend's game ran it, so the blow could not know it was the last one
+    if (own && co?.echo) {
+      this.mates!.act({ k: 'gauge', n: GAUGE_GAIN.kill - GAUGE_GAIN.hit });
+      this.fillUp(GAUGE_GAIN.kill - GAUGE_GAIN.hit);
+    }
     // enemies sometimes drop a heart (skeletons more often), otherwise a coin;
     // the more hurt you are, the more likely a heart
     const hurt = 1 - this.player.health / this.player.maxHealth;
@@ -1908,7 +1945,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   }
 
   fillTeam(): void {
-    this.addGauge(GAUGE_MAX);
+    this.fillUp(GAUGE_MAX);
   }
 
   addScore(n: number): void {
@@ -2697,6 +2734,11 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.respawn = { x: arenaLeft + 3 * TILE, y: floor };
     this.bossAwaited = true;
     this.player.invulnUntil = Infinity;
+    if (co && !co.fightOn) {
+      // everybody gets the page, and the fight waits until all of them have read it
+      this.comic = 'due';
+      return;
+    }
     if (this.mates) {
       // nobody stops to read a comic in the middle of a race
       this.time.delayedCall(1, () => this.bossEntrance());
@@ -2709,8 +2751,24 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.scene.pause();
   }
 
+  /** Playing together: his page, then a moment for whoever reads slowest. The world goes on underneath. */
+  private bossPage(co: Coop): void {
+    if (!this.bossAwaited || this.levelDone) return;
+    // never on top of a menu; and if the others are fighting by the time it closes, straight in
+    if (this.comic === 'due' && co.fightOn) {
+      this.comic = null;
+      co.turnPage(1);
+    } else if (this.comic === 'due' && !this.menuOpen) {
+      this.comic = 'open';
+      clearVirtualPad();
+      this.scene.launch('comic', { level: this.levelNo, hero: this.heroId, done: () => { this.comic = null; co.turnPage(1); } });
+    }
+    if (!this.comic && co.bossReady) this.bossEntrance();
+  }
+
   private bossEntrance(): void {
     if (!this.boss || this.levelDone) return;
+    this.mates?.coop?.turnPage(2);
     this.bossAwaited = false;
     audio.playMusic(this.theme.music.boss);
     // his entrance: the camera closes in on him while his name goes up
@@ -2749,16 +2807,36 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.finish(false);
   }
 
+  /** Beaten together counts like beaten alone: the stars, and the next level. Records stay for playing alone. */
+  private keepProgress(): number {
+    const n = this.levelNo;
+    const s = settings();
+    const earned = starsFor({ secrets: this.secretsFound.size, secretsTotal: this.secretsTotal, deaths: this.deaths });
+    saveSettings({
+      stars: { ...s.stars, [n]: (s.stars[n] ?? 0) | earned },
+      // (jumping ahead with a friend does not open everything in between)
+      unlocked: n === s.unlocked && n < LEVELS.length ? n + 1 : s.unlocked,
+    });
+    return earned;
+  }
+
   private finish(won: boolean): void {
     if (this.levelDone) return;
     this.levelDone = true;
     this.bankCoins();
     if (this.mates) {
       this.mates.done(won);
+      const stars = won && this.mates.coop ? this.keepProgress() : 0;
       audio.playMusic(null);
       this.physics.world.pause();
       this.cameras.main.fadeOut(600, 0, 0, 0);
-      this.time.delayedCall(620, () => this.scene.start('party-result'));
+      this.time.delayedCall(620, () => {
+        const result = { scene: 'party-result', data: { stars } };
+        // the end of the story, and after the last level the credits, as when you play alone
+        const next = this.levelNo >= LEVELS.length ? { scene: 'ending', data: { next: result } } : result;
+        if (won && this.mates?.coop) withFilm(this, { level: this.levelNo, part: 'outro', next });
+        else this.scene.start(result.scene, result.data);
+      });
       return;
     }
     if (won) clearRun();
@@ -2813,7 +2891,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     }
     if (!this.levelDone) this.elapsed += dt;
     const waiting = this.menuOpen || !!this.mates?.holding;
-    if (waiting) this.player.invulnUntil = Math.max(this.player.invulnUntil, this.time.now + 120);
+    if (waiting || this.bossAwaited) this.player.invulnUntil = Math.max(this.player.invulnUntil, this.time.now + 120);
 
     // the six-hero strike holds the whole world still
     if (this.time.now < this.strikeUntil) return;
@@ -2823,11 +2901,14 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     if (this.introUntil > 0) {
       const skip = this.time.now > this.introStarted + 500 && (this.controls.pressed('attack') || this.controls.pressed('confirm') || this.controls.pressed('jump'));
       if (skip || this.time.now > this.introUntil) this.endBossIntro();
-    } else if (!this.levelDone && !this.ride?.riding && !waiting) this.teamControls();
+    } else if (!this.levelDone && !this.ride?.riding && !waiting && !this.bossAwaited) this.teamControls();
     p.update(intro || waiting ? NO_INPUT : this.controls, dt);
     if (intro || waiting) p.setAlpha(1);
     // (a copy: some of them leave while we are looking)
-    if (this.mates?.coop) this.mates.coop.update(dt);
+    if (this.mates?.coop) {
+      this.mates.coop.update(dt);
+      this.bossPage(this.mates.coop);
+    }
     else for (const o of [...this.enemies.getChildren()]) {
       const e = o as Enemy;
       e.update(dt);
@@ -2884,10 +2965,12 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
 
   /** Swap straight to a hero by their place in the line-up (number keys, or tapping their face). */
   pickHero(i: number): void {
-    if (HERO_ORDER[i] && !this.menuOpen && !this.mates?.holding && !this.ride?.riding && !this.introUntil && !this.levelDone && this.time.now >= this.strikeUntil) this.tagTo(HERO_ORDER[i]);
+    if (HERO_ORDER[i] && !this.menuOpen && !this.mates?.holding && !this.ride?.riding && !this.introUntil && !this.bossAwaited && !this.levelDone && this.time.now >= this.strikeUntil) this.tagTo(HERO_ORDER[i]);
   }
 
   openPause(): void {
+    // the page has its own SKIP, on the same key
+    if (this.comic === 'open') return;
     audio.sfx('pause');
     clearVirtualPad();
     if (this.mates) this.menuOpen = true;
@@ -2946,11 +3029,18 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     const want = inside ? 0.3 : 1;
     this.fakeLayer.alpha = Phaser.Math.Linear(this.fakeLayer.alpha, want, 0.2);
     if (inside && !this.secretsFound.has('wall')) {
-      this.secretsFound.add('wall');
       this.addGauge(GAUGE_GAIN.secret);
-      this.sfx('secret');
-      this.events.emit('toast', 'A SECRET ROOM!');
+      this.findRoom();
+      this.mates?.coop?.flag(SECRET_ROOM);
     }
+  }
+
+  /** Whoever walks in finds it for everybody. */
+  findRoom(): void {
+    if (this.secretsFound.has('wall')) return;
+    this.secretsFound.add('wall');
+    this.sfx('secret');
+    this.events.emit('toast', 'A SECRET ROOM!');
   }
 
   private updateIcicles(): void {

@@ -22,6 +22,8 @@ There isn't a single image or sound file in here. **Every pixel, every note and 
 
 **Two or three of you, all five levels, side by side.** Same enemies, same bosses, wherever in the world you are.
 
+It is the whole game, not a cut-down one: the story films, the boss comic pages, Michael's rum shop, and one TEAM bar you fill between you.
+
 <p align="center"><img src="docs/screenshots/friends-river.png" alt="Two players on the River of Lanterns, each riding a Naga" width="75%"></p>
 
 | | |

@@ -20,6 +20,7 @@ import { button, type Button } from '../ui/button';
 import { Menu } from '../ui/Menu';
 import { text } from '../ui/text';
 import { ACCENT } from './SelectScene';
+import { withFilm } from './StoryScene';
 
 const CARD_X = [116, 320, 524];
 const CARD_Y = 150;
@@ -191,13 +192,24 @@ export class PartyScene extends Phaser.Scene {
       invite: button(this, 196, 320, 124, 'INVITE', () => void this.invite(), 32),
       ready: button(this, VIEW_W - 92, 320, 144, 'READY!', () => this.ready(), 32),
     };
+    button(this, 100, 40, 150, `RUM SHOP: ${settings().purse} COINS`, () => this.shop(), 26);
     button(this, 66, 320, 92, 'LEAVE', () => this.exit(), 32);
     button(this, 306, 320, 40, '<', () => this.hero(-1), 32);
     text(this, 353, 316, 'HERO', { align: 'center' });
     button(this, 400, 320, 40, '>', () => this.hero(1), 32);
-    text(this, VIEW_W / 2, 344, isTouchDevice() ? 'SEND THE LINK, OR JUST READ OUT THE CODE' : 'LEFT AND RIGHT: HERO   UP AND DOWN: LEVEL   M: MODE   I: INVITE   ENTER: READY', { align: 'center' }).setAlpha(0.6);
+    text(this, VIEW_W / 2, 344, isTouchDevice() ? 'SEND THE LINK, OR JUST READ OUT THE CODE' : 'LEFT AND RIGHT: HERO   UP AND DOWN: LEVEL   M: MODE   B: SHOP   I: INVITE   ENTER: READY', { align: 'center' }).setAlpha(0.6);
     this.input.keyboard?.on('keydown-I', () => void this.invite());
     this.input.keyboard?.on('keydown-M', () => this.mode());
+    this.input.keyboard?.on('keydown-B', () => this.shop());
+  }
+
+  /** Michael's open while you wait. The seat is kept. */
+  private shop(): void {
+    if (this.leaving || asking()) return;
+    this.leaving = true;
+    audio.sfx('menuSelect');
+    this.cameras.main.fadeOut(250);
+    this.time.delayedCall(270, () => this.scene.start('shop', { hero: Party.current?.myself?.hero, back: 'party' }));
   }
 
   /** Together or a race: up to whoever opened the party. */
@@ -349,7 +361,15 @@ export class PartyScene extends Phaser.Scene {
     audio.sfx('victory');
     this.cameras.main.flash(250, 255, 240, 200);
     this.time.delayedCall(250, () => this.cameras.main.fadeOut(300));
-    this.time.delayedCall(570, () => this.scene.start('game', { party: true, hero: p.myself?.hero ?? settings().lastHero, level: p.room?.level ?? 1 }));
+    // together, the story comes first, as it does alone; not in a race, and not when the others are already off
+    const film = p.room!.mode === 'team' && !p.room!.go;
+    if (film) p.watchFilm();
+    this.time.delayedCall(570, () => {
+      const level = p.room?.level ?? 1;
+      const next = { scene: 'game', data: { party: true, hero: p.myself?.hero ?? settings().lastHero, level } };
+      if (film) withFilm(this, { level, part: 'intro', next });
+      else this.scene.start(next.scene, next.data);
+    });
   }
 
   update(): void {

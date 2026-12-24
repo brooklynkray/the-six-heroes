@@ -1,5 +1,5 @@
 // Friends in separate browsers, playing together for real.
-//   npx vite --port 5190 &   node tools/party.mjs [race|team|boss|awkward|three|relay|touch|trouble|world|fight|gone|ride|dark|solo]  (world, fight, gone and solo take a level: fight 3)   SHOTS=<folder> for pictures, BASE=<url> to test another copy
+//   npx vite --port 5190 &   node tools/party.mjs [story|strike|race|team|boss|awkward|three|relay|touch|trouble|world|fight|gone|ride|dark|solo]  (world, fight, gone and solo take a level: fight 3)   SHOTS=<folder> for pictures, BASE=<url> to test another copy
 import { chromium } from 'playwright-core';
 const BASE = process.env.BASE ?? 'http://localhost:5190/', SHOTS = process.env.SHOTS, want = process.argv[2];
 let bad = 0;
@@ -8,7 +8,7 @@ const b = await chromium.launch({ executablePath: '/usr/bin/chromium', env: { ..
 const errs = [];
 const person = async (name, hero, url = BASE, opts = {}) => {
   const c = await b.newContext({ viewport: { width: 960, height: 540 }, ...opts });
-  await c.addInitScript(([name, hero]) => { if (!localStorage.getItem('five-heroes-settings-v1')) localStorage.setItem('five-heroes-settings-v1', JSON.stringify({ friendName: name, lastHero: hero, unlocked: 5, touch: 'auto' })); }, [name, hero]);
+  await c.addInitScript(([name, hero]) => { if (!localStorage.getItem('five-heroes-settings-v1')) localStorage.setItem('five-heroes-settings-v1', JSON.stringify({ friendName: name, lastHero: hero, unlocked: 5, purse: 300, touch: 'auto' })); }, [name, hero]);
   const p = await c.newPage();
   p.setDefaultTimeout(20000);
   p.on('pageerror', (e) => errs.push(`${name}: ${e.stack?.split("\n").slice(0, 6).join(" ") ?? e.message}`));
@@ -47,8 +47,12 @@ async function start(people, mode = 'race', level = 1) {
   await until(people[0], () => window.__party().friends.every((f) => f.ready));
   await people[0].waitForTimeout(300);
   await key(people[0], 'Enter');
+  if (mode === 'team') await Promise.all(people.map(skipFilm));
   for (const p of people) await scene(p, 'game');
 }
+/** out of a story film or a comic page */
+async function skip(p, k) { await scene(p, k); await p.waitForTimeout(500); while (await p.evaluate((k) => window.__game.scene.isActive(k), k)) { await key(p, 'Escape'); await p.waitForTimeout(450); } }
+const skipFilm = (p) => skip(p, 'story');
 const going = (p) => until(p, () => { const m = window.__game.scene.getScene('game').mates; return m && !m.holding; });
 const win = (p) => g(p, '(s) => { const e = s.level.entities.find((e) => e.type === "exit"); s.finish(true); return e.x; }');
 /** put a hero down somewhere */
@@ -76,6 +80,7 @@ const TRICK = `(s, pa, todo) => { window.__todo = todo; const t = setInterval(()
 /** walk everybody into the boss */
 async function toBoss(ps) {
   await g(ps[0], '(s) => { s.player.body.reset(s.bossTriggerX + 30, s.level.layout.floor * 16); }');
+  await Promise.all(ps.map((p) => skip(p, 'comic')));
   for (const p of ps) await until(p, () => { const s = window.__game.scene.getScene('game'); return s.bossActive && s.boss.awake && s.player.x > s.arena.left; });
 }
 const LOOK = `(s) => ({ mode: s.boss.mode, phase: s.boss.phase, hp: s.boss.hp, x: s.boss.x, y: s.boss.y, shield: s.boss.shielded, dead: s.boss.dead, flood: s.arenaWater ? s.arena.floor - s.arenaWater.area.high : 0, help: s.foeList().filter((e) => e.entityId >= 3000 && !e.dead).map((e) => e.entityId).sort().join(), night: !!s.night, morning: !!s.morning, lamps: s.night ? s.night.lamps.filter((l) => l.lit).length : 0, stone: !!s.boss.stone, lava: !!s.boss.lava, wind: !!s.boss.gust, beam: !!s.boss.beam, hole: !!s.boss.hole, shots: s.hazards.getLength() })`;
@@ -129,7 +134,7 @@ const jobs = {
       ok(`boss ${n}: in the same place`, worst < 60, `${worst.toFixed(0)} px at worst`); ok(`boss ${n}: every phase on both screens`, phases[0].size === phases[1].size && phases[1].size === (n === 5 ? 5 : 3), `${[...phases[0]]} | ${[...phases[1]]}`);
       ok(`boss ${n}: the same helpers`, helpBad <= help * 0.15 + 3, `${helpBad} of ${help} looks differed`); const ks = Object.keys(seen[0]).filter((k) => !(k in seen[1])); ok(`boss ${n}: and all his tricks`, !ks.length, JSON.stringify(seen[1]) + (ks.length ? ` MISSING ${ks}` : ''));
       for (const p of [a, c]) await until(p, () => window.__game.scene.getScene('game').exit?.body.enable); await a.waitForTimeout(1200); await shot(c, `boss${n}-after`);
-      for (const p of [a, c]) await g(p, '(s) => { s.player.body.reset(s.exit.x, s.arena.floor); }'); ok(`boss ${n}: out of the door together`, await scene(a, 'party-result') && await scene(c, 'party-result')); await a.waitForTimeout(600); await shot(a, `boss${n}-result`);
+      for (const p of [a, c]) await g(p, '(s) => { s.player.body.reset(s.exit.x, s.arena.floor); }'); await Promise.all([a, c].map(async (p) => { await skipFilm(p); if (n === 5) await skip(p, "ending"); })); ok(`boss ${n}: out of the door together`, await scene(a, 'party-result') && await scene(c, 'party-result')); await a.waitForTimeout(600); await shot(a, `boss${n}-result`);
       for (const p of [a, c]) await p.context().close();
     }
   },
@@ -183,7 +188,7 @@ const jobs = {
         ok('the ride alone: the Dread comes', boss); ok('the ride alone: over the river, and himself again', await until(p, () => { const s = window.__game.scene.getScene('game'); return s.ride.state === 'done' && s.player.def.id === 'brooklyn' && !s.player.riding; }), String(await g(p, '(s) => s.player.def.id'))); await shot(p, 'solo-bank'); await p.context().close(); continue;
       }
       await toBoss([p]); const hp = await g(p, '(s) => [s.boss.cfg.hp, s.theme.boss.hp]'), modes = new Set(), t0 = Date.now(); let won = false;
-      while (Date.now() - t0 < 80000 && !won) { const l = await g(p, LOOK); modes.add(l.mode); if (Date.now() - t0 > (n === 5 ? 0 : 12000) || l.phase > 1) won = (await g(p, PLAY, 3)) === 'won'; await p.waitForTimeout(420); } // no faster than a person: every blow makes him flinch
+      while (Date.now() - t0 < (n === 5 ? 200000 : 80000) && !won) { const l = await g(p, LOOK); modes.add(l.mode); if (Date.now() - t0 > (n === 5 ? 0 : 12000) || l.phase > 1) won = (await g(p, PLAY, 3)) === 'won'; await p.waitForTimeout(420); } // no faster than a person: every blow makes him flinch
       ok(`level ${n} alone: the boss is his usual self, and can be beaten`, won && hp[0] === hp[1], `${hp[0]} health, ${((Date.now() - t0) / 1000).toFixed(0)} s, ${[...modes].join('/')}`); await p.context().close();
     }
   },
@@ -235,6 +240,7 @@ const jobs = {
     const [a, c] = await meet([['ALPHA', 'brooklyn'], ['BRAVO', 'sofia']]); await start([a, c], 'team'); await going(a); await going(c); await safe(a); await safe(c);
     await g(a, '(s) => { s.player.body.reset(s.bossTriggerX + 30, s.level.layout.floor * 16); }');
     ok('everybody is brought to the boss', await until(c, () => { const s = window.__game.scene.getScene('game'); return s.bossActive && s.player.x > s.arena.left; }));
+    await Promise.all([a, c].map((p) => skip(p, 'comic')));
     for (const p of [a, c]) await until(p, () => window.__game.scene.getScene('game').boss.awake);
     const h = await Promise.all([a, c].map((p) => g(p, '(s) => [s.boss.cfg.hp, s.theme.boss.hp]'))); ok('he is tougher for two', h[0][0] > h[0][1] && h[0][0] === h[1][0], JSON.stringify(h));
     const poses = [new Set(), new Set()]; let worst = 0;
@@ -248,7 +254,64 @@ const jobs = {
     for (const p of [a, c]) await until(p, () => window.__game.scene.getScene('game').exit?.body.enable); await a.waitForTimeout(1200);
     const door = (p) => g(p, '(s) => { s.player.body.reset(s.exit.x, s.arena.floor); }'); await door(a); await a.waitForTimeout(700); await shot(a, 'door');
     ok('the door waits for both', (await g(a, '(s) => !s.levelDone && /WAITING/.test(s.mates.notice)')) && (await g(c, '(s) => /DOOR/.test(s.mates.notice)'))); await door(c);
-    ok('we finish together', await scene(a, 'party-result') && await scene(c, 'party-result')); await until(a, () => window.__party().allDone); await a.waitForTimeout(700); await shot(a, 'team-result');
+    await Promise.all([a, c].map(skipFilm)); ok('we finish together', await scene(a, 'party-result') && await scene(c, 'party-result')); await until(a, () => window.__party().allDone); await a.waitForTimeout(700); await shot(a, 'team-result');
+  },
+  /** the story, the comic pages and the shop are there for friends too */
+  async story() {
+    const n = Number(process.argv[3] ?? 1), on = (p, k) => p.evaluate((k) => window.__game.scene.isActive(k), k), G = () => window.__game.scene.getScene('game');
+    const [a, c] = await meet([['ALPHA', 'brooklyn'], ['BRAVO', 'mimi']]);
+    await a.waitForTimeout(400); await shot(a, 'lobby');
+    await key(c, 'KeyB'); ok('the shop opens from the lobby', await scene(c, 'shop')); await c.waitForTimeout(500); await key(c, 'Enter'); await c.waitForTimeout(300); await shot(c, 'shop');
+    ok('and sells you something', await c.evaluate(() => { const s = JSON.parse(localStorage.getItem('five-heroes-settings-v1')); return s.purse === 220 && s.upgrades.length === 1; }));
+    ok('and the seat is kept', await a.evaluate(() => window.__party().everyone.length === 2 && window.__party().friends[0].way !== 'gone'));
+    await key(c, 'Escape'); ok('and leads back to the lobby', await scene(c, 'party')); await c.waitForTimeout(500);
+    await a.evaluate((n) => window.__party().pickLevel(n), n); await key(c, 'Enter'); await until(a, () => window.__party().friends[0].ready); await c.waitForTimeout(300);
+    await key(c, 'KeyB'); await scene(c, 'shop'); await key(a, 'Enter');
+    ok('the film plays for both, even from the shop', (await Promise.all([scene(a, 'story'), scene(c, 'story')])).every(Boolean)); await a.waitForTimeout(1200); await shot(a, 'film');
+    await skipFilm(a); await scene(a, 'game'); await a.waitForTimeout(16500); await shot(a, 'film-wait');
+    ok('the level waits for whoever is still watching', (await g(a, '(s) => s.mates.holding')) && await on(c, 'story'));
+    await skipFilm(c); ok('and then both set off', (await going(a)) && (await going(c)));
+    await safe(a); await safe(c); await g(a, '(s) => { s.player.body.reset(s.bossTriggerX + 30, s.level.layout.floor * 16); }');
+    ok('the comic page comes down for both', (await Promise.all([scene(a, 'comic'), scene(c, 'comic')])).every(Boolean));
+    ok('each with their own hero', (await a.evaluate(() => window.__game.scene.getScene('comic').hero)) === 'brooklyn' && (await c.evaluate(() => window.__game.scene.getScene('comic').hero)) === 'mimi');
+    await skip(a, 'comic'); await a.waitForTimeout(700); await shot(a, 'comic-wait'); ok('no menu behind it', !(await on(a, 'pause')));
+    ok('the boss waits for the slower reader', (await g(a, '(s) => !s.boss.awake && !s.introUntil && /WAITING FOR BRAVO/.test(s.mates.notice)')) && await on(c, 'comic'));
+    await c.waitForTimeout(8500); await shot(c, 'comic-last');
+    // nobody touches anything: the page turns itself
+    const at = (p) => p.waitForFunction(() => window.__game.scene.getScene('game').introUntil > 0 && Date.now(), null, { timeout: 15000 }).then((h) => h.jsonValue());
+    const t = await Promise.all([at(a), at(c)]); ok('he makes his entrance on both screens at once', Math.abs(t[0] - t[1]) < 500, `${Math.abs(t[0] - t[1])} ms apart`); await a.waitForTimeout(900); await shot(a, 'entrance-a'); await shot(c, 'entrance-c');
+    ok('and the fight is on for both', await until(a, () => window.__game.scene.getScene('game').boss.awake) && await until(c, () => window.__game.scene.getScene('game').boss.awake));
+    await both([a, c], '(s) => s.finishTogether()'); ok('the ending plays for both', (await Promise.all([scene(a, 'story'), scene(c, 'story')])).every(Boolean)); await skipFilm(a);
+    if (n === 5) { ok('and the credits', await scene(a, 'ending')); await skip(a, 'ending'); }
+    ok('then the result', await scene(a, 'party-result') && await until(a, () => window.__party().allDone)); await a.waitForTimeout(700); await shot(a, 'result');
+    if (n === 5) return;
+    await key(a, 'ArrowDown'); await key(a, 'ArrowDown'); await key(a, 'ArrowDown'); await key(a, 'Enter'); ok('the shop opens from the result', await scene(a, 'shop')); await a.waitForTimeout(400); await key(a, 'Escape'); ok('and leads back to it', await scene(a, 'party-result'));
+    await a.waitForTimeout(400); await key(a, 'Enter'); await skipFilm(a); await scene(a, 'game'); await a.waitForTimeout(1500);
+    ok('the next level waits for the end of the last film', (await g(a, '(s) => s.mates.holding')) && await on(c, 'story')); await skipFilm(c); await skipFilm(c); ok('and off we go again', (await going(a)) && (await going(c)));
+  },
+  /** the TEAM attack belongs to everybody, and what we win together counts */
+  async strike() {
+    const mobile = { viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true };
+    const [a] = await meet([['ALPHA', 'brooklyn']]); const c = await person('BRAVO', 'mimi', await a.evaluate(() => window.__party().link), mobile); await c.waitForTimeout(500); await key(c, 'Enter'); await until(a, () => window.__party().friends.length === 1);
+    await start([a, c], 'team'); await going(a); await going(c); await safe(a); await safe(c);
+    const sk = await g(a, `(s) => { const e = s.foeList().find((e) => e.cfg.texture === 'skeleton'); return { id: e.entityId, x: e.x, y: e.y }; }`);
+    await put(a, sk.x - 90, sk.y); await put(c, sk.x - 60, sk.y); await a.waitForTimeout(700);
+    await g(c, `(s, pa, id) => s.strike(s.foeList().find((e) => e.entityId === id), 1, 1, 0, 'one')`, sk.id); await a.waitForTimeout(400);
+    const one = await both([a, c], '(s) => s.gauge'); ok('one hit fills the bar for both', one[0] > 0 && one[0] === one[1], one.join(' and '));
+    await g(c, `(s, pa, id) => s.strike(s.foeList().find((e) => e.entityId === id), 40, 1, 0, 'two')`, sk.id); await a.waitForTimeout(600);
+    const two = await both([a, c], '(s) => s.gauge'); ok('a kill counts as a kill, whoever ran it', two[0] === two[1] && two[0] - one[0] === 8, two.join(' and '));
+    await g(c, '(s) => s.addGauge(100)'); await until(a, () => window.__game.scene.getScene('game').gauge >= 100); await c.waitForTimeout(400); await shot(c, 'team-button');
+    ok('the TEAM button comes up on a touch screen', await c.evaluate(() => { const t = window.__game.scene.getScene('hud').touch; return t.teamReady && t.teamLabel.visible; }));
+    // one enemy in front of both of them: hurt once, not twice
+    const foe2 = await g(a, `(s) => { const e = s.foeList().find((e) => !e.dead && e !== s.boss && !e.flying && e.cfg.texture !== 'skeleton') ?? s.foeList().find((e) => !e.dead && e !== s.boss); return { id: e.entityId, x: e.x, y: e.y }; }`);
+    await put(a, foe2.x - 90, foe2.y - 10); await put(c, foe2.x - 60, foe2.y - 10); await a.waitForTimeout(900); await both([a, c], '(s, pa, id) => { const e = s.foeList().find((e) => e.entityId === id); e.hp = 60; e.cfg.hp = 60; }', foe2.id); await a.waitForTimeout(400); const h0 = Math.max((await foe(a, foe2.id)).hp, (await foe(c, foe2.id)).hp);
+    const r = await c.evaluate(() => { const r = window.__game.canvas.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }); await c.touchscreen.tap(r[0] + ((640 - 44) / 640) * r[2], r[1] + ((360 - 152) / 360) * r[3]);
+    ok('a tap sets it off, on both screens', (await Promise.all([a, c].map((p) => until(p, () => { const s = window.__game.scene.getScene('game'); return s.strikeUntil > s.time.now; }, null, 3000)))).every(Boolean)); await a.waitForTimeout(500); await shot(a, 'strike-friend'); await shot(c, 'strike-caller');
+    await a.waitForTimeout(2200); const h1 = [(await foe(a, foe2.id))?.hp ?? 0, (await foe(c, foe2.id))?.hp ?? 0]; ok('it hits once, not once for each of us', h1[0] === h1[1] && h0 - h1[0] === 8, `${h0} to ${h1.join(' and ')}`);
+    ok('and time goes on for both', (await both([a, c], '(s) => !s.physics.world.isPaused && s.gauge < 100')).every(Boolean));
+    await g(c, '(s) => { s.findRoom(); s.mates.coop.flag(99); }'); ok('a secret room counts for both', await until(a, () => window.__game.scene.getScene('game').secretsFound.has('wall'), null, 3000));
+    for (const p of [a, c]) await p.evaluate(() => { const s = window.__game.scene.getScene('game'); s.finishTogether(); }); await Promise.all([a, c].map(skipFilm)); await scene(a, 'party-result'); await a.waitForTimeout(700); await shot(a, 'result-stars');
+    ok('the stars are kept', ((await a.evaluate(() => JSON.parse(localStorage.getItem('five-heroes-settings-v1')).stars?.[1])) & 1) === 1);
   },
   async race() {
     const [a, c] = await meet([['ALPHA', 'brooklyn'], ['BRAVO', 'brooklyn']]);
@@ -320,7 +383,7 @@ const jobs = {
     await put(a, sk.x - 110, sk.y); await until(a, (id) => { const s = window.__game.scene.getScene('game'); return s.mates.coop.mine(s.foeList().find((e) => e.entityId === id)); }, sk.id, 4000); await a.waitForTimeout(300);
     await put(c, sk.x - 32, sk.y); const h0 = await g(c, '(s) => { s.player.invulnUntil = 0; return s.player.health; }'); const mine = (await foe(a, sk.id)).mine;
     ok('an enemy one of us runs can hurt the other', await until(c, (h) => window.__game.scene.getScene('game').player.health < h, h0, 9000), `run by ${mine ? 'the friend' : 'me'}`);
-    await safe(c); await g(a, '(s) => { s.player.body.reset(s.bossTriggerX + 30, s.level.layout.floor * 16); }'); await until(c, () => window.__game.scene.getScene('game').boss?.awake);
+    await safe(c); await g(a, '(s) => { s.player.body.reset(s.bossTriggerX + 30, s.level.layout.floor * 16); }'); await Promise.all([a, c].map((p) => skip(p, 'comic'))); await until(c, () => window.__game.scene.getScene('game').boss?.awake);
     await c.reload(); await scene(c, 'party'); await c.waitForTimeout(600); await key(c, 'Enter'); await scene(c, 'game');
     ok('after a reload you are back in the boss fight', await until(c, () => { const s = window.__game.scene.getScene('game'); return s.bossActive && s.boss.awake && s.player.x > s.arena.left; })); await safe(c); await c.waitForTimeout(1500);
     const [b1, b2] = await Promise.all([a, c].map((p) => g(p, '(s) => [s.boss.x, s.boss.hp, s.boss.cfg.hp, s.mates.coop.mine(s.boss)]'))); ok('against the same boss', b1[2] === b2[2] && b1[3] && !b2[3], JSON.stringify([b1, b2]));
@@ -360,7 +423,7 @@ const jobs = {
     ok('asks a newcomer their name', await c.waitForSelector('.fh-title:has-text("YOUR NAME")').then(() => true, () => false)); await c.fill('.fh-input', 'Zoe'); await c.tap('.fh-btn:not(.secondary)');
     ok('joins with a typed code', await until(c, () => window.__party()?.seated) && await until(a, () => window.__party().friends[0]?.name === 'ZOE')); await c.waitForTimeout(600); await shot(c, 'touch-lobby');
     await tap(c, 400, 320); ok('changes hero by finger', await until(a, () => window.__party().friends[0].hero === 'michael'));
-    await tap(c, 548, 320); ok('ready by finger', await until(a, () => window.__party().friends[0].ready)); await key(a, 'Enter'); await scene(c, 'game'); ok('sets off', await going(c)); await c.waitForTimeout(500);
+    await tap(c, 548, 320); ok('ready by finger', await until(a, () => window.__party().friends[0].ready)); await key(a, 'Enter'); await skipFilm(a); await scene(c, 'story'); await c.waitForTimeout(600); await shot(c, 'touch-film'); await tap(c, 600, 15); ok('skips the film by finger', await scene(c, 'game')); ok('sets off', await going(c)); await c.waitForTimeout(500);
     await tap(c, 320, 342); await c.waitForTimeout(150); await shot(c, 'touch-shout'); ok('shout buttons open', await g(c, '(s) => s.mates.shouting')); await tap(c, 277, 340);
     ok('and a shout goes out', await until(a, () => [...window.__game.scene.getScene('game').mates.ghosts.values()].some((x) => x.bubble), null, 4000)); await shot(c, 'touch-play');
   },

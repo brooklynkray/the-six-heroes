@@ -16,6 +16,8 @@ const HOST_QUIET_MS = 8000;
 /** Quiet for this long and the seat is given up. Long enough to leave the game and send a friend the link. */
 const SEAT_QUIET_MS = 60_000;
 const LOAD_WAIT_MS = 15_000;
+/** Somebody watching the story is waited for a good deal longer. */
+const FILM_WAIT_MS = 180_000;
 
 export interface Friend extends Seat {
   status: Status;
@@ -162,6 +164,13 @@ export class Party {
     return this.everyone.every((f) => f.status.phase === 'done' || f.way === 'gone');
   }
 
+  /** Still here, but watching the story before this level, or the end of the last one. */
+  private watching(f: Friend): boolean {
+    if (f.way === 'gone') return false;
+    const s = f.id === this.me ? this.status : this.others.get(f.id);
+    return !!s && (s.run === this.room?.run ? s.phase === 'film' : s.phase === 'done');
+  }
+
   /** Heroes a friend is playing right now. */
   get taken(): HeroId[] {
     return this.friends.filter((f) => f.way !== 'gone').map((f) => {
@@ -210,6 +219,12 @@ export class Party {
 
   backToLobby(): void {
     if (this.isHost && this.room) this.set(toLobby(this.room));
+  }
+
+  /** The story before a level: everybody watches their own, and the level waits. */
+  watchFilm(): void {
+    this.status = { ...FRESH, run: this.room?.run ?? 0 };
+    this.tell({ phase: 'film' });
   }
 
   tell(s: Partial<Status>): void {
@@ -353,7 +368,7 @@ export class Party {
     if (r.phase === 'run' && !r.go) {
       const waited = performance.now() - this.startedAt;
       const loaded = this.everyone.every((f) => f.way === 'gone' || f.status.phase === 'run' || f.status.phase === 'load');
-      if ((loaded && waited > 600) || waited > LOAD_WAIT_MS) this.set(sayGo(r));
+      if ((loaded && waited > 600) || waited > (this.everyone.some((f) => this.watching(f)) ? FILM_WAIT_MS : LOAD_WAIT_MS)) this.set(sayGo(r));
       return;
     }
     // give up the seat of somebody who has been gone a long time, unless it is me who is cut off

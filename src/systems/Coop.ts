@@ -27,10 +27,14 @@ const OWN_NOISE = new Set(['hit', 'enemyDie', 'bossDown', 'lantern', 'beacon']);
 const BACK_ON_MS = 4000;
 /** Checkpoints are numbered from 0, and the lamps of the Long Dark from here. */
 const FIRST_LAMP = 40;
+/** and the secret room behind the wall */
+export const SECRET_ROOM = 99;
 const PICK_UP_MS = 900;
 const PICK_UP_PX = 34;
 /** Once somebody is at the last door, the others have this long. */
 const DOOR_MS = 20_000;
+/** A boss waits this long for everybody to finish his comic page, which lasts about 15 seconds. */
+const PAGE_MS = 20_000;
 /** More heroes, more boss. */
 export const bossHearts = (hp: number, heroes: number): number => Math.round(hp * (1 + 0.6 * (heroes - 1)));
 
@@ -69,6 +73,10 @@ export class Coop {
   private clockAt = 0;
   private made = Math.floor(Math.random() * 900);
   private touchedAt = 0;
+  /** the boss's comic page: 0 still reading, 1 read it, 2 on with the fight; and how far friends are */
+  private page: 0 | 1 | 2 = 0;
+  private pages = new Map<string, number>();
+  private pageAt = 0;
 
   constructor(private g: GameScene, private m: Mates) {
     const bound = new Map<PropertyKey, unknown>();
@@ -364,7 +372,34 @@ export class Coop {
   }
 
   bossStarted(): void {
-    if (!this.applying) this.party.act({ k: 'boss' });
+    this.pageAt = Date.now();
+    if (!this.applying) this.party.act({ k: 'boss', at: this.page });
+  }
+
+  /** I have read his comic page (1), or I am on with the fight (2). */
+  turnPage(at: 1 | 2): void {
+    this.page = at;
+    this.party.act({ k: 'boss', at });
+  }
+
+  /** A friend is fighting him already. */
+  get fightOn(): boolean {
+    return this.party.friends.some((f) => f.way !== 'gone' && this.pages.get(f.id) === 2);
+  }
+
+  /** Friends who are still reading. */
+  private get reading(): Friend[] {
+    return this.party.friends.filter((f) => f.way !== 'gone' && f.status.phase === 'run' && !this.pages.get(f.id));
+  }
+
+  /** I have read the page, and so has everybody else (or they have had long enough). */
+  get bossReady(): boolean {
+    return this.page > 0 && (this.fightOn || !this.reading.length || Date.now() - this.pageAt > PAGE_MS);
+  }
+
+  /** Doing what a friend has done already, not something of my own. */
+  get echo(): boolean {
+    return this.applying;
   }
 
   /** Was the last blow on it mine, whoever was running it? */
@@ -391,6 +426,10 @@ export class Coop {
           for (const id of a.ids) g.friendTook(id);
           for (const i of a.flags) if (!this.flags.has(i)) {
             this.flags.add(i);
+            if (i === SECRET_ROOM) {
+              g.findRoom();
+              continue;
+            }
             if (i >= FIRST_LAMP) {
               g.dark.lightUp(i - FIRST_LAMP);
               continue;
@@ -418,6 +457,7 @@ export class Coop {
         }
         break;
       case 'boss':
+        this.pages.set(from, Math.max(a.at, this.pages.get(from) ?? 0));
         if (!g.bossActive && g.boss && !g.boss.dead) {
           if (this.downAt) this.up(true);
           this.apply(() => g.joinBossFight());
@@ -439,6 +479,12 @@ export class Coop {
           g.toast(`${name} CALLED THE NAGA!`, true);
           g.joinRide(a.at, a.n);
         }
+        break;
+      case 'gauge':
+        g.fillUp(a.n);
+        break;
+      case 'strike':
+        g.teamStrike({ x: a.x, y: a.y, name });
         break;
       case 'exit':
         this.home.add(from);
@@ -573,6 +619,7 @@ export class Coop {
     this.m.notice = '';
     this.lying(around);
     this.door();
+    if (this.g.bossActive && this.page === 1) this.m.notice = `WAITING FOR ${this.reading.map(nameOf).join(' AND ')}...`;
     const now = Date.now();
     this.tellTime(now);
     if (now - this.sentAt >= SEND_MS) {
@@ -583,7 +630,7 @@ export class Coop {
       this.syncAt = now;
       this.party.act({ k: 'took', ids: [...this.g.takenIds], flags: [...this.flags] });
       // in case somebody missed it, or has just come back
-      if (this.g.bossActive) this.party.act({ k: 'boss' });
+      if (this.g.bossActive) this.party.act({ k: 'boss', at: this.page });
       if (this.g.rideCall) this.party.act({ k: 'ride', ...this.g.rideCall });
       for (const e of this.g.foeList()) if (!e.dead && (e.entityId ?? 0) >= FIRST_MINION && e.entityId! < FIRST_RIVER && this.mine(e)) this.tellOf(e);
       if (this.atDoor) this.party.act({ k: 'exit' });

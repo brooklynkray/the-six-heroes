@@ -12,6 +12,8 @@ import { Party, type Friend } from '../net/party';
 import type { Act } from '../net/wire';
 import { Controls } from '../systems/controls';
 import { nameOf, PARTY_COLOURS } from '../systems/Mates';
+import { settings } from '../systems/settings';
+import { STAR } from '../systems/stars';
 import { SHOUTS, SHOUT_KINDS, SHOUT_LABELS } from '../story/shouts';
 import { button } from '../ui/button';
 import { Menu, type MenuItem } from '../ui/Menu';
@@ -39,6 +41,14 @@ export class PartyResultScene extends Phaser.Scene {
     super('party-result');
   }
 
+  /** won here just now, playing together */
+  private stars = 0;
+
+  init(data: { stars?: number }): void {
+    // (coming back from the shop, they are still the same)
+    if (data.stars !== undefined) this.stars = data.stars;
+  }
+
   create(): void {
     this.rows = [];
     this.bars.clear();
@@ -58,6 +68,10 @@ export class PartyResultScene extends Phaser.Scene {
     this.add.image(VIEW_W / 2, 150, addPanel(this, 540, 186));
     this.title = text(this, VIEW_W / 2, 12, '', { font: 'gold', scale: 3, align: 'center' });
     text(this, VIEW_W / 2, 42, `LEVEL ${lv.n}: ${lv.name}`, { font: 'ice', align: 'center' });
+    if (this.team && p.status.won) [STAR.cleared, STAR.secrets, STAR.flawless].forEach((bit, i) => {
+      const s = this.add.image(556 + i * 26, 28, 'star').setScale(2);
+      if (!(this.stars & bit)) s.setTint(0x30305a);
+    });
     this.note = text(this, VIEW_W / 2, 258, '', { font: 'ice', align: 'center' });
     // something to say about it
     SHOUT_KINDS.forEach((k, i) => button(this, 72 + (i % 2) * 104, 300 + (i > 1 ? 32 : 0), 98, SHOUT_LABELS[k], () => this.shout(i)));
@@ -137,8 +151,9 @@ export class PartyResultScene extends Phaser.Scene {
       if (level < LEVELS.length) items.push({ label: `NEXT: ${levelDef(level + 1).name}`, onSelect: () => p.start(level + 1) });
       items.push({ label: this.team ? 'PLAY IT AGAIN' : 'RACE AGAIN', onSelect: () => p.start(level) }, { label: 'BACK TO THE LOBBY', onSelect: () => p.backToLobby() });
     }
+    items.push({ label: `MICHAEL'S RUM SHOP (${settings().purse} COINS)`, onSelect: () => this.shop() });
     items.push({ label: 'LEAVE THE PARTY', onSelect: () => this.exit() });
-    this.menu = new Menu(this, 430, items.length > 1 ? 274 : 306, items, { gap: 19 });
+    this.menu = new Menu(this, 430, items.length > 2 ? 274 : 294, items, { gap: items.length > 4 ? 17 : 19 });
   }
 
   private shout(i: number): void {
@@ -164,6 +179,12 @@ export class PartyResultScene extends Phaser.Scene {
     const t = text(this, 236, ROW_Y[i] + 17, `${HEROES[hero].name}: ${line}`, { font: 'gold', depth: 5 });
     this.words = t;
     this.tweens.add({ targets: t, alpha: 0, delay: 2600, duration: 300, onComplete: () => { t.destroy(); if (this.words === t) this.words = null; } });
+  }
+
+  private shop(): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.scene.start('shop', { hero: Party.current?.myself?.hero, back: 'party-result' });
   }
 
   private exit(): void {

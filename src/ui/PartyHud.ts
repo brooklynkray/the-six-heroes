@@ -45,7 +45,7 @@ export class PartyHud {
     this.clock = text(s, STRIP.x0 - 12, STRIP.y - 3, '0:00', { font: 'gold', align: 'right' });
     this.strip.add(this.clock);
     this.count = text(s, VIEW_W / 2, 222, '', { font: 'gold', scale: 7 }).setOrigin(0.5).setDepth(DEPTH.hud + 15);
-    this.wait = text(s, VIEW_W / 2, 222, '', { font: 'ice', scale: 2, align: 'center' }).setOrigin(0.5).setDepth(DEPTH.hud + 15);
+    this.wait = text(s, VIEW_W / 2, 222, '', { font: 'ice', scale: 2, align: 'center' }).setOrigin(0.5).setCenterAlign().setDepth(DEPTH.hud + 15);
 
     // clear of the heroes, above the shout button
     this.noticeBack = s.add.rectangle(VIEW_W / 2, 304, 10, 18, 0x0b0d26, 0.88).setOrigin(0.5).setStrokeStyle(1, 0xf4c542).setDepth(DEPTH.hud + 5).setVisible(false);
@@ -181,9 +181,9 @@ export class PartyHud {
         audio.sfx(say === 'GO!' ? 'sting' : 'menuSelect');
       }
     }
-    const missing = m.holding && !m.goAt ? m.party.friends.filter((f) => f.status.phase === 'lobby' && f.way !== 'gone').map(nameOf) : null;
+    const missing = m.holding && !m.goAt ? m.party.friends.filter((f) => (f.status.phase === 'lobby' || f.status.phase === 'film') && f.way !== 'gone') : null;
     this.notice.setText(m.notice);
     this.noticeBack.setVisible(!!m.notice).setSize(this.notice.width + 16, 18);
-    this.wait.setText(!missing ? '' : missing.length ? `WAITING FOR ${missing.join(' AND ')}...` : 'GET READY...');
+    this.wait.setText(!missing ? '' : missing.length ? `WAITING FOR ${missing.map(nameOf).join(' AND ')}...${missing.some((f) => f.status.phase === 'film') ? '\nSTILL WATCHING THE STORY' : ''}` : 'GET READY...');
   }
 }
