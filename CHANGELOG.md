@@ -6,6 +6,24 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.19.0] - 2026-12-24: Play With Friends
+
+The Six Heroes is now a multiplayer game, wherever in the world you are.
+
+### Together
+- **Two or three players, all five levels, side by side.** You all fight the same enemies and the same bosses, and bosses are tougher when there are more of you.
+- Start a party, send the link or read out the code, pick your heroes and go. No sign-up.
+- Every level is open in a party, even if one of you hasn't got that far alone.
+- **The River of Lanterns**: everybody rides their own Naga. If you fall in, you climb back on, as long as a friend is still riding.
+- A lamp one of you lights in the Long Dark burns for everybody, and so does a lantern on the river.
+- If somebody drops out in the middle of a fight, the rest of you carry on.
+
+### Race
+- The same level at the same time, and the first one to the end wins.
+
+### Playing alone
+- Nothing has changed: the adventure is just as it was.
+
 ## [1.18.1] - 2026-12-23: The Trailer
 
 - A full trailer with all five worlds, on its own page: https://brooklynkray.github.io/the-six-heroes/trailer/

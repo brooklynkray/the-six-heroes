@@ -18,6 +18,22 @@ There isn't a single image or sound file in here. **Every pixel, every note and 
 
 <p align="center"><img src="docs/clips/heroes.png" alt="The six heroes: Brooklyn, Floyd, Alisha, Sofia, Michael and Mimi" width="100%"></p>
 
+## New: play with friends
+
+**Two or three of you, all five levels, side by side.** Same enemies, same bosses, wherever in the world you are.
+
+<p align="center"><img src="docs/screenshots/friends-river.png" alt="Two players on the River of Lanterns, each riding a Naga" width="75%"></p>
+
+| | |
+|---|---|
+| ![Picking heroes in the party room](docs/screenshots/friends-lobby.png) | ![Two players against Captain Dredge and his ghost ship](docs/screenshots/friends-dredge.png) |
+
+1. Choose **Play with friends** on the title screen, then **Start a party**.
+2. Send the invite link, or read out the code.
+3. Everybody else picks a hero and presses **Ready**. Then the host presses **Start**. Two is enough.
+
+There is a race mode too, if you'd rather settle an argument.
+
 ## Watch the trailer
 
 <p align="center"><a href="https://brooklynkray.github.io/the-six-heroes/trailer/"><img src="docs/trailer.jpg" alt="Watch the trailer: Sofia leads the others into battle on the back of the Naga" width="75%"></a></p>
