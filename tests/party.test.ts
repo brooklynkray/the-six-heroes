@@ -1,3 +1,4 @@
+import { parsePartySave } from '../src/systems/runSave';
 import { moverAt } from '../src/systems/mover';
 import { WAVES } from '../src/systems/river';
 import { describe, expect, it } from 'vitest';
@@ -231,5 +232,20 @@ describe('things everybody shares', () => {
   });
   it('has a number of its own for everything in the river', () => {
     expect(WAVES.reduce((n, w) => n + w.n, 0)).toBeLessThan(99);
+  });
+});
+
+describe('a party that carries on another day', () => {
+  it('only from a checkpoint, and never in a race', () => {
+    const r = openRoom(seat('a'), 2);
+    expect(startRun(r, 2).from).toBe(false);
+    expect(startRun(r, 2, true).from).toBe(true);
+    expect(startRun(setMode(r, 'race'), 2, true).from).toBe(false);
+    expect(readRoom(JSON.parse(JSON.stringify(startRun(r, 2, true))))?.from).toBe(true);
+  });
+  it('checks what was saved', () => {
+    const s = { level: 2, size: 50, taken: [1, 49], flags: [0, 41] };
+    expect(parsePartySave(JSON.stringify(s))).toEqual(s);
+    for (const bad of [null, 'x', '{}', JSON.stringify({ ...s, taken: [50] }), JSON.stringify({ ...s, flags: [] }), JSON.stringify({ ...s, flags: [-1] })]) expect(parsePartySave(bad)).toBeNull();
   });
 });

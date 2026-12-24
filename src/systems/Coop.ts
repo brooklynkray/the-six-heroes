@@ -13,6 +13,7 @@ import type { SfxName } from '../audio/Audio';
 import type { GameScene } from '../scenes/GameScene';
 import { DEEDS, FIRST_MINION, FIRST_RIVER, packFoe, Track, type Minion, type Act, type Deed, type Foe, type Pos } from '../net/wire';
 import type { Friend } from '../net/party';
+import { loadPartySave, savePartySave } from './runSave';
 import { nameOf, type Mates } from './Mates';
 
 const SEND_MS = 60;
@@ -29,6 +30,8 @@ const BACK_ON_MS = 4000;
 const FIRST_LAMP = 40;
 /** and the secret room behind the wall */
 export const SECRET_ROOM = 99;
+/** What arrives this soon was done before I got here: it is put in place without any fuss. */
+const FRESH_MS = 4500;
 const PICK_UP_MS = 900;
 const PICK_UP_PX = 34;
 /** Once somebody is at the last door, the others have this long. */
@@ -73,6 +76,7 @@ export class Coop {
   private clockAt = 0;
   private made = Math.floor(Math.random() * 900);
   private touchedAt = 0;
+  private born = Date.now();
   /** the boss's comic page: 0 still reading, 1 read it, 2 on with the fight; and how far friends are */
   private page: 0 | 1 | 2 = 0;
   private pages = new Map<string, number>();
@@ -103,6 +107,47 @@ export class Coop {
   create(): void {
     this.safe = { x: this.g.player.x, y: this.g.player.y };
     this.m.party.onFoes = (from, foes) => this.told(from, foes);
+    // whoever opened the party has the checkpoint; the others hear about it from them
+    const old = this.party.room!.from && this.party.isHost ? loadPartySave(this.g.levelNo) : null;
+    if (old && old.size === this.g.level.entities.length) this.done('', old.taken, old.flags);
+  }
+
+  /** Still arriving: what I hear about now is how things stand, not news. */
+  private get arriving(): boolean {
+    return this.m.holding || Date.now() - this.born < FRESH_MS;
+  }
+
+  /** Collected, opened, beaten or reached by somebody else, or on an earlier day. */
+  private done(name: string, ids: number[], flags: number[]): void {
+    const g = this.g;
+    // one thing by itself has only just happened; a list is somebody bringing me up to date
+    const quiet = this.arriving && !(ids.length === 1 && !flags.length && !this.m.holding);
+    let reached = false;
+    this.apply(() => {
+      g.quiet = quiet;
+      for (const id of ids) g.friendTook(id);
+      for (const i of flags) {
+        if (this.flags.has(i)) continue;
+        this.flags.add(i);
+        if (i === SECRET_ROOM) g.findRoom();
+        else if (i >= FIRST_LAMP) g.dark.lightUp(i - FIRST_LAMP);
+        else {
+          reached = true;
+          g.friendFlag(i);
+          if (!quiet) g.toast(`${name} REACHED A CHECKPOINT!`);
+        }
+      }
+      g.quiet = false;
+    });
+    if (!reached) return;
+    this.keep();
+    if (quiet) this.safe = g.startAtCheckpoint();
+  }
+
+  /** Remembered at every checkpoint, on every device. */
+  private keep(): void {
+    const size = this.g.level.entities.length;
+    savePartySave({ level: this.g.levelNo, size, taken: [...this.g.takenIds].filter((i) => i < size), flags: [...this.flags] });
   }
 
   destroy(): void {
@@ -363,6 +408,7 @@ export class Coop {
 
   flag(i: number): void {
     this.flags.add(i);
+    if (i < FIRST_LAMP) this.keep();
     if (!this.applying) this.party.act({ k: 'took', ids: [], flags: [i] });
   }
 
@@ -422,22 +468,7 @@ export class Coop {
     const name = nameOf(this.party.friends.find((f) => f.id === from) ?? { name: '', hero: 'brooklyn' });
     switch (a.k) {
       case 'took':
-        this.apply(() => {
-          for (const id of a.ids) g.friendTook(id);
-          for (const i of a.flags) if (!this.flags.has(i)) {
-            this.flags.add(i);
-            if (i === SECRET_ROOM) {
-              g.findRoom();
-              continue;
-            }
-            if (i >= FIRST_LAMP) {
-              g.dark.lightUp(i - FIRST_LAMP);
-              continue;
-            }
-            g.friendFlag(i);
-            g.toast(`${name} REACHED A CHECKPOINT!`);
-          }
-        });
+        this.done(name, a.ids, a.flags);
         break;
       case 'hit': {
         const e = this.byId.get(a.id);

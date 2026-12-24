@@ -37,7 +37,7 @@ import { audio, type SfxName } from '../audio/Audio';
 import { text, wrap } from '../ui/text';
 import { hint } from '../ui/hints';
 import { Combo, fillGauge, nextHero, weakDamage, GAUGE_GAIN, GAUGE_MAX, TAG_COOLDOWN_MS } from '../systems/team';
-import { clearRun, loadRun, saveRun, type RunSave } from '../systems/runSave';
+import { clearRun, loadRun, saveRun, type RunSave, savePartySave } from '../systems/runSave';
 import { HERO_ORDER } from '../characters/definitions';
 import { storyFor } from '../story/story';
 import { withFilm } from './StoryScene';
@@ -252,6 +252,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private introStarted = 0;
   /** the comic page is up: nothing moves until he has made his entrance */
   private bossAwaited = false;
+  /** arriving in a level that is already under way: no noise about what is done */
+  quiet = false;
   /** with friends the game is not paused under the page: it is about to open, or it is open */
   private comic: 'due' | 'open' | null = null;
   private floorGone = false;
@@ -1755,6 +1757,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   }
 
   sfx(name: SfxName): void {
+    if (this.quiet) return;
     audio.sfx(name);
   }
 
@@ -2558,7 +2561,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     const e = this.foeList().find((o) => o.entityId === id && !o.dead);
     if (e) {
       // far from here (or long ago): no need for the fireworks
-      if (!(e instanceof Boss) && Math.abs(e.x - this.player.x) > VIEW_W) {
+      if (!(e instanceof Boss) && (this.quiet || Math.abs(e.x - this.player.x) > VIEW_W)) {
         this.taken.add(id);
         e.dead = true;
         e.destroy();
@@ -2566,10 +2569,41 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       return;
     }
     const item = (this.pickups.getChildren() as unknown as Pickup[]).find((o) => o.entityId === id && o.active);
-    if (item) return this.collect(item, true);
+    if (item) return this.quiet ? this.already(item) : this.collect(item, true);
     const g = this.gates.find((o) => o.entityId === id && !o.open && !o.boss);
     if (g) this.swingOpen(g);
     this.taken.add(id);
+  }
+
+  /** Won before I got here. It is in the count, but it was paid into the purse at the time. */
+  private already(item: Pickup): void {
+    this.taken.add(item.entityId!);
+    if (item.secret) this.secretsFound.add(`e${item.entityId}`);
+    if (item.kind === 'chest') {
+      item.setFrame(1);
+      item.kind = 'opened';
+      return;
+    }
+    if (item.kind === 'coin') {
+      this.coins++;
+      this.banked++;
+    } else if (item.kind === 'gem') {
+      this.gems++;
+      this.banked += GEM_VALUE;
+    } else if (item.kind === 'key') this.hasKey = true;
+    else if (item.kind === 'core') {
+      this.cores++;
+      if (this.theme.relic.texture === 'beacon') this.lightBeacon(item.x, item.y + 22);
+    }
+    item.destroy();
+  }
+
+  /** Straight to the last checkpoint, side by side. */
+  startAtCheckpoint(): { x: number; y: number } {
+    const p = this.player;
+    p.body.reset(this.respawn.x + (this.mates?.lane ?? 0), this.respawn.y);
+    this.cameras.main.centerOn(p.x, p.y);
+    return { x: p.x, y: p.y };
   }
 
   /** A friend raised a checkpoint: it counts for everybody. */
@@ -2579,6 +2613,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     c.on = true;
     c.sprite.play('checkpoint-wave');
     if (c.x > this.respawn.x) this.respawn = { x: c.x, y: c.y };
+    if (!this.quiet) this.bankCoins();
     this.sfx('checkpoint');
     if (this.player.alive) this.heal(this.player.maxHealth);
   }
@@ -2811,7 +2846,10 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private keepProgress(): number {
     const n = this.levelNo;
     const s = settings();
-    const earned = starsFor({ secrets: this.secretsFound.size, secretsTotal: this.secretsTotal, deaths: this.deaths });
+    // (nobody knows how often you fell on the way to a checkpoint from another day)
+    const deaths = this.mates!.party.room?.from ? Math.max(1, this.deaths) : this.deaths;
+    const earned = starsFor({ secrets: this.secretsFound.size, secretsTotal: this.secretsTotal, deaths });
+    savePartySave(null);
     saveSettings({
       stars: { ...s.stars, [n]: (s.stars[n] ?? 0) | earned },
       // (jumping ahead with a friend does not open everything in between)
@@ -3003,7 +3041,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         this.heal(this.player.maxHealth);
         this.saveProgress();
         this.mates?.coop?.flag(i);
-        this.events.emit('toast', this.mates ? 'CHECKPOINT! HEALTH RESTORED' : 'CHECKPOINT! HEALTH RESTORED, GAME SAVED');
+        this.events.emit('toast', this.mates ? this.mates.coop ? 'CHECKPOINT! SAVED FOR ALL OF YOU' : 'CHECKPOINT! HEALTH RESTORED' : 'CHECKPOINT! HEALTH RESTORED, GAME SAVED');
       }
     }
   }
@@ -3039,6 +3077,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   findRoom(): void {
     if (this.secretsFound.has('wall')) return;
     this.secretsFound.add('wall');
+    if (this.quiet) return;
     this.sfx('secret');
     this.events.emit('toast', 'A SECRET ROOM!');
   }

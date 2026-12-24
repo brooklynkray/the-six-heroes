@@ -58,9 +58,11 @@ export interface Room {
   run: number;
   /** everybody has loaded: count down and go */
   go: boolean;
+  /** carrying on from the checkpoint the host has kept */
+  from: boolean;
 }
 
-export const openRoom = (me: Seat, level: number): Room => ({ v: 1, mode: 'team', rev: 1, seats: [me], level, phase: 'lobby', run: 0, go: false });
+export const openRoom = (me: Seat, level: number): Room => ({ v: 1, mode: 'team', rev: 1, seats: [me], level, phase: 'lobby', run: 0, go: false, from: false });
 export const seatOf = (r: Room | null, id: string): Seat | null => r?.seats.find((s) => s.id === id) ?? null;
 const next = (r: Room, change: Partial<Room>): Room => ({ ...r, ...change, rev: r.rev + 1 });
 
@@ -92,7 +94,7 @@ export function change(r: Room, id: string, want: Partial<Omit<Seat, 'id'>>): Ro
 }
 
 export const leave = (r: Room, id: string): Room => (seatOf(r, id) ? next(r, { seats: r.seats.filter((s) => s.id !== id) }) : r);
-export const startRun = (r: Room, level: number): Room => next(r, { level, phase: 'run', run: r.run + 1, go: false, seats: r.seats.map((s) => ({ ...s, ready: false })) });
+export const startRun = (r: Room, level: number, from = false): Room => next(r, { level, phase: 'run', run: r.run + 1, go: false, from: from && r.mode === 'team', seats: r.seats.map((s) => ({ ...s, ready: false })) });
 export const sayGo = (r: Room): Room => next(r, { go: true });
 export const toLobby = (r: Room): Room => next(r, { phase: 'lobby', go: false });
 export const setLevel = (r: Room, level: number): Room => (level === r.level ? r : next(r, { level }));
@@ -123,7 +125,7 @@ export function readRoom(x: unknown): Room | null {
     if (!s || !isId(s.id) || !isHeroId(s.hero) || seats.some((o) => o.id === s.id)) return null;
     seats.push({ id: s.id, name: cleanName(s.name), hero: s.hero, ready: s.ready === true });
   }
-  return { v: 1, mode: r.mode, rev: r.rev, seats, level: r.level, phase: r.phase, run: r.run, go: r.go === true };
+  return { v: 1, mode: r.mode, rev: r.rev, seats, level: r.level, phase: r.phase, run: r.run, go: r.go === true, from: r.from === true };
 }
 
 /** What a guest asks for: a seat, or a change to their own. */

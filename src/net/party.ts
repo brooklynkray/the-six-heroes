@@ -213,8 +213,8 @@ export class Party {
     if (this.isHost && this.room) this.set(setMode(this.room, m));
   }
 
-  start(level = this.room?.level ?? 1): void {
-    if (this.isHost && this.room) this.set(startRun(this.room, level));
+  start(level = this.room?.level ?? 1, from = false): void {
+    if (this.isHost && this.room) this.set(startRun(this.room, level, from));
   }
 
   backToLobby(): void {

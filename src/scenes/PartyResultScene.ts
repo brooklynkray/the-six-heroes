@@ -13,6 +13,7 @@ import type { Act } from '../net/wire';
 import { Controls } from '../systems/controls';
 import { nameOf, PARTY_COLOURS } from '../systems/Mates';
 import { settings } from '../systems/settings';
+import { loadPartySave } from '../systems/runSave';
 import { STAR } from '../systems/stars';
 import { SHOUTS, SHOUT_KINDS, SHOUT_LABELS } from '../story/shouts';
 import { button } from '../ui/button';
@@ -151,9 +152,10 @@ export class PartyResultScene extends Phaser.Scene {
       if (level < LEVELS.length) items.push({ label: `NEXT: ${levelDef(level + 1).name}`, onSelect: () => p.start(level + 1) });
       items.push({ label: this.team ? 'PLAY IT AGAIN' : 'RACE AGAIN', onSelect: () => p.start(level) }, { label: 'BACK TO THE LOBBY', onSelect: () => p.backToLobby() });
     }
+    if (what === 'host' && this.team && !p.status.won && loadPartySave(level)) items.unshift({ label: 'TRY AGAIN FROM THE CHECKPOINT', onSelect: () => p.start(level, true) });
     items.push({ label: `MICHAEL'S RUM SHOP (${settings().purse} COINS)`, onSelect: () => this.shop() });
     items.push({ label: 'LEAVE THE PARTY', onSelect: () => this.exit() });
-    this.menu = new Menu(this, 430, items.length > 2 ? 274 : 294, items, { gap: items.length > 4 ? 17 : 19 });
+    this.menu = new Menu(this, 430, items.length > 5 ? 268 : items.length > 2 ? 274 : 294, items, { gap: items.length > 5 ? 15 : items.length > 4 ? 17 : 19 });
   }
 
   private shout(i: number): void {

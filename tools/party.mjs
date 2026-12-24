@@ -1,5 +1,5 @@
 // Friends in separate browsers, playing together for real.
-//   npx vite --port 5190 &   node tools/party.mjs [story|strike|race|team|boss|awkward|three|relay|touch|trouble|world|fight|gone|ride|dark|solo]  (world, fight, gone and solo take a level: fight 3)   SHOTS=<folder> for pictures, BASE=<url> to test another copy
+//   npx vite --port 5190 &   node tools/party.mjs [story|strike|carry|race|team|boss|awkward|three|relay|touch|trouble|world|fight|gone|ride|dark|solo]  (world, fight, gone and solo take a level: fight 3)   SHOTS=<folder> for pictures, BASE=<url> to test another copy
 import { chromium } from 'playwright-core';
 const BASE = process.env.BASE ?? 'http://localhost:5190/', SHOTS = process.env.SHOTS, want = process.argv[2];
 let bad = 0;
@@ -101,10 +101,12 @@ const jobs = {
       }
       ok(`level ${n}: every kind of enemy is in the same place for both`, off.every((o) => o[1] < 42 && !/truetrue|falsefalse/.test(o[2])), off.map((o) => `${o[0]} ${o[1].toFixed(0)}px`).join(', '));
       const mach = `(s) => new Promise((done) => { const at = Math.ceil(Date.now() / 400) * 400 + 200; setTimeout(() => done({ t: s.worldNow - Date.now(), movers: s.movers.map((m) => [m.sprite.x, m.sprite.y]), winds: s.winds.map((w) => w.state).join(), water: s.waters.map((w) => w.line.y) }), at - Date.now()); })`;
-      const [m1, m2] = await both([a, c], mach), far = Math.max(0, ...m1.movers.map((m, i) => Math.hypot(m[0] - m2.movers[i][0], m[1] - m2.movers[i][1]))), tide = Math.max(0, ...m1.water.map((y, i) => Math.abs(y - m2.water[i])));
+      // (one gust can turn between two looks at it: a real difference is there every time)
+      let m1, m2; for (let i = 0; i < 4 && (!m1 || m1.winds !== m2.winds); i++) [m1, m2] = await both([a, c], mach);
+      const far = Math.max(0, ...m1.movers.map((m, i) => Math.hypot(m[0] - m2.movers[i][0], m[1] - m2.movers[i][1]))), tide = Math.max(0, ...m1.water.map((y, i) => Math.abs(y - m2.water[i])));
       ok(`level ${n}: platforms, wind and tide agree`, far < 6 && tide < 4 && m1.winds === m2.winds && Math.abs(m1.t - m2.t) < 60, `${m1.movers.length} platforms ${far.toFixed(1)}px, ${m1.water.length} waters ${tide.toFixed(1)}px, clocks ${Math.abs(m1.t - m2.t).toFixed(0)}ms`);
       if (m1.movers.length) {
-        const top = await g(c, '(s) => { s.player.body.setAllowGravity(true); const m = s.movers.find((m) => Math.abs(m.bx - m.ax) > 30) ?? s.movers[0]; s.__m = m; s.player.body.reset(m.sprite.x, m.sprite.y - 2); return m.sprite.y; }'); await c.waitForTimeout(1800);
+        const top = await g(c, '(s) => { s.player.body.setAllowGravity(true); const m = s.movers.find((m) => Math.abs(m.bx - m.ax) > 30) ?? s.movers[0]; s.__m = m; s.player.body.reset(m.sprite.x, m.sprite.y - 2); s.winds.length = 0; return m.sprite.y; }'); await c.waitForTimeout(1800); // (on Mount Fuji the wind would blow you along it)
         ok(`level ${n}: a platform carries you`, await g(c, '(s) => { const m = s.__m, p = s.player; return Math.abs(p.y - m.sprite.y) < 4 && Math.abs(p.x - m.sprite.x) < 24; }'), String(top)); await shot(c, `world${n}-platform`);
       }
       for (const p of [a, c]) await p.context().close();
@@ -312,6 +314,22 @@ const jobs = {
     await g(c, '(s) => { s.findRoom(); s.mates.coop.flag(99); }'); ok('a secret room counts for both', await until(a, () => window.__game.scene.getScene('game').secretsFound.has('wall'), null, 3000));
     for (const p of [a, c]) await p.evaluate(() => { const s = window.__game.scene.getScene('game'); s.finishTogether(); }); await Promise.all([a, c].map(skipFilm)); await scene(a, 'party-result'); await a.waitForTimeout(700); await shot(a, 'result-stars');
     ok('the stars are kept', ((await a.evaluate(() => JSON.parse(localStorage.getItem('five-heroes-settings-v1')).stars?.[1])) & 1) === 1);
+  },
+  /** stop at a checkpoint, and carry on from it in a new party, opened by the other one */
+  async carry() {
+    const n = Number(process.argv[3] ?? 1), G = '(s) => ({ x: s.player.x, start: s.level.entities.find((e) => e.type === "start").x * 16, respawn: s.respawn.x, coins: s.coins, gems: s.gems, taken: s.takenIds.size, foes: s.foeList().filter((e) => !e.dead && e.entityId < 3000).length, on: s.checkpoints.filter((c) => c.on).length, room: s.secretsFound.size, key: s.hasKey, cores: s.cores })';
+    let [a, c] = await meet([['ALPHA', 'brooklyn'], ['BRAVO', 'mimi']]); await start([a, c], 'team', n); await going(a); await going(c); await safe(a); await safe(c); await a.waitForTimeout(2500);
+    await g(a, `(s) => { let k = 0; for (const o of [...s.pickups.getChildren()]) if (o.entityId !== undefined && (['key', 'core', 'chest', 'gem'].includes(o.kind) || (o.kind === 'coin' && k++ < 12))) s.collect(o); s.foeList().filter((e) => e !== s.boss).slice(0, 4).forEach((e) => s.strike(e, 90, 1, 0, 'x')); }`); await a.waitForTimeout(900);
+    const last = await g(a, '(s) => { const c = s.checkpoints[Math.min(1, s.checkpoints.length - 1)]; s.player.body.reset(c.x, c.y); return c.x; }'); ok('a checkpoint is kept on both devices', await until(c, () => !!localStorage.getItem('six-heroes-party-run-v1')) && await a.evaluate(() => !!localStorage.getItem('six-heroes-party-run-v1'))); await a.waitForTimeout(500);
+    const was = await g(a, G), purse = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('five-heroes-settings-v1')).purse);
+    // everybody goes home; next time it is BRAVO who opens the party
+    const url = (p, q) => p.goto(`${BASE}?${q}`); await a.evaluate(() => window.__party().leave()); await c.evaluate(() => window.__party().leave()); await a.evaluate(() => { localStorage.removeItem('six-heroes-party-run-v1'); }); await url(c, 'scene=party'); await scene(c, 'party'); await c.waitForTimeout(500); await key(c, 'Enter'); await until(c, () => window.__party()?.room);
+    await url(a, new URL(await c.evaluate(() => window.__party().link)).search.slice(1)); await scene(a, 'party'); await a.waitForTimeout(500); await key(a, 'Enter'); await until(c, () => window.__party().friends.length === 1); await c.evaluate((n) => window.__party().pickLevel(n), n); await a.waitForTimeout(700); await key(a, 'Enter'); await until(c, () => window.__party().friends[0].ready); await c.waitForTimeout(400); await shot(c, 'carry-lobby');
+    const p0 = [await purse(a), await purse(c)]; await key(c, 'Enter'); ok('straight back in, without the film', await scene(c, 'game') && await scene(a, 'game') && await going(a) && await going(c)); await safe(a); await safe(c); await a.waitForTimeout(700); await shot(a, 'carry-on');
+    const now = await both([a, c], G); ok('both of us at the checkpoint', now.every((o) => Math.abs(o.x - last) < 90 && o.respawn === was.respawn && o.on === was.on), JSON.stringify(now.map((o) => o.x)));
+    const got = (o) => [o.taken, o.foes, o.key, o.cores, o.room].join(); ok('with everything we had won', now.every((o) => got(o) === got(was) && o.coins > 0), `${got(was)} | ${now.map(got).join(' | ')}`);
+    await both([a, c], '(s) => s.bankCoins()'); ok('both were paid at the checkpoint', p0.every((x) => x > 300)); ok('and nobody is paid twice', (await purse(a)) === p0[0] && (await purse(c)) === p0[1], `${p0} then ${[await purse(a), await purse(c)]}`);
+    await both([a, c], '(s) => s.finishTogether()'); await skipFilm(a); if (n === 5) await skip(a, 'ending'); await scene(a, 'party-result'); ok('and once it is won there is nothing left to carry on with', await c.evaluate(() => !localStorage.getItem('six-heroes-party-run-v1')));
   },
   async race() {
     const [a, c] = await meet([['ALPHA', 'brooklyn'], ['BRAVO', 'brooklyn']]);

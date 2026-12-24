@@ -82,7 +82,7 @@ An opening movie, films between the levels, and a comic page for every boss. The
 - **Sofia speaks Thai** when it matters, always with how to say it and what it means. เก่งมาก!
 - **Everyone talks like themselves.** Howzit bru, wha' happenin' dread, six seven, crack on: they all have something to
   shout when you swap, win, get hurt or stand about too long.
-- **The game saves at every checkpoint**, so you can close it and continue later.
+- **The game saves at every checkpoint**, so you can close it and continue later. That works with friends too: pick "From checkpoint" in the lobby.
 - **Three stars on every level**: finish it, find every secret, lose no lives. Finish a level with one hero alone
   and their face goes on its card.
 

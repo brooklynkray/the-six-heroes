@@ -73,3 +73,46 @@ export function clearRun(): void {
     /* nothing to clear */
   }
 }
+
+// ------------------------------------------------------------------ with friends
+/** How far a party got. Everybody keeps a copy, so whoever opens the next party can carry on from it. */
+export interface PartySave {
+  level: number;
+  size: number;
+  taken: number[];
+  /** checkpoints, lamps and the secret room, as Coop numbers them */
+  flags: number[];
+}
+
+const PARTY_KEY = 'six-heroes-party-run-v1';
+
+export function parsePartySave(raw: string | null): PartySave | null {
+  if (!raw) return null;
+  try {
+    const o = JSON.parse(raw) as Partial<PartySave> | null;
+    const ids = (a: unknown, below: number): a is number[] => Array.isArray(a) && a.every((n) => Number.isInteger(n) && n >= 0 && n < below);
+    if (!o || typeof o !== 'object' || !num(o.level) || o.level < 1 || !num(o.size) || !ids(o.taken, o.size) || !ids(o.flags, 100) || !o.flags.length) return null;
+    return { level: o.level, size: o.size, taken: o.taken, flags: o.flags };
+  } catch {
+    return null;
+  }
+}
+
+export function loadPartySave(level: number): PartySave | null {
+  try {
+    const s = parsePartySave(localStorage.getItem(PARTY_KEY));
+    return s?.level === level ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+/** null: that level is finished, there is nothing left to carry on with. */
+export function savePartySave(s: PartySave | null): void {
+  try {
+    if (s) localStorage.setItem(PARTY_KEY, JSON.stringify(s));
+    else localStorage.removeItem(PARTY_KEY);
+  } catch {
+    /* storage blocked: next time starts from the beginning */
+  }
+}

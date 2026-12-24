@@ -34,6 +34,7 @@ export class PartyHud {
   private strip: Phaser.GameObjects.Container;
   private notice: Phaser.GameObjects.BitmapText;
   private noticeBack: Phaser.GameObjects.Rectangle;
+  private waitBack: Phaser.GameObjects.Rectangle;
   private lastCount = '';
   private takenNow = '';
 
@@ -45,6 +46,7 @@ export class PartyHud {
     this.clock = text(s, STRIP.x0 - 12, STRIP.y - 3, '0:00', { font: 'gold', align: 'right' });
     this.strip.add(this.clock);
     this.count = text(s, VIEW_W / 2, 222, '', { font: 'gold', scale: 7 }).setOrigin(0.5).setDepth(DEPTH.hud + 15);
+    this.waitBack = s.add.rectangle(VIEW_W / 2, 222, 10, 10, 0x0b0d26, 0.88).setStrokeStyle(1, 0xf4c542).setDepth(DEPTH.hud + 14).setVisible(false);
     this.wait = text(s, VIEW_W / 2, 222, '', { font: 'ice', scale: 2, align: 'center' }).setOrigin(0.5).setCenterAlign().setDepth(DEPTH.hud + 15);
 
     // clear of the heroes, above the shout button
@@ -185,5 +187,6 @@ export class PartyHud {
     this.notice.setText(m.notice);
     this.noticeBack.setVisible(!!m.notice).setSize(this.notice.width + 16, 18);
     this.wait.setText(!missing ? '' : missing.length ? `WAITING FOR ${missing.map(nameOf).join(' AND ')}...${missing.some((f) => f.status.phase === 'film') ? '\nSTILL WATCHING THE STORY' : ''}` : 'GET READY...');
+    this.waitBack.setVisible(!!missing).setSize(this.wait.width + 24, this.wait.height + 14).setOrigin(0.5);
   }
 }

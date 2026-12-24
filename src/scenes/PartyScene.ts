@@ -14,6 +14,7 @@ import { cleanName, codeFrom, MAX_PLAYERS } from '../net/wire';
 import { Controls, isTouchDevice } from '../systems/controls';
 import { autoFullscreen } from '../systems/fullscreen';
 import { nameOf, PARTY_COLOURS } from '../systems/Mates';
+import { loadPartySave } from '../systems/runSave';
 import { settings, saveSettings } from '../systems/settings';
 import { askText, asking } from '../ui/askText';
 import { button, type Button } from '../ui/button';
@@ -42,7 +43,9 @@ export class PartyScene extends Phaser.Scene {
   private noteUntil = 0;
   private seats = 0;
   private modeText!: Phaser.GameObjects.BitmapText;
-  private buttons!: { mode: Button; ready: Button; invite: Button; up: Button; down: Button };
+  private buttons!: { mode: Button; ready: Button; invite: Button; up: Button; down: Button; from: Button };
+  /** from the last checkpoint, if there is one, rather than from the start */
+  private carryOn = true;
 
   constructor() {
     super('party');
@@ -57,6 +60,7 @@ export class PartyScene extends Phaser.Scene {
     this.drawn = '';
     this.busy = this.leaving = false;
     this.seats = this.noteUntil = 0;
+    this.carryOn = true;
     this.invited = codeFrom(new URLSearchParams(location.search).get('join') ?? '');
 
     this.add.tileSprite(0, 0, VIEW_W, VIEW_H, 'bg-dungeon').setOrigin(0).setAlpha(0.85);
@@ -189,6 +193,7 @@ export class PartyScene extends Phaser.Scene {
       mode: button(this, 540, 40, 150, '', () => this.mode(), 26),
       down: button(this, 176, 260, 34, '<', () => this.level(-1), 24),
       up: button(this, VIEW_W - 176, 260, 34, '>', () => this.level(1), 24),
+      from: button(this, 557, 260, 138, '', () => this.fromWhere(), 24),
       invite: button(this, 196, 320, 124, 'INVITE', () => void this.invite(), 32),
       ready: button(this, VIEW_W - 92, 320, 144, 'READY!', () => this.ready(), 32),
     };
@@ -200,6 +205,7 @@ export class PartyScene extends Phaser.Scene {
     text(this, VIEW_W / 2, 344, isTouchDevice() ? 'SEND THE LINK, OR JUST READ OUT THE CODE' : 'LEFT AND RIGHT: HERO   UP AND DOWN: LEVEL   M: MODE   B: SHOP   I: INVITE   ENTER: READY', { align: 'center' }).setAlpha(0.6);
     this.input.keyboard?.on('keydown-I', () => void this.invite());
     this.input.keyboard?.on('keydown-M', () => this.mode());
+    this.input.keyboard?.on('keydown-C', () => this.fromWhere());
     this.input.keyboard?.on('keydown-B', () => this.shop());
   }
 
@@ -218,6 +224,19 @@ export class PartyScene extends Phaser.Scene {
     if (!p?.room || !p.isHost || this.leaving || asking()) return;
     p.pickMode(p.room.mode === 'team' ? 'race' : 'team');
     this.say(p.room.mode === 'team' ? 'TOGETHER: THE SAME ENEMIES. PICK EACH OTHER UP!' : 'RACE: FIRST ONE THROUGH THE LAST DOOR WINS.');
+    audio.sfx('menuMove');
+  }
+
+  /** This party has been here before, and got as far as a checkpoint. */
+  private get saved(): boolean {
+    const r = Party.current?.room;
+    return r?.mode === 'team' && !!loadPartySave(r.level);
+  }
+
+  private fromWhere(): void {
+    if (this.leaving || asking() || !Party.current?.isHost || !this.saved) return;
+    this.carryOn = !this.carryOn;
+    this.say(this.carryOn ? 'CARRY ON FROM THE LAST CHECKPOINT.' : 'START AGAIN FROM THE BEGINNING.');
     audio.sfx('menuMove');
   }
 
@@ -254,7 +273,7 @@ export class PartyScene extends Phaser.Scene {
     const late = others.filter((f) => !f.ready);
     if (!others.length) this.say('NOBODY ELSE IS HERE YET. SEND SOMEBODY THE LINK!');
     else if (late.length) this.say(`WAITING FOR ${late.map(nameOf).join(' AND ')} TO PRESS READY`);
-    else return p.start();
+    else return p.start(p.room!.level, this.saved && this.carryOn);
     audio.sfx('hurt');
   }
 
@@ -317,7 +336,7 @@ export class PartyScene extends Phaser.Scene {
   private showLobby(p: Party): void {
     const all = p.everyone;
     const host = p.hostFriend?.id;
-    const sig = JSON.stringify([all.map((f) => [f.id, f.name, f.hero, f.ready]), host, p.room?.level, p.room?.mode]);
+    const sig = JSON.stringify([all.map((f) => [f.id, f.name, f.hero, f.ready]), host, p.room?.level, p.room?.mode, this.carryOn]);
     if (sig !== this.drawn) {
       if (this.drawn && all.length > this.seats) audio.sfx('checkpoint');
       this.seats = all.length;
@@ -332,6 +351,8 @@ export class PartyScene extends Phaser.Scene {
       this.buttons.mode.set(`< ${how} >`, true);
       this.buttons.mode.show(p.isHost);
       this.modeText.setText(p.isHost || !p.seated ? '' : how);
+      this.buttons.from.set(this.carryOn ? '< FROM CHECKPOINT >' : '< FROM THE START >');
+      this.buttons.from.show(p.isHost && this.saved);
       for (const b of [this.buttons.up, this.buttons.down]) b.show(p.isHost);
       this.buttons.ready.show(p.seated);
       this.buttons.invite.show(p.seated && all.length < MAX_PLAYERS);
@@ -362,7 +383,7 @@ export class PartyScene extends Phaser.Scene {
     this.cameras.main.flash(250, 255, 240, 200);
     this.time.delayedCall(250, () => this.cameras.main.fadeOut(300));
     // together, the story comes first, as it does alone; not in a race, and not when the others are already off
-    const film = p.room!.mode === 'team' && !p.room!.go;
+    const film = p.room!.mode === 'team' && !p.room!.go && !p.room!.from;
     if (film) p.watchFilm();
     this.time.delayedCall(570, () => {
       const level = p.room?.level ?? 1;

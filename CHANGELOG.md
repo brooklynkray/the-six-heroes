@@ -6,6 +6,15 @@ at the bottom right of the title screen.
 
 Version numbers: the **middle** number goes up for new features and the **last** number for fixes.
 
+## [1.21.0] - 2026-12-24: Carry On From the Checkpoint
+
+### Together
+- **Stopped halfway? Carry on from the last checkpoint.** It is saved for everybody at each flag you reach together. Whoever starts the next party picks "From checkpoint" in the lobby, and you all begin there with your coins and gems still counted.
+- Lost the level? The results screen offers to try again from the checkpoint too.
+- A checkpoint now banks the coins of everyone in the party, not only the one who touched the flag.
+- A run carried on from a checkpoint can't earn the star for no falls, because it didn't start at the beginning.
+- "Waiting for..." messages are easier to read.
+
 ## [1.20.0] - 2026-12-24: The Whole Story, Together
 
 Playing together is now the full game, just with friends in it. The first version left out the story, the boss pages and the shop.
