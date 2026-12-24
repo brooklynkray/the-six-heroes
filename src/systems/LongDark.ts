@@ -22,9 +22,12 @@ export class LongDark {
 
   private readonly onAll: (() => void) | null;
 
-  constructor(host: LampHost, onAll: (() => void) | null = null) {
+  private readonly onLit: ((i: number) => void) | null;
+
+  constructor(host: LampHost, onAll: (() => void) | null = null, onLit: ((i: number) => void) | null = null) {
     this.host = host;
     this.onAll = onAll;
+    this.onLit = onLit;
   }
 
   add(x: number, y: number): void {
@@ -59,12 +62,16 @@ export class LongDark {
   }
 
   update(active: boolean, now: number, dt: number): void {
-    const p = this.host.player;
+    // the light each hero carries is their own
+    const p = this.host.here ?? this.host.player;
     if (!active || !p.alive) {
       this.refill();
       return;
     }
-    for (const l of this.lamps) if (!l.lit && Math.abs(p.x - l.x) < 20 && Math.abs(p.y - 20 - l.y) < 44) this.ignite(l);
+    for (const [i, l] of this.lamps.entries()) if (!l.lit && Math.abs(p.x - l.x) < 20 && Math.abs(p.y - 20 - l.y) < 44) {
+      this.onLit?.(i);
+      this.lightUp(i);
+    }
     this.light = stepLight(this.light, this.lampAt(p.x, p.y - 20), dt);
     if (this.light > 0) {
       this.biteAt = 0;
@@ -77,10 +84,21 @@ export class LongDark {
     else if (now > this.biteAt) {
       this.biteAt = now + GLOOM.biteMs;
       const { x, y } = p.body.velocity;
-      this.host.hurtPlayer(1, p.x, true);
+      if (this.host.hurtHere) this.host.hurtHere(1, p.x, true);
+      else this.host.hurtPlayer(1, p.x, true);
       // it bites, but it doesn't throw you about in the dark
       if (p.alive) p.body.setVelocity(x, y);
     }
+  }
+
+  /** One hero has reached it: it burns for all of them. */
+  lightUp(i: number): void {
+    const l = this.lamps[i];
+    if (l && !l.lit) this.ignite(l);
+  }
+
+  get allLit(): boolean {
+    return this.lamps.length > 0 && this.lamps.every((l) => l.lit);
   }
 
   private ignite(l: Lamp): void {

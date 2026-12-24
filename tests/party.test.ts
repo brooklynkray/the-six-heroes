@@ -1,3 +1,5 @@
+import { moverAt } from '../src/systems/mover';
+import { WAVES } from '../src/systems/river';
 import { describe, expect, it } from 'vitest';
 import { FONT_CHARS } from '../src/art/font';
 import { HERO_ORDER } from '../src/characters/definitions';
@@ -11,7 +13,7 @@ const A = 'aaaaaaaa';
 const B = 'baaaaaaa';
 const C = 'caaaaaaa';
 const three = (): Room => sit(sit(openRoom(seat('a'), 1), seat('b', 'sofia'))!, seat('c', 'michael'))!;
-const pos = (t: number, x: number, more: Partial<Pos> = {}): Pos => ({ t, x, y: 100, vx: 100, vy: 0, hero: 'sofia', anim: 'run', n: 1, left: false, dead: false, riding: false, busy: false, down: false, hp: 1, run: 1, at: 0.25, ...more });
+const pos = (t: number, x: number, more: Partial<Pos> = {}): Pos => ({ t, x, y: 100, vx: 100, vy: 0, hero: 'sofia', anim: 'run', n: 1, left: false, dead: false, riding: false, busy: false, down: false, hp: 1, light: 0.5, run: 1, at: 0.25, ...more });
 
 describe('party codes and names', () => {
   it('makes codes that read back, typed any way or as a whole link', () => {
@@ -187,15 +189,15 @@ describe('what friends call out', () => {
 });
 
 describe('playing together', () => {
-  const foe = { id: 7, seq: 2, t: 1000, run: 1, x: 10.5, y: 20, vx: 3, vy: 0, frame: 4, tint: 0xffffff, fill: false, left: true, shown: true, ghostly: false, tame: true, hp: 3, angle: 0, pose: [2, 1], dead: false };
-  it('is the usual way to play a level that has it, and a race everywhere else', () => {
+  const foe = { id: 7, seq: 2, t: 1000, run: 1, x: 10.5, y: 20, vx: 3, vy: 0, frame: 4, tint: 0xffffff, fill: false, left: true, shown: true, ghostly: false, tame: true, hp: 3, angle: 0, alpha: 0.5, pose: [2, 1], dead: false };
+  it('is the usual way to play, and changing level keeps whatever was chosen', () => {
     const r = openRoom(seat('a'), 1);
     expect(r.mode).toBe('team');
     expect(setMode(r, 'race').mode).toBe('race');
-    const two = setLevel(r, 2);
-    expect(two.mode).toBe('race');
-    expect(setMode(two, 'team')).toBe(two);
-    expect(setLevel(two, 1).mode).toBe('team');
+    for (let n = 1; n <= LEVELS.length; n++) {
+      expect(startRun(setLevel(r, n), n).mode).toBe('team');
+      expect(setLevel(setMode(r, 'race'), n).mode).toBe('race');
+    }
     expect(readRoom(JSON.parse(JSON.stringify(r)))?.mode).toBe('team');
     expect(readRoom({ ...r, mode: 'other' })).toBeNull();
   });
@@ -209,7 +211,25 @@ describe('playing together', () => {
   it('only does to the world what an enemy is allowed to do', () => {
     expect(readAct({ k: 'do', f: 'spawnBoulder', a: [1, 2, 3, 4], s: '' })).not.toBeNull();
     for (const bad of [{ f: 'finish', a: [], s: '' }, { f: 'toString', a: [], s: '' }, { f: 'spawnBoulder', a: [1], s: '' }, { f: 'sfx', a: [], s: '../x' }, { f: 'dropHeart', a: [1, Infinity], s: '' }]) expect(readAct({ k: 'do', ...bad })).toBeNull();
+    expect(readAct({ k: 'minion', id: 3001, what: 'fish', x: 5, y: 6 })).not.toBeNull();
+    for (const bad of [{ id: 12, what: 'fish' }, { id: 3001, what: 'boss' }, { id: 7001, what: 'fish' }]) expect(readAct({ k: 'minion', x: 5, y: 6, ...bad })).toBeNull();
+    expect(readAct({ k: 'ride', at: 5, n: 0 })).toBeNull();
+    expect(readAct({ k: 'clock', t: Infinity })).toBeNull();
     expect(readAct({ k: 'hit', id: 3, dmg: 9999, dir: 1, knock: 1, tag: 'x' })).toBeNull();
     expect(readAct({ k: 'took', ids: [1, 'x'], flags: [] })).toBeNull();
+  });
+});
+
+describe('things everybody shares', () => {
+  it('glides from end to end, waits at both, and never jumps', () => {
+    const length = 160;
+    const seen = Array.from({ length: 2400 }, (_, i) => moverAt(i * 5, length));
+    expect(Math.min(...seen)).toBe(0);
+    expect(Math.max(...seen)).toBe(1);
+    for (let i = 1; i < seen.length; i++) expect(Math.abs(seen[i] - seen[i - 1]) * length).toBeLessThan(0.3);
+    expect(moverAt(5000, 0)).toBe(0);
+  });
+  it('has a number of its own for everything in the river', () => {
+    expect(WAVES.reduce((n, w) => n + w.n, 0)).toBeLessThan(99);
   });
 });

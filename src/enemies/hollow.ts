@@ -71,6 +71,8 @@ export class Shade extends Enemy {
 /** Anything that comes down the river: it moves by its own rule, and being hit never slows it. */
 export abstract class RiverThing extends Enemy {
   protected age = 0;
+  /** they come and go too quickly to be handed about */
+  readonly bound = true;
 
   constructor(host: EnemyHost, x: number, y: number, cfg: Omit<EnemyConfig, 'flying' | 'stompable'>) {
     super(host, x, y, { ...cfg, flying: true, stompable: false, weight: 0 });
@@ -92,6 +94,11 @@ export abstract class RiverThing extends Enemy {
     this.age += dtMs / 1000;
     this.drift();
     if (this.past) this.leave();
+  }
+
+  watch(dtMs: number, silent: number): void {
+    this.age += dtMs / 1000;
+    if (silent > 1500 || this.past) this.leave();
   }
 
   leave(): void {
@@ -231,6 +238,11 @@ export class Dread extends RiverThing {
 
   protected get past(): boolean {
     return false;
+  }
+
+  /** it never slips away, however quiet the line goes */
+  watch(dtMs: number): void {
+    this.age += dtMs / 1000;
   }
 
   protected drift(): void {

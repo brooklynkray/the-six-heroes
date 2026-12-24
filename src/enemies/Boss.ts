@@ -16,6 +16,7 @@ import Phaser from 'phaser';
 import { Enemy, type EnemyHost } from './Enemy';
 import { DEPTH } from '../config';
 import type { HeroId } from '../characters/definitions';
+import type { Player } from '../characters/Player';
 import type { BossTheme } from '../levels/themes';
 
 export interface BossHost extends EnemyHost {
@@ -24,7 +25,12 @@ export interface BossHost extends EnemyHost {
   spawnIcicleRain(x: number): void;
   arena: { left: number; right: number; floor: number };
   shake(intensity: number, ms: number): void;
+  foeList(): Enemy[];
 }
+
+/** with friends: how long a blow stops him, and how soon another can (ms) */
+const FLINCH = 260;
+const FLINCH_EVERY = 900;
 
 type Move = 'walk' | 'slamWind' | 'slam' | 'throw' | 'roar' | 'chargeWind' | 'charge' | 'stunned' | 'rain';
 
@@ -90,6 +96,16 @@ export class Boss extends Enemy {
     return false;
   }
 
+  private flinchAt = -FLINCH_EVERY;
+
+  /** A blow stops him for a moment; but friends hitting in turn must not pin him to the spot. */
+  get stunned(): boolean {
+    if (!super.stunned || !this.host.here) return super.stunned;
+    const now = this.scene.time.now;
+    if (now - this.flinchAt >= FLINCH_EVERY) this.flinchAt = now;
+    return now - this.flinchAt < FLINCH;
+  }
+
   /** More heroes, more boss: before the fight starts. */
   toughen(hp: number): void {
     (this as { look: BossTheme }).look = { ...this.look, hp };
@@ -97,7 +113,37 @@ export class Boss extends Enemy {
   }
 
   /** The other end of pose(): called every frame where somebody else runs him. */
-  mirror(_pose: number[]): void {}
+  mirror(_pose: number[], _dtMs: number): void {}
+
+  /** His intro is over, on a screen that only shows him: whoever runs him wakes him. */
+  awaken(): void {
+    this.wake();
+  }
+
+  /** Whoever ran him has gone: carry on from what could be seen. */
+  inherit(): void {}
+
+  /** A friend touched something he dropped. */
+  touched(): void {}
+
+  shrugs(_dir: number, _tag: string): boolean {
+    return this.guarded;
+  }
+
+  /** The hero on this screen. Whatever burns, blows or pulls does it to everybody, each on their own screen. */
+  protected get local(): Player {
+    return this.host.here ?? this.host.player;
+  }
+
+  protected hurtLocal(amount: number, fromX: number): void {
+    if (this.host.hurtHere) this.host.hurtHere(amount, fromX, true);
+    else this.host.hurtPlayer(amount, fromX, true);
+  }
+
+  /** Those of his helpers that are still about. */
+  protected helpers<T extends Enemy>(kind: abstract new (...a: never[]) => T): T[] {
+    return this.host.foeList().filter((e): e is T => e instanceof kind && !e.dead && e.active);
+  }
 
   /** Is this the hero who hurts him most? */
   isWeakTo(by: HeroId | null): boolean {

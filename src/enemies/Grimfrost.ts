@@ -126,7 +126,8 @@ export class Grimfrost extends Boss {
   }
 
   /** Somebody else runs him: show the snowball, the stars and the frost, and let them hurt whoever is here. */
-  mirror([m, spin = 0, phase = 1, facing = 1]: number[]): void {
+  mirror([m, spin = 0, phase = 1, facing = 1]: number[], _dtMs: number): void {
+    void _dtMs;
     const mode = MODES[m];
     if (!mode) return;
     const now = this.scene.time.now;

@@ -11,7 +11,7 @@ import { Boss } from '../enemies/Boss';
 import type { Enemy } from '../enemies/Enemy';
 import type { SfxName } from '../audio/Audio';
 import type { GameScene } from '../scenes/GameScene';
-import { DEEDS, packFoe, Track, type Act, type Deed, type Foe, type Pos } from '../net/wire';
+import { DEEDS, FIRST_MINION, FIRST_RIVER, packFoe, Track, type Minion, type Act, type Deed, type Foe, type Pos } from '../net/wire';
 import type { Friend } from '../net/party';
 import { nameOf, type Mates } from './Mates';
 
@@ -22,7 +22,11 @@ const HAND_OVER = 260;
 const REACH = 380;
 /** How long a fallen hero can wait for a friend, and how long the friend has to stand there. */
 export const DOWN_MS = 14_000;
-const OWN_NOISE = new Set(['hit', 'enemyDie', 'bossDown']);
+const OWN_NOISE = new Set(['hit', 'enemyDie', 'bossDown', 'lantern', 'beacon']);
+/** Out on the river nobody can come and pick you up, so you climb back on by yourself. */
+const BACK_ON_MS = 4000;
+/** Checkpoints are numbered from 0, and the lamps of the Long Dark from here. */
+const FIRST_LAMP = 40;
 const PICK_UP_MS = 900;
 const PICK_UP_PX = 34;
 /** Once somebody is at the last door, the others have this long. */
@@ -31,7 +35,7 @@ const DOOR_MS = 20_000;
 export const bossHearts = (hp: number, heroes: number): number => Math.round(hp * (1 + 0.6 * (heroes - 1)));
 
 /** As much of a friend's hero as an enemy needs to aim at. */
-interface StandIn { id: string; x: number; y: number; alive: boolean; facing: 1 | -1; body: Phaser.Geom.Rectangle & { velocity: { x: number; y: number }; center: { x: number; y: number }; blocked: { down: boolean } } }
+interface StandIn { id: string; x: number; y: number; alive: boolean; swimming: boolean; light: number; facing: 1 | -1; body: Phaser.Geom.Rectangle & { velocity: { x: number; y: number }; center: { x: number; y: number }; blocked: { down: boolean } } }
 
 export class Coop {
   /** Enemies see the world through this: "the player" is whichever hero is nearest to them. */
@@ -59,6 +63,12 @@ export class Coop {
   private broke = false;
   saves = 0;
   private flags = new Set<number>();
+  /** what to add to this device's clock to get the one everybody shares */
+  private skew = 0;
+  private set = false;
+  private clockAt = 0;
+  private made = Math.floor(Math.random() * 900);
+  private touchedAt = 0;
 
   constructor(private g: GameScene, private m: Mates) {
     const bound = new Map<PropertyKey, unknown>();
@@ -66,9 +76,12 @@ export class Coop {
       get: (real, k) => {
         if (k === 'player') return this.target ?? real.player;
         if (k === 'here') return real.player;
-        if (k === 'hurtHere') return (n: number, x: number) => real.hurtPlayer(n, x);
+        if (k === 'hurtHere') return (n: number, x: number, hard = false) => real.hurtPlayer(n, x, hard);
         if (k === 'gameScene') return real;
         if (k === 'hurtPlayer') return this.hurt;
+        if (k === 'addMinion') return this.callUp;
+        if (k === 'touchBoss') return this.touchBoss;
+        if (k === 'heroLight' && this.target) return () => this.target!.light;
         const v = Reflect.get(real, k) as unknown;
         if (typeof v !== 'function') return v;
         let f = bound.get(k);
@@ -99,6 +112,59 @@ export class Coop {
       const at = f.way !== 'gone' && f.status.phase !== 'done' ? this.party.tracks.get(f.id)?.at(now) : null;
       return at && at.run === this.m.run ? [{ f, at }] : [];
     });
+  }
+
+  // ------------------------------------------------------------------ one clock for everybody
+  /** What the tide, the wind and the platforms go by, in ms: the same on every screen. */
+  get time(): number {
+    return Date.now() + this.skew;
+  }
+
+  private tellTime(now: number): void {
+    if (now - this.clockAt < (this.m.holding ? 300 : SYNC_MS) || !this.party.isHost) return;
+    this.clockAt = now;
+    this.party.act({ k: 'clock', t: this.time });
+  }
+
+  private hearTime(from: string, t: number): void {
+    const f = this.party.hostFriend;
+    if (f?.id !== from) return;
+    const off = t + Math.min(400, (f.ping ?? 0) / 2) - this.time;
+    // a small difference is closed so slowly that nobody sees a platform hurry
+    this.skew += !this.set || Math.abs(off) > 400 ? off : off * 0.15;
+    this.set = true;
+  }
+
+  // ------------------------------------------------------------------ what bosses call up
+  private readonly callUp = (e: Enemy): void => {
+    e.entityId = FIRST_MINION + (this.party.myself?.n ?? 0) * 1000 + (this.made++ % 1000);
+    this.owner.set(e.entityId, { who: this.party.me, seq: 0 });
+    this.g.addMinion(e);
+    this.tellOf(e);
+  };
+
+  private tellOf(e: Enemy): void {
+    this.party.act({ k: 'minion', id: e.entityId!, what: e.cfg.texture as Minion, x: Math.round(e.x), y: Math.round(e.y) });
+  }
+
+  private calledUp(from: string, id: number, what: Minion, x: number, y: number): void {
+    if (this.byId.has(id) || this.g.takenIds.has(id)) return;
+    const e = this.g.makeMinion(what, x, y);
+    e.entityId = id;
+    this.owner.set(id, { who: from, seq: 0 });
+    this.g.addMinion(e);
+  }
+
+  private readonly touchBoss = (): void => {
+    const now = Date.now();
+    if (now - this.touchedAt < 300) return;
+    this.touchedAt = now;
+    this.party.act({ k: 'touch' });
+  };
+
+  /** This one is run by whoever is named. */
+  give(id: number, who: string): void {
+    this.owner.set(id, { who, seq: 0 });
   }
 
   // ------------------------------------------------------------------ who runs what
@@ -150,7 +216,7 @@ export class Coop {
     e.body.reset(e.x, e.y);
     e.setAngle(0).setVisible(true);
     e.restoreTint();
-    if (e instanceof Boss) return;
+    if (e instanceof Boss) return e.inherit();
     const key = `${e.cfg.texture}-move`;
     if (this.g.anims.exists(key)) e.play(key, true);
   }
@@ -167,14 +233,14 @@ export class Coop {
       const me = far(p.x, p.y);
       const lost = !holder && !this.m.holding && !this.party.friends.some((f) => f.id === o.who && f.way !== 'gone' && f.status.phase !== 'done');
       const first = !around.some((a) => a.f.id < this.party.me);
-      if (e instanceof Boss ? lost && first : p.alive && me < REACH && (lost || (!!holder && far(holder.at.x, holder.at.y) > HAND_OVER && me + 40 < far(holder.at.x, holder.at.y)))) this.take(e);
-      else return this.show(e);
+      if (e instanceof Boss || e.bound ? lost && first : p.alive && me < REACH && (lost || (!!holder && far(holder.at.x, holder.at.y) > HAND_OVER && me + 40 < far(holder.at.x, holder.at.y)))) this.take(e);
+      else return this.show(e, dt);
     }
     // aim at whoever is nearest and still standing
     let best = p.alive ? far(p.x, p.y) : Infinity;
     for (const a of around) {
       const d = far(a.at.x, a.at.y);
-      if (a.at.dead || a.at.down || a.at.riding || d >= best) continue;
+      if (a.at.dead || a.at.down || a.at.riding !== p.riding || d >= best) continue;
       best = d;
       this.target = this.standIn(a.f.id, a.at);
     }
@@ -187,16 +253,19 @@ export class Coop {
 
   private standIn(id: string, at: Pos): StandIn {
     const r = new Phaser.Geom.Rectangle(at.x - 8, at.y - 38, 16, 37);
-    return { id, x: at.x, y: at.y, alive: true, facing: at.left ? -1 : 1, body: Object.assign(r, { velocity: { x: at.vx, y: at.vy }, center: { x: at.x, y: at.y - 19 }, blocked: { down: at.vy === 0 } }) };
+    const top = this.g.waterTop(at.x, at.y - 19);
+    return { id, x: at.x, y: at.y, alive: true, swimming: top !== null && at.y - 19 > top, light: at.light, facing: at.left ? -1 : 1, body: Object.assign(r, { velocity: { x: at.vx, y: at.vy }, center: { x: at.x, y: at.y - 19 }, blocked: { down: at.vy === 0 } }) };
   }
 
-  private show(e: Enemy): void {
+  private show(e: Enemy, dt: number): void {
     e.body.moves = false;
     e.body.setVelocity(0, 0);
-    const f = this.tracks.get(e.entityId!)?.at(Date.now());
-    if (!f) return;
+    const t = this.tracks.get(e.entityId!);
+    e.watch(dt, t ? Date.now() - t.heardAt : 0);
+    const f = t?.at(Date.now());
+    if (!f || e.dead) return;
     e.anims.stop();
-    e.setPosition(f.x, f.y).setAngle(f.angle).setVisible(f.shown).setFlipX(f.left);
+    e.setPosition(f.x, f.y).setAngle(f.angle).setVisible(f.shown).setAlpha(f.alpha).setFlipX(f.left);
     e.facing = f.left ? -1 : 1;
     e.setFrame(f.frame);
     if (this.g.time.now > this.flashUntil(e)) {
@@ -206,7 +275,7 @@ export class Coop {
     }
     e.hp = f.hp;
     e.cfg.contact = f.tame ? 0 : 1;
-    if (e instanceof Boss && e.awake) e.mirror(f.pose);
+    if (e instanceof Boss && e.awake) this.apply(() => e.mirror(f.pose, dt));
   }
 
   private flashUntil(e: Enemy): number {
@@ -218,7 +287,10 @@ export class Coop {
   hit(e: Enemy, dmg: number, dir: number, knock: number, tag: string): boolean {
     const f = this.latest(e);
     const key = `${e.entityId}:${tag}`;
-    if (e.dead || !f || f.ghostly || this.tags.has(key) || (e instanceof Boss && (!e.awake || e.guarded))) return false;
+    if (e.dead || !f || f.ghostly || this.tags.has(key) || (e instanceof Boss && !e.awake)) return false;
+    let bounced = false;
+    this.apply(() => { bounced = e.shrugs(dir, tag); });
+    if (bounced) return false;
     this.tags.add(key);
     if (this.tags.size > 200) this.tags.clear();
     this.blows.set(e.entityId!, Date.now());
@@ -251,6 +323,7 @@ export class Coop {
       }
       const n = a.filter((v): v is number => typeof v === 'number');
       if (f === 'spawnEnemyShot') n.push(a[5] ? 1 : 0);
+      if (f === 'spawnBossBolt' && n.length < 5) n.push(-1);
       const s = (a.find((v) => typeof v === 'string') as string | undefined) ?? '';
       this.party.act({ k: 'do', f, a: n.map((v) => Math.round(v * 1000) / 1000), s });
     };
@@ -260,6 +333,10 @@ export class Coop {
     const g = this.g;
     switch (f) {
       case 'spawnBossShockwave': return g.spawnBossShockwave(a[0], a[1], a[2]);
+      case 'spawnBossBolt': return g.spawnBossBolt(a[0], a[1], a[2], a[3], a[4] < 0 ? undefined : a[4]);
+      case 'wallWarning': return g.wallWarning(a[0], Math.round(a[1]), Phaser.Math.Clamp(Math.round(a[2]), 0, 12));
+      case 'lightLamp': return g.lightLamp(Math.round(a[0]));
+      case 'fxAt': return void ((s === 'smoke' || s === 'petals') && g.fxAt(s, a[0], a[1]));
       case 'spawnBoulder': return g.spawnBoulder(a[0], a[1], a[2], a[3]);
       case 'spawnIcicleRain': return g.spawnIcicleRain(a[0]);
       case 'spawnEnemyShot': return void (g.textures.exists(s) && g.spawnEnemyShot(a[0], a[1], a[2], a[3], s, a[4] === 1));
@@ -279,6 +356,11 @@ export class Coop {
   flag(i: number): void {
     this.flags.add(i);
     if (!this.applying) this.party.act({ k: 'took', ids: [], flags: [i] });
+  }
+
+  /** A lamp in the Long Dark burns for everybody. */
+  lamp(i: number): void {
+    this.flag(FIRST_LAMP + i);
   }
 
   bossStarted(): void {
@@ -309,6 +391,10 @@ export class Coop {
           for (const id of a.ids) g.friendTook(id);
           for (const i of a.flags) if (!this.flags.has(i)) {
             this.flags.add(i);
+            if (i >= FIRST_LAMP) {
+              g.dark.lightUp(i - FIRST_LAMP);
+              continue;
+            }
             g.friendFlag(i);
             g.toast(`${name} REACHED A CHECKPOINT!`);
           }
@@ -338,6 +424,22 @@ export class Coop {
           g.toast(`${name} FOUND THE BOSS!`);
         }
         break;
+      case 'minion':
+        this.apply(() => this.calledUp(from, a.id, a.what, a.x, a.y));
+        break;
+      case 'touch':
+        if (g.boss && !g.boss.dead && this.mine(g.boss)) g.boss.touched();
+        break;
+      case 'clock':
+        this.hearTime(from, a.t);
+        break;
+      case 'ride':
+        if (g.canRide(a.at, a.n)) {
+          if (this.downAt) this.up(true);
+          g.toast(`${name} CALLED THE NAGA!`, true);
+          g.joinRide(a.at, a.n);
+        }
+        break;
       case 'exit':
         this.home.add(from);
         this.doorAt ||= Date.now();
@@ -362,6 +464,7 @@ export class Coop {
     }
     const p = g.player;
     this.downAt = Date.now();
+    if (g.riding) return true;
     g.time.delayedCall(500, () => {
       if (!this.downAt || g.levelDone) return;
       p.body.reset(this.safe.x, this.safe.y);
@@ -378,6 +481,18 @@ export class Coop {
   private breather(): void {
     const b = this.g.boss;
     if (this.g.bossActive && b && !b.dead && this.mine(b)) b.heroFell();
+  }
+
+  /** Out of the river and up behind the Naga's ears again. */
+  private backOn(): void {
+    this.downAt = 0;
+    const p = this.g.player;
+    p.respawn(p.x, p.y);
+    p.riding = true;
+    p.body.setAllowGravity(false);
+    p.health = Math.max(1, Math.ceil(p.maxHealth / 2));
+    this.g.sfx('checkpoint');
+    this.g.toast('BACK ON!', true);
   }
 
   private up(saved: boolean): void {
@@ -397,16 +512,19 @@ export class Coop {
   private lying(around: { f: Friend; at: Pos }[]): void {
     const p = this.g.player;
     if (this.downAt) {
-      const left = DOWN_MS - (Date.now() - this.downAt);
-      this.m.notice = `HOLD ON! A FRIEND CAN PICK YOU UP: ${Math.max(0, Math.ceil(left / 1000))}`;
+      const afloat = this.g.riding;
+      const left = (afloat ? BACK_ON_MS : DOWN_MS) - (Date.now() - this.downAt);
+      const secs = Math.max(0, Math.ceil(left / 1000));
+      this.m.notice = afloat ? `SPLASH! CLIMBING BACK ON: ${secs}` : `HOLD ON! A FRIEND CAN PICK YOU UP: ${secs}`;
       const hope = around.some((a) => !a.at.down && !a.at.dead);
       if (Date.now() - this.downAt > 700 && (!hope || left <= 0)) {
+        if (hope && afloat) return this.backOn();
         if (!hope) this.breather();
         this.up(false);
       }
       return;
     }
-    if (!p.alive) return;
+    if (!p.alive || p.riding) return;
     if (p.onGround && '#ID='.includes(this.g.cellAt(p.x, p.y + 4)) && (p.waterDepth === null || p.waterDepth <= 0)) this.safe = { x: p.x, y: p.y };
     const hurt = around.find((a) => a.at.down && Math.abs(a.at.x - p.x) < PICK_UP_PX && Math.abs(a.at.y - p.y) < 44);
     if (!hurt) {
@@ -456,6 +574,7 @@ export class Coop {
     this.lying(around);
     this.door();
     const now = Date.now();
+    this.tellTime(now);
     if (now - this.sentAt >= SEND_MS) {
       this.sentAt = now;
       this.send(now);
@@ -465,6 +584,8 @@ export class Coop {
       this.party.act({ k: 'took', ids: [...this.g.takenIds], flags: [...this.flags] });
       // in case somebody missed it, or has just come back
       if (this.g.bossActive) this.party.act({ k: 'boss' });
+      if (this.g.rideCall) this.party.act({ k: 'ride', ...this.g.rideCall });
+      for (const e of this.g.foeList()) if (!e.dead && (e.entityId ?? 0) >= FIRST_MINION && e.entityId! < FIRST_RIVER && this.mine(e)) this.tellOf(e);
       if (this.atDoor) this.party.act({ k: 'exit' });
     }
   }
@@ -478,7 +599,7 @@ export class Coop {
       if (!boss && Math.abs(e.x - p.x) > 700) continue;
       out.push(packFoe({
         t: now, run: this.m.run, dead: false, id: e.entityId, seq: this.owner.get(e.entityId)!.seq, x: e.x, y: e.y, vx: e.body.velocity.x, vy: e.body.velocity.y,
-        frame: Number(e.frame.name) || 0, tint: e.tintTopLeft & 0xffffff, fill: e.tintFill, left: e.flipX, shown: e.visible, ghostly: e.intangible, tame: e.cfg.contact <= 0, hp: Math.max(0, e.hp), angle: e.angle, pose: boss ? e.pose() : [],
+        frame: Number(e.frame.name) || 0, tint: e.tintTopLeft & 0xffffff, fill: e.tintFill, left: e.flipX, shown: e.visible, ghostly: e.intangible, tame: e.cfg.contact <= 0, hp: Math.max(0, e.hp), angle: e.angle, alpha: Phaser.Math.Clamp(e.alpha, 0, 1), pose: boss ? e.pose() : [],
       }));
     }
     if (out.length) this.party.foes(out, now);

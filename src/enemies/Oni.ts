@@ -42,12 +42,15 @@ const BODY = { w: 50, h: 76, ox: 21, oy: 19 };
 
 /** One of his shadow copies in the shell game. Strike it and it bursts into petals. */
 export class Decoy extends Enemy {
+  readonly bound = true;
+  readonly born: number;
   armed = false;
   private readonly onStruck: (d: Decoy) => void;
 
   constructor(host: EnemyHost, x: number, y: number, onStruck: (d: Decoy) => void) {
     super(host, x, y, { texture: 'oni', hp: 99, contact: 0, score: 0, body: BODY, flying: true, stompable: true, weight: 0 });
     this.onStruck = onStruck;
+    this.born = host.gameScene.time.now;
     this.alwaysAwake = true;
     this.setDepth(DEPTH.enemies + 1);
     this.play('oni-guard');
@@ -64,6 +67,10 @@ export class Decoy extends Enemy {
     return true;
   }
 
+  shrugs(): boolean {
+    return !this.armed;
+  }
+
   vanish(): void {
     if (this.dead) return;
     this.dead = true;
@@ -76,6 +83,10 @@ export class Decoy extends Enemy {
 type Mode =
   | 'idle' | 'stance' | 'windup' | 'dash' | 'planted' | 'throw' | 'roar'
   | 'leap' | 'show' | 'spread' | 'shuffle' | 'pick' | 'stunned' | 'erupt';
+
+const MODES: readonly Mode[] = ['idle', 'stance', 'windup', 'dash', 'planted', 'throw', 'roar', 'leap', 'show', 'spread', 'shuffle', 'pick', 'stunned', 'erupt'];
+/** while there are three of him */
+const GAME: readonly Mode[] = ['show', 'spread', 'shuffle', 'pick'];
 
 export class Oni extends Boss {
   declare host: OniHost;
@@ -142,29 +153,96 @@ export class Oni extends Boss {
     this.scene.time.delayedCall(1700, () => !this.dead && this.hint('guard', 'HIS SWORD GUARDS HIS FRONT. GET BEHIND HIM!'));
   }
 
+  // ------------------------------------------------------------- shown on a friend's screen
+  pose(): number[] {
+    const g = this.gust;
+    return [MODES.indexOf(this.mode), this.phase, this.lavaOn ? 2 : this.lava ? 1 : 0, g ? g.dir * (this.scene.time.now > g.warnUntil ? 2 : 1) : 0];
+  }
+
+  mirror([m, phase = 1, lava = 0, wind = 0]: number[], dtMs: number): void {
+    const mode = MODES[m];
+    if (!mode) return;
+    const now = this.scene.time.now;
+    const was = this.mode;
+    this.mode = mode;
+    if (phase !== this.phase && phase >= 1 && phase <= 3) {
+      this.phase = phase;
+      if (phase === 2) this.hint('p2', 'KAGEMARU SPLITS IN THREE. FOLLOW THE REAL ONE!');
+      if (phase === 3) this.hint('p3', 'THE STORM IS COMING!');
+    }
+    this.phaseFloor = this.floorOf(this.phase);
+    this.decoys = this.helpers(Decoy);
+    if (GAME.includes(mode)) for (const d of this.decoys) d.armed = mode === 'pick';
+    // the word that they are there can arrive just before the word that the game is on
+    else for (const d of this.decoys) if (GAME.includes(was) || now - d.born > 1200) d.vanish();
+    if (mode !== was) {
+      if (mode === 'show') this.hint('watch', 'WATCH THE REAL ONE!');
+      if (mode === 'pick') this.hint('pick', 'WHICH ONE IS REAL? HIT HIM!');
+      if (mode === 'stunned' && was === 'pick') this.host.toast('YOU FOUND HIM!', true);
+      if (mode === 'windup' && was === 'pick') this.hint('fake', 'A FAKE! HE STRIKES BACK!');
+      else if (mode === 'windup') this.hint('dash', 'HIS BLADE GLINTS: HE WILL DASH. JUMP OVER HIM!');
+      if (mode === 'planted') this.hint('planted', 'HIS SWORD IS STUCK! ATTACK!');
+    }
+    if (mode === 'dash' && Math.random() < 0.5) this.host.fx('dust', this.x - this.facing * 20, this.y);
+    if (lava && !this.lava) this.seam();
+    if (lava === 2 && !this.lavaOn) this.boil();
+    if (!lava) this.cool();
+    this.updateLava(now);
+    if (wind && !this.gust) this.blow(Math.sign(wind), Infinity, Infinity);
+    if (this.gust && Math.abs(wind) === 2) this.gust.warnUntil = 0;
+    if (!wind && this.gust) this.gust.until = 0;
+    this.updateGust(now, dtMs);
+  }
+
+  inherit(): void {
+    if (!this.awake) return;
+    const now = this.scene.time.now;
+    this.phaseFloor = this.floorOf(this.phase);
+    this.decoys = this.helpers(Decoy);
+    this.clearDecoys();
+    this.cool();
+    if (this.gust) this.gust.until = 0;
+    this.setAlpha(1);
+    this.nextAttack = now + 1500;
+    this.nextGame = now + 7000;
+    this.nextErupt = now + 12000;
+    this.nextGust = now + 4000;
+    this.nextBolt = now + 3000;
+    this.toStance();
+  }
+
+  /** the life he has left when a phase is done */
+  private floorOf(phase: number): number {
+    return phase === 1 ? Math.ceil(this.look.hp * (2 / 3)) : phase === 2 ? Math.ceil(this.look.hp / 3) : 0;
+  }
+
   // ------------------------------------------------------------- being hit
-  takeHit(damage: number, dir: number, _knock: number, tag: string): boolean {
-    if (!this.awake || this.dead) return false;
+  /** Would this blow do nothing at all? */
+  shrugs(dir: number, tag: string): boolean {
     const m = this.mode;
     // untouchable while he moves between moves of the shell game, or roars
-    if (m === 'roar' || m === 'leap' || m === 'show' || m === 'spread' || m === 'shuffle') return false;
+    if (m === 'roar' || m === 'leap' || m === 'show' || m === 'spread' || m === 'shuffle') return true;
+    if (m === 'pick' || m === 'planted' || m === 'stunned') return false;
+    // from behind, or from above
+    if (dir === this.facing || tag.includes('stomp')) return false;
+    const now = this.scene.time.now;
+    if (now - this.lastClink > 300) {
+      this.lastClink = now;
+      this.host.sfx('shield');
+      this.host.fx('spark', this.x + this.facing * 30, this.y - 50);
+    }
+    this.hint('blocked', 'BLOCKED! JUMP OVER HIM AND STRIKE HIS BACK!');
+    return true;
+  }
+
+  takeHit(damage: number, dir: number, _knock: number, tag: string): boolean {
+    if (!this.awake || this.dead || this.shrugs(dir, tag)) return false;
+    const m = this.mode;
     if (m === 'pick') {
       this.found();
       return Enemy.prototype.takeHit.call(this, damage, dir, 0, tag);
     }
     const open = m === 'planted' || m === 'stunned';
-    const fromBehind = dir === this.facing;
-    const fromAbove = tag.startsWith('stomp');
-    if (!open && !fromBehind && !fromAbove) {
-      const now = this.scene.time.now;
-      if (now - this.lastClink > 300) {
-        this.lastClink = now;
-        this.host.sfx('shield');
-        this.host.fx('spark', this.x + this.facing * 30, this.y - 50);
-      }
-      this.hint('blocked', 'BLOCKED! JUMP OVER HIM AND STRIKE HIS BACK!');
-      return false;
-    }
     const hit = Enemy.prototype.takeHit.call(this, open ? damage * 2 : damage, dir, 0, tag);
     if (hit && !this.dead && this.hp <= this.phaseFloor && this.phase < 3) this.nextPhase();
     return hit;
@@ -448,7 +526,7 @@ export class Oni extends Boss {
     this.anim('hurt');
   }
 
-  private decoyStruck(d: Decoy): void {
+  decoyStruck(d: Decoy): void {
     if (this.mode !== 'pick') return;
     d.vanish();
     this.host.sfx('roar');
@@ -464,11 +542,23 @@ export class Oni extends Boss {
 
   // ------------------------------------------------------------- the crater
   private erupt(): void {
-    const { left, right, floor } = this.host.arena;
     this.go('erupt', 1400);
     this.anim('roar');
     this.host.sfx('roar');
     this.host.shake(0.008, 1300);
+    const lava = this.seam();
+    this.scene.time.delayedCall(1400, () => {
+      if (this.dead || this.lava !== lava) return;
+      this.boil();
+      this.host.sfx('thunder');
+      this.host.shake(0.008, 500);
+      this.scene.time.delayedCall(2700, () => this.lava === lava && this.cool());
+    });
+  }
+
+  /** The warning: the floor of the crater starts to glow. */
+  private seam(): Phaser.GameObjects.Rectangle {
+    const { left, right, floor } = this.host.arena;
     this.hint('lava', 'THE CRATER ERUPTS! GET UP ON A LEDGE!');
     this.lava?.destroy();
     this.lavaTop?.destroy();
@@ -481,39 +571,48 @@ export class Oni extends Boss {
     this.lavaOn = false;
     this.scene.tweens.add({ targets: [lava, top], alpha: { from: 0.25, to: 1 }, yoyo: true, repeat: 5, duration: 100 });
     for (let i = 0; i < 8; i++) this.scene.time.delayedCall(i * 160, () => !this.dead && this.host.fx('dust', Phaser.Math.Between(left + 20, right - 20), floor));
-    this.scene.time.delayedCall(1400, () => {
-      if (this.dead || this.lava !== lava) return;
-      this.lavaOn = true;
-      this.host.sfx('thunder');
-      this.host.shake(0.008, 500);
-      this.scene.tweens.killTweensOf([lava, top]);
-      lava.setAlpha(0.92);
-      top.setAlpha(1);
-      this.scene.tweens.add({ targets: lava, scaleY: 1, duration: 300 });
-      this.scene.tweens.add({ targets: top, y: floor - 22, duration: 300 });
-      this.scene.time.delayedCall(2700, () => {
-        if (this.lava !== lava) return;
-        this.lavaOn = false;
-        this.scene.tweens.add({ targets: [lava, top], alpha: 0, duration: 400, onComplete: () => { lava.destroy(); top.destroy(); } });
-        this.lava = null;
-        this.lavaTop = null;
-      });
-    });
+    return lava;
+  }
+
+  private boil(): void {
+    const { lava, lavaTop: top } = this;
+    if (!lava || !top) return;
+    this.lavaOn = true;
+    this.scene.tweens.killTweensOf([lava, top]);
+    lava.setAlpha(0.92);
+    top.setAlpha(1);
+    this.scene.tweens.add({ targets: lava, scaleY: 1, duration: 300 });
+    this.scene.tweens.add({ targets: top, y: this.host.arena.floor - 22, duration: 300 });
+  }
+
+  private cool(): void {
+    const { lava, lavaTop: top } = this;
+    if (!lava || !top) return;
+    this.lavaOn = false;
+    this.lava = null;
+    this.lavaTop = null;
+    this.scene.tweens.killTweensOf([lava, top]);
+    this.scene.tweens.add({ targets: [lava, top], alpha: 0, duration: 400, onComplete: () => { lava.destroy(); top.destroy(); } });
   }
 
   private updateLava(now: number): void {
     if (!this.lava) return;
     if (this.lavaOn) this.lava.setFillStyle(Math.floor(now / 120) % 2 ? 0xff5a1a : 0xff8a2a);
-    const p = this.host.player;
-    if (this.lavaOn && p.alive && p.body.bottom > this.host.arena.floor - 18) this.host.hurtPlayer(1, p.x - p.facing * 10, true);
+    const p = this.local;
+    if (this.lavaOn && p.alive && p.body.bottom > this.host.arena.floor - 18) this.hurtLocal(1, p.x - p.facing * 10);
   }
 
   private startGust(): void {
     const { left, right } = this.host.arena;
     const p = this.host.player;
     // blow away from the side you are on (towards the far wall): never into his sword
-    const dir = p.x < (left + right) / 2 ? -1 : 1;
     const now = this.scene.time.now;
+    this.blow(p.x < (left + right) / 2 ? -1 : 1, now + 900, now + 2900);
+    this.host.sfx('whoosh');
+  }
+
+  private blow(dir: number, warnUntil: number, until: number): void {
+    const { left, right } = this.host.arena;
     const top = this.scene.cameras.main.worldView.y;
     const em = this.scene.add.particles(dir > 0 ? left : right, top, 'dot-petal', {
       y: { min: 0, max: this.host.arena.floor - top },
@@ -524,8 +623,7 @@ export class Oni extends Boss {
       scale: { min: 1.5, max: 2.8 },
       alpha: { start: 1, end: 0.3 },
     }).setDepth(DEPTH.fx);
-    this.gust = { dir, warnUntil: now + 900, until: now + 2900, em };
-    this.host.sfx('whoosh');
+    this.gust = { dir, warnUntil, until, em };
     this.hint('wind', 'WIND! KEEP YOUR FOOTING!');
   }
 
@@ -534,7 +632,7 @@ export class Oni extends Boss {
     if (!g) return;
     if (now > g.warnUntil) {
       g.em.frequency = 10;
-      const p = this.host.player;
+      const p = this.local;
       if (p.alive) p.x += g.dir * 95 * (dtMs / 1000);
     }
     if (now > g.until) {

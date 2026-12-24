@@ -46,8 +46,6 @@ export interface Seat {
 /** Everything about a party. Each change raises `rev`, and the higher `rev` wins. */
 /** Side by side against the same enemies, or a race through the level. */
 export type Mode = 'team' | 'race';
-/** Levels that can be played as a team so far. The rest can be raced. */
-export const TEAM_LEVELS: readonly number[] = [1];
 
 export interface Room {
   v: 1;
@@ -62,7 +60,7 @@ export interface Room {
   go: boolean;
 }
 
-export const openRoom = (me: Seat, level: number): Room => ({ v: 1, mode: TEAM_LEVELS.includes(level) ? 'team' : 'race', rev: 1, seats: [me], level, phase: 'lobby', run: 0, go: false });
+export const openRoom = (me: Seat, level: number): Room => ({ v: 1, mode: 'team', rev: 1, seats: [me], level, phase: 'lobby', run: 0, go: false });
 export const seatOf = (r: Room | null, id: string): Seat | null => r?.seats.find((s) => s.id === id) ?? null;
 const next = (r: Room, change: Partial<Room>): Room => ({ ...r, ...change, rev: r.rev + 1 });
 
@@ -94,11 +92,11 @@ export function change(r: Room, id: string, want: Partial<Omit<Seat, 'id'>>): Ro
 }
 
 export const leave = (r: Room, id: string): Room => (seatOf(r, id) ? next(r, { seats: r.seats.filter((s) => s.id !== id) }) : r);
-export const startRun = (r: Room, level: number): Room => next(r, { level, mode: TEAM_LEVELS.includes(level) ? r.mode : 'race', phase: 'run', run: r.run + 1, go: false, seats: r.seats.map((s) => ({ ...s, ready: false })) });
+export const startRun = (r: Room, level: number): Room => next(r, { level, phase: 'run', run: r.run + 1, go: false, seats: r.seats.map((s) => ({ ...s, ready: false })) });
 export const sayGo = (r: Room): Room => next(r, { go: true });
 export const toLobby = (r: Room): Room => next(r, { phase: 'lobby', go: false });
-export const setLevel = (r: Room, level: number): Room => (level === r.level ? r : next(r, { level, mode: TEAM_LEVELS.includes(level) ? 'team' : 'race' }));
-export const setMode = (r: Room, mode: Mode): Room => (mode === r.mode || (mode === 'team' && !TEAM_LEVELS.includes(r.level)) ? r : next(r, { mode }));
+export const setLevel = (r: Room, level: number): Room => (level === r.level ? r : next(r, { level }));
+export const setMode = (r: Room, mode: Mode): Room => (mode === r.mode ? r : next(r, { mode }));
 
 /** Whoever has been here longest and is still here runs the party. */
 export const hostOf = (r: Room | null, here: (id: string) => boolean): string | null => r?.seats.find((s) => here(s.id))?.id ?? null;
@@ -194,19 +192,21 @@ export interface Pos {
   at: number;
   /** hearts left, 0 to 1 */
   hp: number;
+  /** the light they carry in the Long Dark, 0 to 1 */
+  light: number;
 }
 
 export const packPos = (p: Pos): number[] => [
   Math.round(p.t), Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.vx), Math.round(p.vy),
-  HERO_ORDER.indexOf(p.hero), ANIMS.indexOf(p.anim), p.n % 256, (p.left ? 1 : 0) | (p.dead ? 2 : 0) | (p.riding ? 4 : 0) | (p.busy ? 8 : 0) | (p.down ? 16 : 0), p.run, Math.round(p.at * 1000), Math.round(p.hp * 100),
+  HERO_ORDER.indexOf(p.hero), ANIMS.indexOf(p.anim), p.n % 256, (p.left ? 1 : 0) | (p.dead ? 2 : 0) | (p.riding ? 4 : 0) | (p.busy ? 8 : 0) | (p.down ? 16 : 0), p.run, Math.round(p.at * 1000), Math.round(p.hp * 100), Math.round(p.light * 100),
 ];
 
 export function readPos(a: unknown): Pos | null {
-  if (!Array.isArray(a) || a.length !== 12) return null;
-  const [t, x, y, vx, vy, h, an, n, f, run, at, hp] = a as unknown[];
+  if (!Array.isArray(a) || a.length !== 13) return null;
+  const [t, x, y, vx, vy, h, an, n, f, run, at, hp, light] = a as unknown[];
   if (!num(t, 0, 1e13) || !num(x, -2000, 200_000) || !num(y, -20_000, 200_000) || !num(vx, -5000, 5000) || !num(vy, -5000, 5000)) return null;
-  if (!int(h, 0, HERO_ORDER.length - 1) || !int(an, 0, ANIMS.length - 1) || !int(n, 0, 255) || !int(f, 0, 31) || !int(hp, 0, 100) || !int(run, 0, 1e6) || !int(at, 0, 1000)) return null;
-  return { t, x, y, vx, vy, hero: HERO_ORDER[h], anim: ANIMS[an], n, left: !!(f & 1), dead: !!(f & 2), riding: !!(f & 4), busy: !!(f & 8), down: !!(f & 16), run, at: at / 1000, hp: hp / 100 };
+  if (!int(h, 0, HERO_ORDER.length - 1) || !int(an, 0, ANIMS.length - 1) || !int(n, 0, 255) || !int(f, 0, 31) || !int(hp, 0, 100) || !int(light, 0, 100) || !int(run, 0, 1e6) || !int(at, 0, 1000)) return null;
+  return { t, x, y, vx, vy, hero: HERO_ORDER[h], anim: ANIMS[an], n, left: !!(f & 1), dead: !!(f & 2), riding: !!(f & 4), busy: !!(f & 8), down: !!(f & 16), run, at: at / 1000, hp: hp / 100, light: light / 100 };
 }
 
 /**
@@ -288,6 +288,14 @@ export type Act =
   /** back on your feet */
   | { k: 'save'; to: string }
   | { k: 'boss' }
+  /** something a boss has called up: a crystal, a skeleton, a shark */
+  | { k: 'minion'; id: number; what: Minion; x: number; y: number }
+  /** the hero here has touched what the boss dropped */
+  | { k: 'touch' }
+  /** the time by the clock everybody shares */
+  | { k: 'clock'; t: number }
+  /** the Naga has been called: when, and how many times that makes */
+  | { k: 'ride'; at: number; n: number }
   | { k: 'exit' }
   /** something an enemy did to the world, to be done here too */
   | { k: 'do'; f: Deed; a: number[]; s: string }
@@ -295,22 +303,37 @@ export type Act =
   | { k: 'shout'; hero: HeroId; m: number; i: number };
 
 /** What enemies can do to the world, and how many numbers each needs. */
-export const DEEDS = { spawnBossShockwave: 3, spawnBoulder: 4, spawnIcicleRain: 1, spawnEnemyShot: 5, dropHeart: 2, breakFloor: 0, sfx: 0, shake: 2 } as const;
+export const DEEDS = { spawnBossShockwave: 3, spawnBossBolt: 5, spawnBoulder: 4, spawnIcicleRain: 1, spawnEnemyShot: 5, wallWarning: 3, lightLamp: 1, dropHeart: 2, breakFloor: 0, fxAt: 2, sfx: 0, shake: 2 } as const;
 export type Deed = keyof typeof DEEDS;
+/** What bosses can call up, by the picture it uses. */
+export const MINIONS = ['pylon', 'skeleton', 'oni', 'fish', 'shade'] as const;
+export type Minion = (typeof MINIONS)[number];
+/** Things made during play get numbers well clear of the ones in the level's own list. */
+export const FIRST_MINION = 3000;
+export const FIRST_RIVER = 7000;
+const MOST_ID = 9999;
 const list = (a: unknown, most: number, hi: number): a is number[] => Array.isArray(a) && a.length <= most && a.every((n) => int(n, 0, hi));
 
 function readTeamAct(a: Record<string, unknown>): Act | null {
   switch (a.k) {
     case 'took':
-      return list(a.ids, 2000, 5000) && list(a.flags, 50, 100) ? { k: 'took', ids: a.ids, flags: a.flags } : null;
+      return list(a.ids, 2000, MOST_ID) && list(a.flags, 50, 100) ? { k: 'took', ids: a.ids, flags: a.flags } : null;
     case 'hit':
-      return int(a.id, 0, 5000) && num(a.dmg, 0, 40) && num(a.dir, -1, 1) && num(a.knock, 0, 1000) && typeof a.tag === 'string' && a.tag.length < 80 ? { k: 'hit', id: a.id, dmg: a.dmg, dir: a.dir, knock: a.knock, tag: a.tag } : null;
+      return int(a.id, 0, MOST_ID) && num(a.dmg, 0, 40) && num(a.dir, -1, 1) && num(a.knock, 0, 1000) && typeof a.tag === 'string' && a.tag.length < 80 ? { k: 'hit', id: a.id, dmg: a.dmg, dir: a.dir, knock: a.knock, tag: a.tag } : null;
     case 'hurt':
       return isId(a.to) && int(a.dmg, 1, 3) && num(a.x, -2000, 200_000) ? { k: 'hurt', to: a.to, dmg: a.dmg, x: a.x, hard: a.hard === true } : null;
     case 'save':
       return isId(a.to) ? { k: 'save', to: a.to } : null;
     case 'boss':
       return { k: 'boss' };
+    case 'minion':
+      return int(a.id, FIRST_MINION, FIRST_RIVER - 1) && MINIONS.includes(a.what as Minion) && num(a.x, -2000, 200_000) && num(a.y, -20_000, 200_000) ? { k: 'minion', id: a.id, what: a.what as Minion, x: a.x, y: a.y } : null;
+    case 'touch':
+      return { k: 'touch' };
+    case 'clock':
+      return num(a.t, 0, 1e13) ? { k: 'clock', t: a.t } : null;
+    case 'ride':
+      return num(a.at, 0, 1e13) && int(a.n, 1, 1e6) ? { k: 'ride', at: a.at, n: a.n } : null;
     case 'exit':
       return { k: 'exit' };
     case 'do': {
@@ -339,13 +362,15 @@ export interface Foe extends Moving {
   tame: boolean;
   hp: number;
   angle: number;
+  /** how solid it looks, 0 to 1 */
+  alpha: number;
   /** a boss's own extras: which move he is in, and so on */
   pose: number[];
 }
 
 export const packFoe = (f: Foe): number[] => [
   f.id, f.seq, Math.round(f.x * 10) / 10, Math.round(f.y * 10) / 10, Math.round(f.vx), Math.round(f.vy), f.frame, f.tint,
-  (f.left ? 1 : 0) | (f.fill ? 2 : 0) | (f.shown ? 4 : 0) | (f.ghostly ? 8 : 0) | (f.tame ? 16 : 0), f.hp, Math.round(f.angle), ...f.pose.map((n) => Math.round(n)),
+  (f.left ? 1 : 0) | (f.fill ? 2 : 0) | (f.shown ? 4 : 0) | (f.ghostly ? 8 : 0) | (f.tame ? 16 : 0), f.hp, Math.round(f.angle), Math.round(f.alpha * 100), ...f.pose.map((n) => Math.round(n)),
 ];
 
 /** `[t, run, ...foes]` */
@@ -355,10 +380,10 @@ export function readFoes(x: unknown): Foe[] | null {
   if (!num(t, 0, 1e13) || !int(run, 0, 1e6)) return null;
   const out: Foe[] = [];
   for (const r of rest) {
-    if (!Array.isArray(r) || r.length < 11 || r.length > 16 || !r.every((n) => num(n, -200_000, 0xffffff + 1))) return null;
-    const [id, seq, px, py, vx, vy, frame, tint, f, hp, angle, ...pose] = r as number[];
-    if (!int(id, 0, 5000) || !int(seq, 0, 1e6) || !int(frame, 0, 500) || !int(tint, 0, 0xffffff) || !int(f, 0, 31)) return null;
-    out.push({ t, run, id, seq, x: px, y: py, vx, vy, frame, tint, hp, angle, pose, dead: false, left: !!(f & 1), fill: !!(f & 2), shown: !!(f & 4), ghostly: !!(f & 8), tame: !!(f & 16) });
+    if (!Array.isArray(r) || r.length < 12 || r.length > 20 || !r.every((n) => num(n, -200_000, 0xffffff + 1))) return null;
+    const [id, seq, px, py, vx, vy, frame, tint, f, hp, angle, alpha, ...pose] = r as number[];
+    if (!int(id, 0, MOST_ID) || !num(alpha, 0, 100) || !int(seq, 0, 1e6) || !int(frame, 0, 500) || !int(tint, 0, 0xffffff) || !int(f, 0, 31)) return null;
+    out.push({ t, run, id, seq, x: px, y: py, vx, vy, frame, tint, hp, angle, alpha: alpha / 100, pose, dead: false, left: !!(f & 1), fill: !!(f & 2), shown: !!(f & 4), ghostly: !!(f & 8), tame: !!(f & 16) });
   }
   return out;
 }

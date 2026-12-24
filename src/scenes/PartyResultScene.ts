@@ -9,10 +9,9 @@ import { addPanel } from '../art/textures';
 import { audio } from '../audio/Audio';
 import { levelDef, LEVELS } from '../levels';
 import { Party, type Friend } from '../net/party';
-import { TEAM_LEVELS, type Act } from '../net/wire';
+import type { Act } from '../net/wire';
 import { Controls } from '../systems/controls';
 import { nameOf, PARTY_COLOURS } from '../systems/Mates';
-import { settings } from '../systems/settings';
 import { SHOUTS, SHOUT_KINDS, SHOUT_LABELS } from '../story/shouts';
 import { button } from '../ui/button';
 import { Menu, type MenuItem } from '../ui/Menu';
@@ -135,7 +134,7 @@ export class PartyResultScene extends Phaser.Scene {
     const level = p.room!.level;
     const items: MenuItem[] = [];
     if (what === 'host') {
-      if (level < Math.min(settings().unlocked, LEVELS.length)) items.push({ label: `${this.team && !TEAM_LEVELS.includes(level + 1) ? 'RACE' : 'NEXT'}: ${levelDef(level + 1).name}`, onSelect: () => p.start(level + 1) });
+      if (level < LEVELS.length) items.push({ label: `NEXT: ${levelDef(level + 1).name}`, onSelect: () => p.start(level + 1) });
       items.push({ label: this.team ? 'PLAY IT AGAIN' : 'RACE AGAIN', onSelect: () => p.start(level) }, { label: 'BACK TO THE LOBBY', onSelect: () => p.backToLobby() });
     }
     items.push({ label: 'LEAVE THE PARTY', onSelect: () => this.exit() });

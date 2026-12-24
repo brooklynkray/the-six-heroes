@@ -11,9 +11,9 @@ export interface EnemyHost {
   player: Player;
   /** playing together: the hero on this screen, when `player` is whoever is nearest */
   here?: Player;
-  hurtHere?(amount: number, fromX: number): void;
+  hurtHere?(amount: number, fromX: number, unblockable?: boolean): void;
   cellAt(x: number, y: number): string;
-  hurtPlayer(amount: number, fromX: number): void;
+  hurtPlayer(amount: number, fromX: number, unblockable?: boolean): void;
   onEnemyKilled(e: Enemy): void;
   sfx(name: import('../audio/Audio').SfxName): void;
   fx(kind: 'spark' | 'snowburst' | 'plasma' | 'soul' | 'petals' | 'dust' | 'splash' | 'inhale' | 'frost', x: number, y: number, flip?: boolean): void;
@@ -83,6 +83,17 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
   get intangible(): boolean {
     return false;
   }
+
+  /** Playing together: it belongs to whoever runs its master, however close somebody else gets. */
+  readonly bound: boolean = false;
+
+  /** Playing together: would this blow bounce off? Asked where somebody else runs it. */
+  shrugs(_dir: number, _tag: string): boolean {
+    return false;
+  }
+
+  /** Playing together: a frame passed while somebody else runs it. `silent`: ms since they last said a word about it. */
+  watch(_dtMs: number, _silent: number): void {}
 
   get stunned(): boolean {
     return this.scene.time.now < this.stunUntil;

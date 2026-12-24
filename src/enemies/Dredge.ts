@@ -34,6 +34,17 @@ export interface DredgeHost extends BossHost, SeaHost {
 
 type Mode = 'idle' | 'roar' | 'walk' | 'windup' | 'stuck' | 'fire' | 'call' | 'rising' | 'swim' | 'glow' | 'lunge' | 'draining' | 'stranded' | 'broadside';
 
+const MODES: readonly Mode[] = ['idle', 'roar', 'walk', 'windup', 'stuck', 'fire', 'call', 'rising', 'swim', 'glow', 'lunge', 'draining', 'stranded', 'broadside'];
+const HINTS: Partial<Record<Mode, [string, string]>> = {
+  windup: ['anchor', 'JUMP THE WAVES WHEN HIS ANCHOR LANDS!'],
+  stuck: ['stuck', 'HIS ANCHOR IS STUCK! HIT HIM!'],
+  call: ['flood', 'THE TIDE IS COMING IN! GET READY TO SWIM!'],
+  glow: ['lunge', 'HE GLOWS BEFORE HE LUNGES. SWIM OUT OF THE WAY!'],
+  stranded: ['stranded', 'HIGH AND DRY! HIT HIM NOW!'],
+  broadside: ['gap', 'BROADSIDE! STAND WHERE THERE IS NO SHADOW!'],
+};
+const PHASE_HINT = ['', '', 'HIS PETS ARE HUNGRY. WATCH THE WATER!', 'THE GHOST SHIP IS AIMING AT THE HARBOUR!'];
+
 const LUNGE_SPEED = 300;
 
 export class Dredge extends Boss {
@@ -82,13 +93,70 @@ export class Dredge extends Boss {
     this.host.toast(msg, true);
   }
 
+  /** the life he has left when a phase is done */
+  private floorOf(phase: number): number {
+    return phase === 1 ? Math.ceil(this.look.hp * (2 / 3)) : phase === 2 ? Math.ceil(this.look.hp / 3) : 0;
+  }
+
+  // ------------------------------------------------------------- shown on a friend's screen
+  pose(): number[] {
+    return [MODES.indexOf(this.mode), this.phase, this.flood.level];
+  }
+
+  get guarded(): boolean {
+    return this.mode === 'roar';
+  }
+
+  mirror([m, phase = 1, level = 0]: number[], dtMs: number): void {
+    const mode = MODES[m];
+    if (!mode) return;
+    if (mode !== this.mode) {
+      this.mode = mode;
+      const h = HINTS[mode];
+      if (h) this.hint(h[0], h[1]);
+    }
+    if (phase !== this.phase && phase >= 1 && phase <= 3) {
+      this.phase = phase;
+      if (phase > 1) this.hint(`p${phase}`, PHASE_HINT[phase]);
+      if (phase === 3 && !this.ship) this.shipArrives();
+    }
+    this.phaseFloor = this.floorOf(this.phase);
+    // the water is told in steps: let it move smoothly between them
+    const f = this.flood;
+    const to = Phaser.Math.Clamp(level, 0, FLOOD_DEPTH);
+    const was = f.level;
+    f.level = Math.abs(to - f.level) < 0.6 ? to : f.level + (to - f.level) * Math.min(1, dtMs / 90);
+    if (f.level !== was) this.host.floodArena(this.surface);
+    if (mode === 'lunge' && Math.random() < 0.4) this.host.fx('splash', this.x - this.facing * 30, this.y - 40);
+  }
+
+  inherit(): void {
+    if (!this.awake) return;
+    const now = this.scene.time.now;
+    this.phaseFloor = this.floorOf(this.phase);
+    this.shoal = this.helpers(Barracuda).filter((f) => f.x > this.host.arena.left);
+    this.nextAttack = now + 1800;
+    this.nextFlood = now + 9000;
+    this.nextBroadside = now + 5000;
+    this.lunges = 0;
+    this.clearTint();
+    if (this.wet) {
+      this.setLevel(FLOOD_DEPTH, 600);
+      this.anim('swim');
+      this.go('swim', 900);
+    } else {
+      if (this.flood.level > 0) this.drain();
+      else this.walk();
+    }
+  }
+
   wake(): void {
     if (this.awake) return;
     this.awake = true;
     this.anim('roar');
     this.host.sfx('roar');
     this.host.shake(0.01, 900);
-    this.phaseFloor = Math.ceil(this.look.hp * (2 / 3));
+    this.phaseFloor = this.floorOf(1);
     this.go('roar', 1400);
     const now = this.scene.time.now;
     this.nextAttack = now + 2200;
@@ -109,7 +177,7 @@ export class Dredge extends Boss {
 
   private nextPhase(): void {
     this.phase = (this.phase + 1) as 2 | 3;
-    this.phaseFloor = this.phase === 2 ? Math.ceil(this.look.hp / 3) : 0;
+    this.phaseFloor = this.floorOf(this.phase);
     const { left, right } = this.host.arena;
     for (const d of [-80, 80]) this.host.dropHeart(Phaser.Math.Clamp(this.x + d, left + 24, right - 24), this.y - 60);
     this.clearTint();
@@ -123,7 +191,7 @@ export class Dredge extends Boss {
     this.nextFlood = now + (this.phase === 2 ? 1800 : 6500);
     this.nextBroadside = now + 1800;
     if (this.phase === 3) this.shipArrives();
-    this.hint(`p${this.phase}`, this.phase === 2 ? 'HIS PETS ARE HUNGRY. WATCH THE WATER!' : 'THE GHOST SHIP IS AIMING AT THE HARBOUR!');
+    this.hint(`p${this.phase}`, PHASE_HINT[this.phase]);
   }
 
   // ------------------------------------------------------------- the brain

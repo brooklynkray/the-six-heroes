@@ -10,7 +10,7 @@ import { addPanel } from '../art/textures';
 import { audio } from '../audio/Audio';
 import { LEVELS } from '../levels';
 import { Party, type Friend } from '../net/party';
-import { cleanName, codeFrom, MAX_PLAYERS, TEAM_LEVELS } from '../net/wire';
+import { cleanName, codeFrom, MAX_PLAYERS } from '../net/wire';
 import { Controls, isTouchDevice } from '../systems/controls';
 import { autoFullscreen } from '../systems/fullscreen';
 import { nameOf, PARTY_COLOURS } from '../systems/Mates';
@@ -204,11 +204,6 @@ export class PartyScene extends Phaser.Scene {
   private mode(): void {
     const p = Party.current;
     if (!p?.room || !p.isHost || this.leaving || asking()) return;
-    if (!TEAM_LEVELS.includes(p.room.level)) {
-      this.say('THIS LEVEL CAN ONLY BE RACED SO FAR. TRY LEVEL 1 TOGETHER!');
-      audio.sfx('hurt');
-      return;
-    }
     p.pickMode(p.room.mode === 'team' ? 'race' : 'team');
     this.say(p.room.mode === 'team' ? 'TOGETHER: THE SAME ENEMIES. PICK EACH OTHER UP!' : 'RACE: FIRST ONE THROUGH THE LAST DOOR WINS.');
     audio.sfx('menuMove');
@@ -227,14 +222,9 @@ export class PartyScene extends Phaser.Scene {
   private level(step: 1 | -1): void {
     const p = Party.current;
     if (!p?.room || !p.isHost || this.leaving) return;
-    const most = Math.min(settings().unlocked, LEVELS.length);
+    // with friends every level is open: one of you may be further on than the other
     const n = p.room.level + step;
     if (n < 1 || n > LEVELS.length) return;
-    if (n > most) {
-      this.say(`BEAT LEVEL ${n - 1} IN THE ADVENTURE TO UNLOCK LEVEL ${n}`);
-      audio.sfx('hurt');
-      return;
-    }
     p.pickLevel(n);
     audio.sfx('menuMove');
   }
@@ -292,7 +282,7 @@ export class PartyScene extends Phaser.Scene {
       this.tweens.add({ targets: q, alpha: 0.15, yoyo: true, repeat: -1, duration: 900 });
       const hit = this.add.rectangle(0, 0, 180, 166, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
       hit.on('pointerup', () => void this.invite());
-      c.add([hit, q, text(this, 0, 32, 'INVITE A FRIEND', { font: 'gold', align: 'center' })]);
+      c.add([hit, q, text(this, 0, 32, i > 1 ? 'ROOM FOR ONE MORE' : 'INVITE A FRIEND', { font: 'gold', align: 'center' })]);
       this.lines.push(null);
       return;
     }
@@ -305,7 +295,7 @@ export class PartyScene extends Phaser.Scene {
     const name = text(this, 0, 47, nameOf(f) + (me ? ' (YOU)' : ''), { align: 'center', scale: 1.5 }).setTint(PARTY_COLOURS[f.n]);
     if (name.width > 180) name.setScale(1);
     c.add(name);
-    c.add(text(this, 46, -72, host ? 'HOST' : f.ready ? 'READY!' : 'CHOOSING', { font: host || f.ready ? 'gold' : 'ice', align: 'center' }));
+    c.add(text(this, 46, -72, host ? 'HOST' : f.ready ? 'READY!' : 'NOT READY', { font: host || f.ready ? 'gold' : 'ice', align: 'center' }));
     c.add(text(this, 46, -60, HEROES[f.hero].name, { align: 'center' }));
     const line = text(this, 0, 68, '', { align: 'center' });
     c.add(line);
@@ -345,8 +335,8 @@ export class PartyScene extends Phaser.Scene {
     this.buttons.ready.set(p.isHost ? 'START!' : me?.ready ? 'NOT READY' : 'READY!', !p.isHost || all_set);
     if (this.time.now < this.noteUntil) return;
     if (!p.seated) this.note.setText(p.full ? 'THIS PARTY IS FULL. THREE IS THE MOST THERE IS ROOM FOR.' : this.time.now - this.since > 9000 ? 'NOBODY THERE YET. IS THE CODE RIGHT, AND IS THE GAME OPEN ON THEIR SCREEN?' : 'LOOKING FOR THE PARTY...');
-    else if (p.isHost) this.note.setText(all_set ? 'EVERYBODY IS READY. PRESS START!' : here.length ? `WAITING FOR ${here.filter((f) => !f.ready).map(nameOf).join(' AND ')} TO PRESS READY` : 'WAITING FOR A FRIEND TO JOIN...');
-    else this.note.setText(me?.ready ? `WAITING FOR ${p.hostFriend ? nameOf(p.hostFriend) : 'YOUR FRIEND'} TO START` : 'PICK A HERO, THEN PRESS READY');
+    else if (p.isHost) this.note.setText(all_set ? `${here.length === 1 ? 'TWO IS ENOUGH' : 'EVERYBODY IS READY'}. PRESS START!` : here.length ? `WAITING FOR ${here.filter((f) => !f.ready).map(nameOf).join(' AND ')} TO PRESS READY, THEN YOU CAN START` : 'WAITING FOR A FRIEND TO JOIN...');
+    else this.note.setText(me?.ready ? `WAITING FOR ${p.hostFriend ? nameOf(p.hostFriend) : 'YOUR FRIEND'} TO START` : `PICK A HERO, THEN PRESS READY SO ${p.hostFriend ? nameOf(p.hostFriend) : 'YOUR FRIEND'} CAN START`);
   }
 
   private toGame(p: Party): void {

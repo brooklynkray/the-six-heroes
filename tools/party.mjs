@@ -1,5 +1,5 @@
 // Friends in separate browsers, playing together for real.
-//   npx vite --port 5190 &   node tools/party.mjs [race|team|boss|awkward|three|relay|touch|trouble]   SHOTS=<folder> for pictures, BASE=<url> to test another copy
+//   npx vite --port 5190 &   node tools/party.mjs [race|team|boss|awkward|three|relay|touch|trouble|world|fight|gone|ride|dark|solo]  (world, fight, gone and solo take a level: fight 3)   SHOTS=<folder> for pictures, BASE=<url> to test another copy
 import { chromium } from 'playwright-core';
 const BASE = process.env.BASE ?? 'http://localhost:5190/', SHOTS = process.env.SHOTS, want = process.argv[2];
 let bad = 0;
@@ -41,8 +41,8 @@ async function meet(names, opts = {}) {
   for (const p of people) await until(p, (n) => window.__party()?.everyone.length === n, names.length);
   return people;
 }
-async function start(people, mode = 'race') {
-  await people[0].evaluate((m) => window.__party().pickMode(m), mode);
+async function start(people, mode = 'race', level = 1) {
+  await people[0].evaluate(([m, l]) => { window.__party().pickLevel(l); window.__party().pickMode(m); }, [mode, level]);
   for (const p of people.slice(1)) { await p.waitForTimeout(200); await key(p, 'Enter'); }
   await until(people[0], () => window.__party().friends.every((f) => f.ready));
   await people[0].waitForTimeout(300);
@@ -55,7 +55,149 @@ const win = (p) => g(p, '(s) => { const e = s.level.entities.find((e) => e.type 
 const put = (p, x, y) => g(p, '(s, pa, a) => { s.player.body.reset(a[0], a[1]); s.player.setPosition(a[0], a[1]); }', [x, y]);
 const foe = (p, id) => g(p, '(s, pa, id) => { const e = s.foeList().find((e) => e.entityId === id); return e && { x: e.x, y: e.y, hp: e.hp, dead: e.dead, mine: s.mates.coop.mine(e) }; }', id);
 const safe = (p, on = true) => g(p, '(s, pa, on) => { const P = s.player; if (on) P.hurt = () => false; else delete P.hurt; P.invulnUntil = 0; }', on);
+const both = (ps, f, a) => Promise.all(ps.map((p) => g(p, f, a)));
+const levels = (from = 2) => (process.argv[3] ? [Number(process.argv[3])] : [2, 3, 4, 5].filter((n) => n >= from));
+/** one go at whatever the fight needs next, by this player */
+const PLAY = `(s, pa, dmg) => {
+  const b = s.boss, P = s.player, A = s.arena; if (!b || b.dead || !b.awake || !P.alive) return b?.dead ? 'won' : 'wait';
+  const hit = (e, d, dir) => s.strike(e, d, dir, 0, 't' + Math.random());
+  const near = (x, y) => { P.body.reset(Math.max(A.left + 20, Math.min(A.right - 20, x)), y); };
+  const py = s.foeList().find((e) => e.cfg.texture === 'pylon' && !e.dead);
+  if (py) { near(py.x - 14, py.y); hit(py, 1, 1); return 'pylon'; }
+  if (b.stone) { near(b.stone.x, b.stone.y + 20); return 'stone'; }
+  if (s.night) { const l = s.night.lamps.find((l) => !l.lit); if (l) { near(l.x, l.y + 26); return 'lamp'; } }
+  if (b.shielded) return 'shield';
+  near(b.x - b.facing * 40, A.floor); hit(b, dmg, b.facing); return 'boss';
+}`;
+/** his tricks, one after another, so that a test sees all of them without waiting for luck */
+const TRICKS = { 2: ['warnLaser', 'openHole', 'summon', 'teleport', 'volley'], 3: ['startGame', 'erupt', 'startGust', 'throwStars'], 4: ['rise', 'broadside', 'windUp'], 5: [] };
+const TRICK = `(s, pa, todo) => { window.__todo = todo; const t = setInterval(() => { const b = s.boss, l = window.__todo[b?.phase]; if (!b || b.dead) return clearInterval(t);
+  if (!l?.length || Date.now() < (window.__calm ?? 0) || !/float|stance|walk/.test(b.mode) || (b.mode === 'float' && !b.shielded) || (l[0] === 'startGust' && b.gust)) return; window.__calm = Date.now() + 2600; b[l.shift()](700); }, 8); }`;
+/** walk everybody into the boss */
+async function toBoss(ps) {
+  await g(ps[0], '(s) => { s.player.body.reset(s.bossTriggerX + 30, s.level.layout.floor * 16); }');
+  for (const p of ps) await until(p, () => { const s = window.__game.scene.getScene('game'); return s.bossActive && s.boss.awake && s.player.x > s.arena.left; });
+}
+const LOOK = `(s) => ({ mode: s.boss.mode, phase: s.boss.phase, hp: s.boss.hp, x: s.boss.x, y: s.boss.y, shield: s.boss.shielded, dead: s.boss.dead, flood: s.arenaWater ? s.arena.floor - s.arenaWater.area.high : 0, help: s.foeList().filter((e) => e.entityId >= 3000 && !e.dead).map((e) => e.entityId).sort().join(), night: !!s.night, morning: !!s.morning, lamps: s.night ? s.night.lamps.filter((l) => l.lit).length : 0, stone: !!s.boss.stone, lava: !!s.boss.lava, wind: !!s.boss.gust, beam: !!s.boss.beam, hole: !!s.boss.hole, shots: s.hazards.getLength() })`;
 const jobs = {
+  /** the level itself: machinery, tides and every kind of enemy, side by side */
+  async world() {
+    for (const n of levels()) {
+      const [a, c] = await meet([['ALPHA', 'brooklyn'], ['BRAVO', 'sofia']]); await start([a, c], 'team', n);
+      ok(`level ${n}: both set off together`, (await going(a)) && (await going(c)) && (await g(c, '(s) => (s.mates.coop ? s.levelNo : 0)')) === n); await both([a, c], '(s) => { s.player.hurt = () => false; s.tryOpenGate = () => {}; }'); await a.waitForTimeout(2500);
+      const spots = await g(a, `(s) => { const seen = new Set(), out = []; for (const e of s.foeList()) if (e !== s.boss && !seen.has(e.cfg.texture)) { seen.add(e.cfg.texture); out.push([e.entityId, e.cfg.texture, e.x, e.y]); } return out; }`);
+      const off = [];
+      for (const [id, what, x, y] of spots) {
+        await both([a, c], '(s, pa, [x, y]) => { s.player.body.reset(x - 70 - pa.myself.n * 20, y - 30); s.player.body.setAllowGravity(false); }', [x, y]); await a.waitForTimeout(1300);
+        let worst = 0; const run = new Set();
+        for (let i = 0; i < 8; i++) { await both([a, c], '(s, pa, [x, y]) => s.player.body.reset(x - 70 - pa.myself.n * 20, y - 30)', [x, y]); const [e, f] = await Promise.all([foe(a, id), foe(c, id)]); if (!e || !f || e.dead) break; run.add(`${e.mine}${f.mine}`); worst = Math.max(worst, Math.hypot(e.x - f.x, e.y - f.y)); await a.waitForTimeout(120); }
+        off.push([what, worst, [...run].join('/')]);
+        if (what !== 'skeleton') { await shot(a, `world${n}-${what}-a`); await shot(c, `world${n}-${what}-c`); }
+      }
+      ok(`level ${n}: every kind of enemy is in the same place for both`, off.every((o) => o[1] < 42 && !/truetrue|falsefalse/.test(o[2])), off.map((o) => `${o[0]} ${o[1].toFixed(0)}px`).join(', '));
+      const mach = `(s) => new Promise((done) => { const at = Math.ceil(Date.now() / 400) * 400 + 200; setTimeout(() => done({ t: s.worldNow - Date.now(), movers: s.movers.map((m) => [m.sprite.x, m.sprite.y]), winds: s.winds.map((w) => w.state).join(), water: s.waters.map((w) => w.line.y) }), at - Date.now()); })`;
+      const [m1, m2] = await both([a, c], mach), far = Math.max(0, ...m1.movers.map((m, i) => Math.hypot(m[0] - m2.movers[i][0], m[1] - m2.movers[i][1]))), tide = Math.max(0, ...m1.water.map((y, i) => Math.abs(y - m2.water[i])));
+      ok(`level ${n}: platforms, wind and tide agree`, far < 6 && tide < 4 && m1.winds === m2.winds && Math.abs(m1.t - m2.t) < 60, `${m1.movers.length} platforms ${far.toFixed(1)}px, ${m1.water.length} waters ${tide.toFixed(1)}px, clocks ${Math.abs(m1.t - m2.t).toFixed(0)}ms`);
+      if (m1.movers.length) {
+        const top = await g(c, '(s) => { s.player.body.setAllowGravity(true); const m = s.movers.find((m) => Math.abs(m.bx - m.ax) > 30) ?? s.movers[0]; s.__m = m; s.player.body.reset(m.sprite.x, m.sprite.y - 2); return m.sprite.y; }'); await c.waitForTimeout(1800);
+        ok(`level ${n}: a platform carries you`, await g(c, '(s) => { const m = s.__m, p = s.player; return Math.abs(p.y - m.sprite.y) < 4 && Math.abs(p.x - m.sprite.x) < 24; }'), String(top)); await shot(c, `world${n}-platform`);
+      }
+      for (const p of [a, c]) await p.context().close();
+    }
+  },
+  /** each boss, start to finish, with the friend who does not run him doing the most */
+  async fight() {
+    for (const n of levels()) {
+      const [a, c] = await meet([['ALPHA', 'brooklyn'], ['BRAVO', 'sofia']]); await start([a, c], 'team', n); await going(a); await going(c); await safe(a); await safe(c); await toBoss([a, c]);
+      const h = await both([a, c], '(s) => [s.boss.cfg.hp, s.boss.hp, s.theme.boss.hp]'); ok(`boss ${n}: tougher, and the same for both`, h[0][0] > h[0][2] && h[0][0] === h[1][0], JSON.stringify(h));
+      const seen = [{}, {}], modes = [new Set(), new Set()], did = [new Set(), new Set()], phases = [new Set(), new Set()]; let worst = 0, same = 0, all = 0, help = 0, helpBad = 0, won = false, snap = new Set();
+      const t0 = Date.now(), LONG = 85000; await g(a, TRICK, n === 3 ? { 2: ['startGame', 'startGust'], 3: ['erupt', 'throwStars'] } : { 2: TRICKS[n], 3: TRICKS[n] });
+      while (Date.now() - t0 < LONG && !won) {
+        const r = await both([a, c], LOOK).catch(() => null); if (!r) break;
+        r.forEach((x, i) => { modes[i].add(x.mode); phases[i].add(x.phase); for (const k of ['flood', 'night', 'morning', 'lamps', 'stone', 'lava', 'wind', 'beam', 'hole', 'shield', 'shots']) if (x[k]) seen[i][k] = Math.max(seen[i][k] ?? 0, Number(x[k])); });
+        all++; if (r[0].mode === r[1].mode) { same++; if (/walk|stance|float|kneel|down|stuck|planted/.test(r[0].mode)) worst = Math.max(worst, Math.hypot(r[0].x - r[1].x, r[0].y - r[1].y)); }
+        if (r[0].help || r[1].help) { help++; if (r[0].help !== r[1].help) helpBad++; }
+        const k = `${r[1].mode}${r[1].phase}`; if (SHOTS && !snap.has(k) && r[0].mode === r[1].mode) { snap.add(k); await Promise.all([shot(a, `boss${n}-${r[1].phase}-${r[1].mode}-a`), shot(c, `boss${n}-${r[1].phase}-${r[1].mode}-c`)]); }
+        // let him show what he can do, and then lay into him
+        const slow = r[0].mode === 'pick' ? 2 : Date.now() - t0 < (n === 5 ? 0 : 4000) || await g(a, '(s) => !!window.__todo[s.boss.phase]?.length || Date.now() < (window.__calm ?? 0)') ? 0 : 2;
+        const w = [slow ? await g(c, PLAY, slow) : 0, slow && Math.random() < 0.3 ? await g(a, PLAY, 1) : 0]; w.forEach((x, i) => x && did[1 - i].add(x)); won = w.includes('won');
+        if (process.env.LOG && all % 10 === 0) console.log(((Date.now() - t0) / 1000).toFixed(0), JSON.stringify(r.map((x) => [x.mode, x.phase, x.hp, Math.round(x.x), x.help])), w.join());
+        await a.waitForTimeout(90);
+      }
+      ok(`boss ${n}: beaten together`, await until(a, () => window.__game.scene.getScene('game').boss.dead, null, 5000) && await until(c, () => window.__game.scene.getScene('game').boss.dead, null, 5000), `${((Date.now() - t0) / 1000).toFixed(0)} s, friend did: ${[...did[1]].join(' ')}`);
+      const missed = [...modes[0]].filter((m) => !modes[1].has(m) && m !== 'idle'); ok(`boss ${n}: the friend saw every move`, missed.length <= 1 && same / all > 0.6, `${[...modes[1]].join('/')}, missed: ${missed.join() || 'none'}, in step ${(100 * same / all).toFixed(0)}%`);
+      ok(`boss ${n}: in the same place`, worst < 60, `${worst.toFixed(0)} px at worst`); ok(`boss ${n}: every phase on both screens`, phases[0].size === phases[1].size && phases[1].size === (n === 5 ? 5 : 3), `${[...phases[0]]} | ${[...phases[1]]}`);
+      ok(`boss ${n}: the same helpers`, helpBad <= help * 0.15 + 3, `${helpBad} of ${help} looks differed`); const ks = Object.keys(seen[0]).filter((k) => !(k in seen[1])); ok(`boss ${n}: and all his tricks`, !ks.length, JSON.stringify(seen[1]) + (ks.length ? ` MISSING ${ks}` : ''));
+      for (const p of [a, c]) await until(p, () => window.__game.scene.getScene('game').exit?.body.enable); await a.waitForTimeout(1200); await shot(c, `boss${n}-after`);
+      for (const p of [a, c]) await g(p, '(s) => { s.player.body.reset(s.exit.x, s.arena.floor); }'); ok(`boss ${n}: out of the door together`, await scene(a, 'party-result') && await scene(c, 'party-result')); await a.waitForTimeout(600); await shot(a, `boss${n}-result`);
+      for (const p of [a, c]) await p.context().close();
+    }
+  },
+  /** whoever runs the boss drops out in the middle of it */
+  async gone() {
+    for (const n of levels()) {
+      const [a, c] = await meet([['ALPHA', 'brooklyn'], ['BRAVO', 'sofia']]); await start([a, c], 'team', n); await going(a); await going(c); await safe(a); await safe(c); await toBoss([a, c]); await c.waitForTimeout(6000);
+      const before = await g(c, LOOK); await a.context().close();
+      ok(`boss ${n}: somebody else takes him over`, await until(c, () => { const s = window.__game.scene.getScene('game'); return s.mates.coop.mine(s.boss); }, null, 30000), before.mode);
+      const modes = new Set(), t0 = Date.now(); let won = false, last = null;
+      while (Date.now() - t0 < 90000 && !won) { last = await g(c, LOOK); modes.add(last.mode); won = (await g(c, PLAY, 3)) === 'won'; await c.waitForTimeout(90); }
+      ok(`boss ${n}: and he can still be beaten`, won, `${((Date.now() - t0) / 1000).toFixed(0)} s, ${[...modes].join('/')} ${won ? '' : JSON.stringify(last)}`); await c.context().close();
+    }
+  },
+  /** down the river on two Nagas */
+  async ride() {
+    const [a, c] = await meet([['ALPHA', 'brooklyn'], ['BRAVO', 'sofia']]); await start([a, c], 'team', 5); await going(a); await going(c); await safe(a);
+    await g(a, '(s) => s.player.body.reset(s.ride.pier.x + 20, s.ride.pier.y)'); ok('calling the Naga brings everybody', await until(c, () => window.__game.scene.getScene('game').riding, null, 5000)); await c.waitForTimeout(2000); await shot(c, 'ride-call'); await c.waitForTimeout(3500); await shot(c, 'ride-rise');
+    for (const p of [a, c]) await until(p, () => window.__game.scene.getScene('game').ride.state === 'ride'); await safe(c); await c.waitForTimeout(1500);
+    const t = await both([a, c], `(s) => new Promise((done) => { const at = Math.ceil(Date.now() / 300) * 300 + 200; setTimeout(() => done([s.ride.t, s.player.def.id, s.ride.riders.map((r) => r.id).sort().join(), s.ride.others.size]), at - Date.now()); })`);
+    ok('the river runs in step', Math.abs(t[0][0] - t[1][0]) < 0.08, `${(Math.abs(t[0][0] - t[1][0]) * 1000).toFixed(0)} ms apart`); ok('everybody keeps their hero, and the rest are shared out', t[0][1] === 'brooklyn' && t[1][1] === 'sofia' && t[0][2] === t[1][2] && t[0][2].split(',').length === 4 && t[0][3] === 1 && t[1][3] === 1, t[0][2]);
+    await c.keyboard.down('Space'); await c.keyboard.down('KeyJ'); await a.waitForTimeout(350);
+    const gap = await both([a, c], '(s, pa) => { const m = s.mates.spot(pa.friends[0].id); return { me: [s.player.x, s.player.y - 22], them: m && [m.x, m.y] }; }'); await c.keyboard.up('Space');
+    await a.waitForTimeout(300); await shot(a, 'ride-a'); await shot(c, 'ride-c'); ok('and where they are on theirs', gap[0].them && Math.hypot(gap[0].them[0] - gap[1].me[0], gap[0].them[1] - gap[1].me[1]) < 45, JSON.stringify(gap));
+    let worst = 0; const kinds = new Set(), snap = new Set(); let lit;
+    const THINGS = '(s) => ({ t: s.ride.t, lit: s.ride.lit, state: s.ride.state, things: s.ride.things.filter((e) => !e.dead && e.active).map((e) => [e.entityId, e.cfg.texture, e.x, e.y]) })';
+    for (let i = 0; i < 260; i++) {
+      const r = await both([a, c], THINGS); lit = r.map((x) => x.lit); if (r.every((x) => x.state !== 'ride')) break;
+      for (const [id, what, x, y] of r[0].things) { kinds.add(what); const o = r[1].things.find((e) => e[0] === id); if (o && x < 100000) worst = Math.max(worst, Math.hypot(o[2] - x, o[3] - y)); }
+      for (const k of [10, 18, 24, 32, 42]) if (r[1].t > k && !snap.has(k)) { snap.add(k); await shot(a, `ride-${k}-a`); await shot(c, `ride-${k}-c`); }
+      if (r[1].t > 26 && !snap.has('fall')) { snap.add('fall'); await safe(c, false); await g(c, '(s) => { s.player.die(); s.playerDied(); }'); await c.waitForTimeout(1200); await shot(c, 'ride-fall-c'); await shot(a, 'ride-fall-a'); ok('falling in, you climb back on', await until(c, () => window.__game.scene.getScene('game').player.alive, null, 7000) && await g(c, '(s) => s.riding && s.player.riding')); await safe(c); }
+      if (i % 3 === 0) await g(i % 2 ? a : c, `(s) => { const l = s.ride.things.find((e) => !e.dead && e.x < s.ride.mid + 190); if (l) s.strikeFrom(l, 1, 'x' + Math.random()); }`);
+      await a.waitForTimeout(200);
+    }
+    ok('the same things come down it for both', worst < 90 && kinds.size >= 3, `${[...kinds].join()}, ${worst.toFixed(0)} px at worst`); ok('lanterns count for both', Math.abs(lit[0] - lit[1]) <= 1 && lit[0] > 4, lit.join());
+    ok('the Dread waits at the end for both', await until(a, () => window.__game.scene.getScene('game').ride.boss, null, 15000) && await until(c, () => window.__game.scene.getScene('game').ride.boss, null, 5000), String(await g(c, '(s) => s.ride.boss?.cfg.hp'))); await a.waitForTimeout(3500); await shot(a, 'dread-a'); await shot(c, 'dread-c');
+    for (let i = 0; i < 60 && !(await g(c, '(s) => !s.ride.boss || s.ride.boss.dead')); i++) { await g(i % 2 ? a : c, `(s) => s.strikeFrom(s.ride.boss, 3, 'x' + Math.random())`); await a.waitForTimeout(120); }
+    ok('both land on the far bank', await until(a, () => { const r = window.__game.scene.getScene('game').ride; return r.state === 'done'; }, null, 12000) && await until(c, () => window.__game.scene.getScene('game').ride.state === 'done', null, 12000)); await a.waitForTimeout(1500); await shot(a, 'bank-a'); await shot(c, 'bank-c');
+    ok('on their own feet, as themselves', (await both([a, c], '(s) => !s.player.riding && s.player.x > s.ride.bank.x - 20 && s.player.def.id')).join() === 'brooklyn,sofia');
+  },
+  /** nobody else there: the ordinary game must not have changed */
+  async solo() {
+    // 6 is the river of level 5 on its own
+    for (const want of process.argv[3] ? levels() : [1, 2, 3, 4, 5, 6]) {
+      const n = Math.min(want, 5), river = want === 6, p = await person('SOLO', 'brooklyn'); await p.goto(`${BASE}?play=brooklyn&level=${n}`); await scene(p, 'game'); await p.waitForTimeout(1200); await safe(p);
+      ok(`level ${n} alone: no friends in it`, await g(p, '(s) => !s.mates'));
+      if (river) {
+        await g(p, '(s) => s.player.body.reset(s.ride.pier.x + 20, s.ride.pier.y)'); const up = await until(p, () => window.__game.scene.getScene('game').ride.state === 'ride'); await p.waitForTimeout(1500); await shot(p, 'solo-ride');
+        const r = await g(p, '(s) => [s.player.def.id, s.ride.riders.length, s.ride.others.size]'); ok('the ride alone: Sofia at the front and everybody aboard', up && r[0] === 'sofia' && r[1] === 5 && r[2] === 0, JSON.stringify(r));
+        const boss = await until(p, () => window.__game.scene.getScene('game').ride.boss, null, 80000); for (let i = 0; i < 80 && (await g(p, '(s) => s.ride.boss && !s.ride.boss.dead')); i++) { await g(p, `(s) => s.strikeFrom(s.ride.boss, 3, 'x' + Math.random())`); await p.waitForTimeout(120); }
+        ok('the ride alone: the Dread comes', boss); ok('the ride alone: over the river, and himself again', await until(p, () => { const s = window.__game.scene.getScene('game'); return s.ride.state === 'done' && s.player.def.id === 'brooklyn' && !s.player.riding; }), String(await g(p, '(s) => s.player.def.id'))); await shot(p, 'solo-bank'); await p.context().close(); continue;
+      }
+      await toBoss([p]); const hp = await g(p, '(s) => [s.boss.cfg.hp, s.theme.boss.hp]'), modes = new Set(), t0 = Date.now(); let won = false;
+      while (Date.now() - t0 < 80000 && !won) { const l = await g(p, LOOK); modes.add(l.mode); if (Date.now() - t0 > (n === 5 ? 0 : 12000) || l.phase > 1) won = (await g(p, PLAY, 3)) === 'won'; await p.waitForTimeout(420); } // no faster than a person: every blow makes him flinch
+      ok(`level ${n} alone: the boss is his usual self, and can be beaten`, won && hp[0] === hp[1], `${hp[0]} health, ${((Date.now() - t0) / 1000).toFixed(0)} s, ${[...modes].join('/')}`); await p.context().close();
+    }
+  },
+  /** both fall in, and the ride starts again; and the lamps of the Long Dark */
+  async dark() {
+    const [a, c] = await meet([['ALPHA', 'floyd'], ['BRAVO', 'mimi']]); await start([a, c], 'team', 5); await going(a); await going(c);
+    await g(a, '(s) => s.player.body.reset(s.ride.pier.x + 20, s.ride.pier.y)'); for (const p of [a, c]) await until(p, () => window.__game.scene.getScene('game').ride.state === 'ride'); await a.waitForTimeout(600);
+    await both([a, c], '(s) => { s.player.die(); s.playerDied(); }'); ok('if everybody falls in, everybody starts again', await until(a, () => { const s = window.__game.scene.getScene('game'); return s.player.alive && !s.player.riding; }, null, 8000) && await until(c, () => { const s = window.__game.scene.getScene('game'); return s.player.alive && !s.player.riding; }, null, 8000));
+    await a.waitForTimeout(2300); ok('and nobody is dragged back to the old ride', !(await both([a, c], '(s) => s.riding')).some(Boolean)); await g(c, '(s) => s.player.body.reset(s.ride.pier.x + 20, s.ride.pier.y)');
+    ok('and can call him again', await until(a, () => window.__game.scene.getScene('game').riding, null, 5000) && (await g(a, '(s) => s.ride.n')) === 2); await both([a, c], '(s) => { s.ride.reset(); s.followHero(); }');
+    const lamp = await g(a, '(s) => { const l = s.dark.lamps[1]; return [l.x, l.y + 26]; }'); await safe(a); await safe(c); await put(a, lamp[0] - 60, lamp[1]); await put(c, lamp[0] - 160, lamp[1]); await a.waitForTimeout(1500); await shot(c, 'dark-before'); await put(a, ...lamp);
+    ok('a lamp one of us lights burns for both', await until(c, () => window.__game.scene.getScene('game').dark.lamps[1].lit, null, 3000)); await c.waitForTimeout(900); await shot(a, 'dark-a'); await shot(c, 'dark-c');
+    ok('each carries their own light', await until(c, () => { const s = window.__game.scene.getScene('game'); return s.dark.light < 0.9; }, null, 5000) && (await g(a, '(s) => s.dark.light')) > 0.9, (await both([a, c], '(s) => s.dark.light.toFixed(2)')).join());
+  },
   async team() {
     const [a, c] = await meet([['ALPHA', 'brooklyn'], ['BRAVO', 'sofia']]);
     await a.waitForTimeout(400); await shot(a, 'team-lobby'); await shot(c, 'team-lobby-guest');
@@ -98,7 +240,7 @@ const jobs = {
     const poses = [new Set(), new Set()]; let worst = 0;
     for (let i = 0; i < 24; i++) { const r = await Promise.all([a, c].map((p) => g(p, '(s) => [s.boss.mode, s.boss.x, s.hazards.getLength()]'))); r.forEach((x, j) => poses[j].add(x[0])); if (r[0][0] === 'walk' && r[1][0] === 'walk') worst = Math.max(worst, Math.abs(r[0][1] - r[1][1])); if (i === 12) { await shot(a, 'boss-a'); await shot(c, 'boss-c'); } await a.waitForTimeout(400); }
     ok('we see the same fight', poses[0].size > 2 && [...poses[0]].filter((m) => poses[1].has(m)).length >= 3 && worst < 40, `${[...poses[0]].join('/')} | ${[...poses[1]].join('/')} | ${worst.toFixed(0)} px`);
-    const bash = async (p, to) => { for (let i = 0; i < 90; i++) { if (await g(p, `(s, pa, to) => { if (s.boss.dead || s.boss.hp <= to) return true; s.strike(s.boss, 2, 1, 0, 't' + Math.random()); return false; }`, to)) return true; await p.waitForTimeout(110); } return false; };
+    const bash = async (p, to) => { for (let i = 0; i < 300; i++) { if (await g(p, `(s, pa, to) => { if (s.boss.dead || s.boss.hp <= to) return true; s.strike(s.boss, 2, 1, 0, 't' + Math.random()); return false; }`, to)) return true; await p.waitForTimeout(110); } return false; };
     await bash(c, h[0][0] / 3); ok('the floor goes for both', await until(a, () => window.__game.scene.getScene('game').floorGone, null, 12000) && await until(c, () => window.__game.scene.getScene('game').floorGone, null, 12000));
     await a.waitForTimeout(2200); await shot(a, 'cavern-a'); await shot(c, 'cavern-c');
     ok('and we land in the same place', (await g(a, '(s) => s.arena.floor')) === (await g(c, '(s) => s.arena.floor')) && (await g(c, '(s) => s.player.y <= s.arena.floor + 1')));

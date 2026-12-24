@@ -38,6 +38,8 @@ export interface VorlaxHost extends BossHost {
 
 /** A shield crystal. It just floats there, glowing, until you break it. */
 export class Pylon extends Enemy {
+  readonly bound = true;
+
   constructor(host: EnemyHost, x: number, y: number) {
     super(host, x, y, { texture: 'pylon', hp: 3, contact: 0, score: 100, body: { w: 12, h: 26, ox: 2, oy: 2 }, flying: true, weight: 0 });
     this.alwaysAwake = true;
@@ -61,6 +63,10 @@ const PHASE_SPOTS: number[][] = [
 ];
 
 type State = 'idle' | 'rising' | 'float' | 'volley' | 'teleOut' | 'teleIn' | 'laserWarn' | 'laserFire' | 'summon' | 'vortex' | 'falling' | 'down';
+
+const STATES: readonly State[] = ['idle', 'rising', 'float', 'volley', 'teleOut', 'teleIn', 'laserWarn', 'laserFire', 'summon', 'vortex', 'falling', 'down'];
+/** the parts of him a sprite does not show, one bit each */
+const SHIELD = 1, BEAM = 2, LOW = 4;
 
 export class Vorlax extends Boss {
   declare host: VorlaxHost;
@@ -118,9 +124,108 @@ export class Vorlax extends Boss {
     this.host.sfx('roar');
     this.host.shake(0.01, 900);
     this.targetX = this.x;
-    this.phaseFloor = Math.ceil(this.look.hp * (2 / 3));
+    this.phaseFloor = this.floorOf(1);
     this.raise();
+    this.explain();
+  }
+
+  private explain(): void {
     this.scene.time.delayedCall(1800, () => !this.dead && this.hint('start', 'SMASH THE CRYSTALS TO BREAK HIS SHIELD!'));
+  }
+
+  /** the life he has left when a phase is done */
+  private floorOf(phase: number): number {
+    return phase === 1 ? Math.ceil(this.look.hp * (2 / 3)) : phase === 2 ? Math.ceil(this.look.hp / 3) : 0;
+  }
+
+  // ------------------------------------------------------------- shown on a friend's screen
+  pose(): number[] {
+    return [STATES.indexOf(this.mode), this.phase, (this.shielded ? SHIELD : 0) | (this.beam ? BEAM : 0) | (this.beamLow ? LOW : 0), this.hole?.x ?? 0];
+  }
+
+  awaken(): void {
+    if (this.awake) return;
+    this.awake = true;
+    this.phaseFloor = this.floorOf(this.phase);
+    this.explain();
+  }
+
+  mirror([m, phase = 1, bits = 0, holeX = 0]: number[], dtMs: number): void {
+    const mode = STATES[m];
+    if (!mode) return;
+    const was = this.mode;
+    this.mode = mode;
+    this.phase = Phaser.Math.Clamp(phase, 1, 3);
+    this.phaseFloor = this.floorOf(this.phase);
+    this.pylons = this.helpers(Pylon);
+    const up = !!(bits & SHIELD);
+    if (up !== this.shielded) {
+      this.shielded = up;
+      if (up) this.shieldUp();
+      else this.shieldDown();
+    }
+    this.shield.setPosition(this.x, this.y - 48);
+    this.drawTethers();
+    if (bits & BEAM && !this.beam) this.layBeam(!!(bits & LOW));
+    if (!(bits & BEAM)) this.endBeam();
+    if (mode === 'laserFire' && was !== mode) this.flareBeam();
+    if (mode === 'laserWarn') this.blinkBeam();
+    if (mode === 'laserFire') this.burn();
+    if (holeX && !this.hole) this.makeHole(holeX);
+    if (!holeX) this.endHole();
+    this.pullHero(dtMs);
+    if (mode === 'down' && was !== mode) this.hint('down', 'HE IS DOWN! ATTACK!');
+  }
+
+  inherit(): void {
+    if (!this.awake) return;
+    const now = this.scene.time.now;
+    this.nextAttack = now + 1500;
+    this.nextTeleport = now + 5000;
+    this.nextSummon = now + 6000;
+    this.targetX = this.x;
+    this.setAlpha(1);
+    this.endBeam();
+    this.endHole();
+    this.pylons = this.helpers(Pylon);
+    this.body.setAllowGravity(false);
+    if (this.shielded) {
+      if (this.pylons.length) this.go('float', 0);
+      else this.breakShield();
+    } else if (this.mode === 'falling') {
+      this.body.setAllowGravity(true);
+      this.go('falling', 3000);
+    } else if (this.mode === 'down') this.go('down', 3000);
+    else this.raise();
+  }
+
+  shrugs(dir: number): boolean {
+    if (this.shielded) this.clink(dir);
+    return this.shielded;
+  }
+
+  /** The shield takes it: a clink and a spark, and a reminder what to do. */
+  private clink(dir: number): void {
+    const now = this.scene.time.now;
+    if (now - this.lastClink > 350) {
+      this.lastClink = now;
+      this.host.sfx('shield');
+      this.host.fx('spark', this.x - dir * 30, this.y - 50);
+      this.scene.tweens.add({ targets: this.shield, alpha: { from: 1, to: 0.5 }, yoyo: true, duration: 90 });
+    }
+    this.hint('shield', 'HIS SHIELD BLOCKS EVERYTHING. BREAK THE CRYSTALS!');
+  }
+
+  private shieldUp(): void {
+    this.scene.tweens.killTweensOf(this.shield);
+    this.shield.setVisible(true).setAlpha(0).setScale(0.4);
+    this.scene.tweens.add({ targets: this.shield, alpha: 1, scale: 1, duration: 500, ease: 'Back.easeOut' });
+  }
+
+  private shieldDown(): void {
+    this.scene.tweens.killTweensOf(this.shield);
+    for (let i = 0; i < 6; i++) this.host.fx('spark', this.x + Math.cos(i) * 40, this.y - 48 + Math.sin(i) * 50);
+    this.scene.tweens.add({ targets: this.shield, scale: 1.4, alpha: 0, duration: 300, onComplete: () => this.shield.setVisible(false) });
   }
 
   /** Float up, put up the shield and summon this phase's crystals. */
@@ -130,8 +235,7 @@ export class Vorlax extends Boss {
     this.clearTint();
     this.anim('roar');
     this.shielded = true;
-    this.shield.setVisible(true).setAlpha(0).setScale(0.4);
-    this.scene.tweens.add({ targets: this.shield, alpha: 1, scale: 1, duration: 500, ease: 'Back.easeOut' });
+    this.shieldUp();
     const spots = this.host.pylonSpots;
     this.pylons = [];
     for (const i of PHASE_SPOTS[this.phase - 1]) {
@@ -151,22 +255,14 @@ export class Vorlax extends Boss {
   takeHit(damage: number, dir: number, _knock: number, tag: string): boolean {
     if (!this.awake || this.dead) return false;
     if (this.shielded) {
-      // the shield takes it: a clink and a spark, and a reminder what to do
-      const now = this.scene.time.now;
-      if (now - this.lastClink > 350) {
-        this.lastClink = now;
-        this.host.sfx('shield');
-        this.host.fx('spark', this.x - dir * 30, this.y - 50);
-        this.scene.tweens.add({ targets: this.shield, alpha: { from: 1, to: 0.5 }, yoyo: true, duration: 90 });
-      }
-      this.hint('shield', 'HIS SHIELD BLOCKS EVERYTHING. BREAK THE CRYSTALS!');
+      this.clink(dir);
       return false;
     }
     const hit = Enemy.prototype.takeHit.call(this, damage, dir, 0, tag);
     if (hit && !this.dead && this.hp <= this.phaseFloor && this.phase < 3) {
       // a new phase: the window closes and he rises again, angrier
       this.phase = (this.phase + 1) as 2 | 3;
-      this.phaseFloor = this.phase === 2 ? Math.ceil(this.look.hp / 3) : 0;
+      this.phaseFloor = this.floorOf(this.phase);
       this.dropPhaseHearts();
       this.host.sfx('roar');
       this.host.shake(0.012, 700);
@@ -251,25 +347,20 @@ export class Vorlax extends Boss {
         return;
       case 'laserWarn':
         this.hover(dtMs, 0.5);
-        if (this.beam) this.beam.setAlpha(Math.floor(now / 70) % 2 ? 0.9 : 0.25);
+        this.blinkBeam();
         if (!busy) this.fireLaser();
         return;
       case 'laserFire':
         this.hover(dtMs, 0.5);
-        if (this.beam && p.alive) {
-          const b = this.beam.getBounds();
-          const pb = p.body;
-          if (pb.right > b.left && pb.left < b.right && pb.bottom > b.top && pb.top < b.bottom) this.host.hurtPlayer(1, this.x, true);
-        }
+        this.burn();
         if (!busy) {
-          this.beam?.destroy();
-          this.beam = null;
+          this.endBeam();
           this.go('float', 0);
         }
         return;
       case 'vortex':
         this.hover(dtMs, 0.5);
-        this.pullPlayer(dtMs);
+        this.pullHero(dtMs);
         if (!busy) this.closeHole();
         return;
       case 'float':
@@ -340,26 +431,52 @@ export class Vorlax extends Boss {
   }
 
   private warnLaser(): void {
-    const { left, right, floor } = this.host.arena;
-    this.beamLow = Math.random() < 0.5;
-    // low: at your feet (jump it). high: at ledge height (stay on the floor)
-    const y = this.beamLow ? floor - 8 : floor - 60;
-    this.beam = this.scene.add.rectangle((left + right) / 2, y, right - left, 2, 0xff3a4a).setDepth(DEPTH.fx).setBlendMode(Phaser.BlendModes.ADD);
+    this.layBeam(Math.random() < 0.5);
     this.go('laserWarn', 1100);
     this.anim('slam');
     this.host.sfx('whoosh');
+  }
+
+  private layBeam(low: boolean): void {
+    const { left, right, floor } = this.host.arena;
+    this.beamLow = low;
+    // low: at your feet (jump it). high: at ledge height (stay on the floor)
+    const y = this.beamLow ? floor - 8 : floor - 60;
+    this.beam = this.scene.add.rectangle((left + right) / 2, y, right - left, 2, 0xff3a4a).setDepth(DEPTH.fx).setBlendMode(Phaser.BlendModes.ADD);
     this.hint(this.beamLow ? 'low' : 'high', this.beamLow ? 'LOW LASER! JUMP OVER IT!' : 'HIGH LASER! STAY ON THE FLOOR!');
   }
 
+  private blinkBeam(): void {
+    this.beam?.setAlpha(Math.floor(this.scene.time.now / 70) % 2 ? 0.9 : 0.25);
+  }
+
+  private endBeam(): void {
+    this.beam?.destroy();
+    this.beam = null;
+  }
+
+  /** The beam burns whoever is on this screen; friends look after themselves. */
+  private burn(): void {
+    const p = this.local;
+    if (!this.beam || !p.alive) return;
+    const b = this.beam.getBounds();
+    const pb = p.body;
+    if (pb.right > b.left && pb.left < b.right && pb.bottom > b.top && pb.top < b.bottom) this.hurtLocal(1, this.x);
+  }
+
   private fireLaser(): void {
+    this.flareBeam();
+    this.host.sfx('thunder');
+    this.host.shake(0.006, 400);
+    this.go('laserFire', 450);
+  }
+
+  private flareBeam(): void {
     if (!this.beam) return;
     this.beam.setSize(this.beam.width, this.beamLow ? 10 : 12).setFillStyle(0xff5a6a).setAlpha(1);
     this.beam.setOrigin(0.5, 0.5);
     const glow = this.scene.add.rectangle(this.beam.x, this.beam.y, this.beam.width, 4, 0xffffff).setDepth(DEPTH.fx + 1).setBlendMode(Phaser.BlendModes.ADD);
     this.scene.time.delayedCall(450, () => glow.destroy());
-    this.host.sfx('thunder');
-    this.host.shake(0.006, 400);
-    this.go('laserFire', 450);
   }
 
   private summon(): void {
@@ -383,15 +500,12 @@ export class Vorlax extends Boss {
   }
 
   private openHole(): void {
-    const { left, right, floor } = this.host.arena;
+    const { left, right } = this.host.arena;
     const x = Phaser.Math.Clamp(this.x + Phaser.Math.Between(-60, 60), left + 90, right - 90);
-    this.hole = this.scene.add.image(x, floor - 44, 'vortex').setDepth(DEPTH.decorBack).setScale(0.1).setAlpha(0.95);
-    this.scene.tweens.add({ targets: this.hole, scale: 1.4, duration: 600, ease: 'Back.easeOut' });
-    this.scene.tweens.add({ targets: this.hole, angle: -360, duration: 1200, repeat: -1 });
+    this.makeHole(x);
     this.go('vortex', 3600);
     this.anim('roar');
     this.host.sfx('roar');
-    this.hint('hole', 'A BLACK HOLE! RUN AGAINST THE PULL!');
     for (let i = 0; i < 5; i++) {
       this.scene.time.delayedCall(500 + i * 550, () => {
         if (!this.dead && this.mode === 'vortex') this.host.spawnIcicleRain(Phaser.Math.Between(left + 30, right - 30));
@@ -399,22 +513,33 @@ export class Vorlax extends Boss {
     }
   }
 
-  private pullPlayer(dtMs: number): void {
-    const p = this.host.player;
+  private makeHole(x: number): void {
+    this.hole = this.scene.add.image(x, this.host.arena.floor - 44, 'vortex').setDepth(DEPTH.decorBack).setScale(0.1).setAlpha(0.95);
+    this.scene.tweens.add({ targets: this.hole, scale: 1.4, duration: 600, ease: 'Back.easeOut' });
+    this.scene.tweens.add({ targets: this.hole, angle: -360, duration: 1200, repeat: -1 });
+    this.hint('hole', 'A BLACK HOLE! RUN AGAINST THE PULL!');
+  }
+
+  private pullHero(dtMs: number): void {
+    const p = this.local;
     if (!this.hole || !p.alive) return;
     const dx = this.hole.x - p.x;
     const dy = this.hole.y - (p.y - 16);
     // gentle at the edges of the arena, stronger up close: you can always outrun it
     const pull = 40 + Math.max(0, 1 - Math.abs(dx) / 300) * 35;
     p.x += Math.sign(dx) * Math.min(Math.abs(dx), (pull * dtMs) / 1000);
-    if (Math.hypot(dx, dy) < 26) this.host.hurtPlayer(1, this.hole.x, true);
+    if (Math.hypot(dx, dy) < 26) this.hurtLocal(1, this.hole.x);
   }
 
   private closeHole(): void {
+    this.endHole();
+    this.go('float', 0);
+  }
+
+  private endHole(): void {
     const h = this.hole;
     this.hole = null;
     if (h) this.scene.tweens.add({ targets: h, scale: 0, duration: 300, onComplete: () => h.destroy() });
-    this.go('float', 0);
   }
 
   private breakShield(): void {
@@ -425,8 +550,7 @@ export class Vorlax extends Boss {
     if (this.hole) this.closeHole();
     this.host.sfx('bossDown');
     this.host.shake(0.012, 400);
-    for (let i = 0; i < 6; i++) this.host.fx('spark', this.x + Math.cos(i) * 40, this.y - 48 + Math.sin(i) * 50);
-    this.scene.tweens.add({ targets: this.shield, scale: 1.4, alpha: 0, duration: 300, onComplete: () => this.shield.setVisible(false) });
+    this.shieldDown();
     this.setAlpha(1);
     this.body.setAllowGravity(true);
     this.body.setVelocity(0, 60);

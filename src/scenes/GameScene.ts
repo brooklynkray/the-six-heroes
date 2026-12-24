@@ -16,8 +16,8 @@ import type { GameWorld, HitResult, HitSource } from '../systems/world';
 import { Enemy } from '../enemies/Enemy';
 import { Snake, Skeleton, Bat, Spider } from '../enemies/kinds';
 import { Boss, type BossHost } from '../enemies/Boss';
-import { Vorlax, type VorlaxHost } from '../enemies/Vorlax';
-import { Oni, type OniHost } from '../enemies/Oni';
+import { Pylon, Vorlax, type VorlaxHost } from '../enemies/Vorlax';
+import { Decoy, Oni, type OniHost } from '../enemies/Oni';
 import { Grimfrost, type GrimfrostHost } from '../enemies/Grimfrost';
 import { Penguin, Frostling, type WinterHost } from '../enemies/winter';
 import { CHATTINESS, MOMENTS, pickBark, VOICES, type Moment } from '../story/voices';
@@ -30,7 +30,7 @@ import { Barracuda, Jellyfish } from '../enemies/sea';
 import { Shade } from '../enemies/hollow';
 import { HollowKing, type KingHost } from '../enemies/HollowKing';
 import { LongDark, type LampHost } from '../systems/LongDark';
-import { NagaRide, type RideHost } from '../systems/NagaRide';
+import { NagaRide, type Crew, type RideHost } from '../systems/NagaRide';
 import { depthIn, surfaceY, type WaterArea } from '../systems/water';
 import { GhostSamurai, Ninja, LanternGhost, type JapanHost } from '../enemies/japan';
 import { audio, type SfxName } from '../audio/Audio';
@@ -45,6 +45,8 @@ import { speechBubble } from '../ui/bubble';
 import { Mates } from '../systems/Mates';
 import { bossHearts } from '../systems/Coop';
 import { Party } from '../net/party';
+import type { Minion } from '../net/wire';
+import { moverAt } from '../systems/mover';
 
 /** How long a boss's entrance lasts, and how close the camera goes. */
 const INTRO_MS = 1900;
@@ -217,7 +219,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private avalanches: Avalanche[] = [];
   private lighting!: Lighting;
   private storm: Storm | null = null;
-  private dark!: LongDark;
+  dark!: LongDark;
   /** the King's own dark, while it lasts */
   private night: LongDark | null = null;
   private morning: Phaser.GameObjects.TileSprite | null = null;
@@ -263,7 +265,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   }
 
   /** What enemies are given as their world: with friends, it knows about every hero. */
-  private get foeHost(): this {
+  get foeHost(): this {
     return (this.mates?.coop?.foes as this | undefined) ?? this;
   }
 
@@ -273,6 +275,11 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
 
   get takenIds(): ReadonlySet<number> {
     return this.taken;
+  }
+
+  /** What tides, wind, lasers and platforms go by: with friends, the clock everybody shares. */
+  private get worldNow(): number {
+    return this.mates?.coop?.time ?? this.time.now;
   }
 
   private untouchable(e: Enemy): boolean {
@@ -317,7 +324,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.insideT = 0;
     this.drift = 0;
     this.weather = new Map();
-    this.dark = new LongDark(this);
+    this.dark = new LongDark(this, null, (i) => this.mates?.coop?.lamp(i));
     this.night = null;
     this.morning = null;
     this.throneLamps = [];
@@ -1196,7 +1203,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
         this.addEnemy(new Shade(this.foeHost, x, y, e.range));
         break;
       case 'river':
-        this.ride = new NagaRide(this, x, y, e.dx!);
+        this.ride = new NagaRide(this, this.foeHost, x, y, e.dx!);
         break;
       case 'decor': {
         this.add.image(x, y, e.text!).setOrigin(0.5, 1).setDepth(DEPTH.decorBack - 2);
@@ -1276,7 +1283,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
 
   private addEnemy(e: Enemy): void {
     this.enemies.add(e);
-    e.entityId = this.spawning;
+    e.entityId ??= this.spawning;
     const tint = this.themeAt(e.x).enemyTint[e.cfg.texture];
     if (tint !== undefined) e.setBaseTint(tint);
     this.mates?.coop?.add(e);
@@ -1790,6 +1797,79 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     this.addEnemy(e);
   }
 
+  /** The same helper a boss has just called up on a friend's screen. */
+  makeMinion(what: Minion, x: number, y: number): Enemy {
+    switch (what) {
+      case 'pylon': return new Pylon(this.foeHost, x, y);
+      case 'skeleton': return new Skeleton(this.foeHost, x, y);
+      case 'oni': return new Decoy(this.foeHost, x, y, (d) => this.boss instanceof Oni && this.boss.decoyStruck(d));
+      case 'fish': return new Barracuda(this.foeHost, x, y, 10);
+      case 'shade': return new Shade(this.foeHost, x, y);
+    }
+  }
+
+  /** Where a wall of fire is about to come from, and the hole in it. */
+  wallWarning(x: number, gap: number, n: number): void {
+    const { floor } = this.arena;
+    const warn = Array.from({ length: n }, (_, i) => i).filter((i) => i < gap || i > gap + 2).map((i) => this.add.image(x, floor - 12 - i * 27, 'dot-white').setTint(0xff6080).setScale(3).setDepth(DEPTH.fx));
+    this.tweens.add({ targets: warn, alpha: 0.2, yoyo: true, repeat: 3, duration: 100, onComplete: () => warn.forEach((w) => w.destroy()) });
+  }
+
+  /** One of the throne room's lamps. */
+  lightLamp(i: number): void {
+    this.night?.lightUp(i);
+  }
+
+  // ===================================================================== the river, with friends
+  get riding(): boolean {
+    return !!this.ride?.riding;
+  }
+
+  /** The ride that is on now, for anybody who has missed it. */
+  get rideCall(): { at: number; n: number } | null {
+    return this.ride?.called ?? null;
+  }
+
+  rideSeat(id: string): { x: number; y: number } | null {
+    return this.ride?.seatOf(id) ?? null;
+  }
+
+  canRide(at: number, n: number): boolean {
+    return !!this.ride && !this.bossActive && !this.levelDone && this.ride.canJoin(this.player.x, at, n);
+  }
+
+  joinRide(at: number, n: number): void {
+    this.ride!.join(at, n);
+  }
+
+  /** Everybody going down the river, in the order they sat down; null when playing alone or racing. */
+  rideCrew(): Crew[] | null {
+    if (!this.mates?.coop) return null;
+    const { party } = this.mates;
+    return party.everyone.filter((f) => f.way !== 'gone' && f.status.phase !== 'done').map((f) => {
+      const at = f.id === party.me ? null : party.tracks.get(f.id)?.at(Date.now());
+      return { id: f.id, n: f.n, me: f.id === party.me, hero: f.id === party.me ? this.heroId : at?.hero ?? f.hero, at: at && at.riding ? { x: at.x, y: at.y, dead: at.dead || at.down } : null };
+    });
+  }
+
+  rideTime(): number {
+    return this.worldNow;
+  }
+
+  callRide(at: number, n: number): void {
+    this.mates?.act({ k: 'ride', at, n });
+  }
+
+  /** Beaten or lit, on every screen. */
+  settleFoe(id: number): void {
+    this.taken.add(id);
+    this.mates?.coop?.took(id);
+  }
+
+  giveFoe(id: number, who: string): void {
+    this.mates?.coop?.give(id, who);
+  }
+
   removeMinion(e: Enemy): void {
     this.enemies.remove(e);
   }
@@ -1866,6 +1946,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
   private updateMachinery(dtMs: number): void {
     const p = this.player;
     const now = this.time.now;
+    const world = this.worldNow;
     const pb = p.body;
     for (const l of this.lifts) {
       l.beam.tilePositionY += dtMs * 0.06;
@@ -1878,6 +1959,16 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     }
     for (const m of this.movers) {
       const b = m.sprite.body as Phaser.Physics.Arcade.Body;
+      if (this.mates?.coop) {
+        // where it will be in a frame's time, so that whoever stands on it is carried there
+        const s = moverAt(world + dtMs, Math.hypot(m.bx - m.ax, m.by - m.ay));
+        const x = m.ax + (m.bx - m.ax) * s;
+        const y = m.ay + (m.by - m.ay) * s;
+        if (Math.hypot(x - m.sprite.x, y - m.sprite.y) > 40) b.reset(x, y);
+        const v = 1000 / Math.max(dtMs, 1);
+        b.setVelocity(Phaser.Math.Clamp((x - m.sprite.x) * v, -110, 110), Phaser.Math.Clamp((y - m.sprite.y) * v, -110, 110));
+        continue;
+      }
       if (now < m.waitUntil) {
         b.setVelocity(0, 0);
         continue;
@@ -1898,7 +1989,7 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
       b.setVelocity((dx / d) * speed, (dy / d) * speed);
     }
     for (const l of this.lasers) {
-      const t = (now / LASER_PERIOD + l.phase) % 1;
+      const t = (world / LASER_PERIOD + l.phase) % 1;
       if (t < LASER_WARN) {
         l.beam.setAlpha(0);
         l.core.setAlpha(0);
@@ -1916,8 +2007,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     }
     this.updateCrumbles(now);
     this.updateDrums(now);
-    this.updateWinds(now, dtMs);
-    this.updateWaters(now);
+    this.updateWinds(world, dtMs);
+    this.updateWaters(world);
     this.updateAvalanches(now, dtMs);
     this.updateCold(now);
     this.dark.update(!!this.skin.gloom && this.section !== null && !this.bossActive, now, dtMs);
@@ -2163,7 +2254,8 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
 
   /** The surface of the water at this spot, or null where there is none. */
   waterTop(x: number, y: number): number | null {
-    for (const w of this.waters) if (depthIn(w.area, x, y, this.time.now) !== null) return surfaceY(w.area, this.time.now);
+    const now = this.worldNow;
+    for (const w of this.waters) if (depthIn(w.area, x, y, now) !== null) return surfaceY(w.area, now);
     return null;
   }
 
@@ -2647,7 +2739,9 @@ export class GameScene extends Phaser.Scene implements GameWorld, BossHost, Vorl
     cam.zoomTo(1, 300, 'Sine.easeInOut', true);
     cam.startFollow(this.player, true, 0.12, 0.12, 0, CAMERA_RISE);
     this.events.emit('boss', true);
-    this.boss?.wake();
+    const { boss } = this;
+    if (boss && this.mates?.coop && !this.mates.coop.mine(boss)) boss.awaken();
+    else boss?.wake();
   }
 
   /** Out of the race, by choice. */

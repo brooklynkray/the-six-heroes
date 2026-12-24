@@ -157,7 +157,7 @@ export class Mates {
       const key = p.anims.currentAnim?.key ?? '';
       this.party.move({
         t: now, x: p.x, y: p.y, vx: p.body.velocity.x, vy: p.body.velocity.y, hero: p.def.id, anim: (key.slice(key.indexOf('-') + 1) || 'idle') as HeroAnim,
-        n: this.n, left: p.facing < 0, dead: !p.alive, riding: p.riding, busy: g.menuOpen, down: !!this.coop?.down, hp: Phaser.Math.Clamp(p.health / p.maxHealth, 0, 1), run: this.run, at: this.best,
+        n: this.n, left: p.facing < 0, dead: !p.alive, riding: p.riding, busy: g.menuOpen, down: !!this.coop?.down, hp: Phaser.Math.Clamp(p.health / p.maxHealth, 0, 1), light: g.heroLight(), run: this.run, at: this.best,
       });
     }
     const friends = this.party.friends;
@@ -173,7 +173,9 @@ export class Mates {
     const track = this.party.tracks.get(f.id);
     const at = track?.at(now);
     let gh = this.ghosts.get(f.id);
-    if (!at || at.run !== this.run || at.riding || f.status.phase === 'done' || f.way === 'gone') {
+    // out on the river they sit on their own Naga, wherever that is drawn
+    const seat = at?.riding && this.coop ? this.g.rideSeat(f.id) : null;
+    if (!at || at.run !== this.run || (at.riding && !seat) || f.status.phase === 'done' || f.way === 'gone') {
       if (gh?.shown) this.g.fx('puff', gh.sprite.x, gh.sprite.y);
       if (gh) this.hide(gh);
       return;
@@ -195,12 +197,13 @@ export class Mates {
     }
     gh.shown = true;
     const away = now - track!.heardAt > AWAY_MS;
-    s.setVisible(true).setPosition(at.x, at.y).setAngle(at.down ? (at.left ? 80 : -80) : 0).setFlipX(at.left).setAlpha(away || at.busy ? 0.45 : 0.92);
+    const { x, y } = seat ?? at;
+    s.setVisible(true).setDepth(seat ? DEPTH.player - 2.5 : DEPTH.player - 1).setPosition(x, y).setAngle(at.down ? (at.left ? 80 : -80) : 0).setFlipX(at.left).setAlpha(away || at.busy ? 0.45 : 0.92);
     const label = nameOf(f) + (at.down ? ': HELP!' : away ? ' (AWAY)' : at.busy ? ' (MENU)' : '');
     if (label !== gh.label) this.relabel(gh, f, label);
-    gh.tag.setPosition(Math.round(at.x), Math.round(at.y - (at.down ? 34 : 56))).setVisible(!gh.bubble && (at.down || !at.dead));
+    gh.tag.setPosition(Math.round(x), Math.round(y - (at.down ? 34 : 56))).setVisible(!gh.bubble && (at.down || !at.dead));
     gh.health.setVisible(!!this.coop && !at.down).setSize(Math.max(1, Math.round(24 * at.hp)), 2).setFillStyle(at.hp > 0.35 ? 0x8df08a : 0xff5a5a);
-    gh.bubble?.setPosition(Math.round(at.x), Math.round(at.y));
+    gh.bubble?.setPosition(Math.round(x), Math.round(y));
   }
 
   /** Who is home, who has gone, who is back. */
@@ -222,7 +225,7 @@ export class Mates {
   private make(f: Friend): Ghost {
     const g = this.g;
     const sprite = g.add.sprite(0, 0, `hero-${f.hero}`, 0).setOrigin(0.5, 1).setDepth(DEPTH.player - 1);
-    const tag = g.add.container(0, 0).setDepth(DEPTH.decorFront + 5);
+    const tag = g.add.container(0, 0).setDepth(DEPTH.fx + 8);
     const gh: Ghost = { sprite, tag, health: g.add.rectangle(-12, 12, 24, 2, 0x8df08a).setOrigin(0, 0.5), label: '', hero: f.hero, n: -1, anim: null, bubble: null, shown: false };
     this.relabel(gh, f, nameOf(f));
     return gh;
@@ -278,8 +281,8 @@ export class Mates {
   }
 
   shot(shot: ShotKind, x: number, y: number, vx: number, vy: number): void {
-    // on the river everybody is somewhere else: nobody could see where it came from
-    if (!this.g.player.riding) this.party.act({ k: 'shot', shot, x: Math.round(x), y: Math.round(y), vx: Math.round(vx), vy: Math.round(vy) });
+    // racing down the river everybody is somewhere else: nobody could see where it came from
+    if (!this.g.player.riding || this.coop) this.party.act({ k: 'shot', shot, x: Math.round(x), y: Math.round(y), vx: Math.round(vx), vy: Math.round(vy) });
   }
 
   private acted(id: string, a: Act): void {

@@ -40,9 +40,18 @@ export interface KingHost extends Omit<BossHost, 'hurtPlayer'>, LampHost {
   throneLamps: { x: number; y: number }[];
   /** everybody's gauge, full: it is the last push */
   fillTeam(): void;
+  lightLamp(i: number): void;
+  /** playing together: tell whoever runs him that this hero has the stone */
+  touchBoss?(): void;
+  /** a wall of fire is about to cross the water, with a hole in it */
+  wallWarning(x: number, gap: number, n: number): void;
 }
 
 type Mode = 'idle' | 'roar' | 'hover' | 'cast' | 'hang' | 'drop' | 'land' | 'vanish' | 'line' | 'dash' | 'kneel';
+
+const MODES: readonly Mode[] = ['idle', 'roar', 'hover', 'cast', 'hang', 'drop', 'land', 'vanish', 'line', 'dash', 'kneel'];
+/** the parts of him a sprite does not show, one bit each */
+const HOLLOW = 1, LOOSE = 2;
 
 const STAGES = 5;
 interface Stage { stone: string; tint: number; burst: 'snowburst' | 'plasma' | 'petals' | 'splash' | 'soul'; weak: HeroId | null; hint: string; who: HeroId; line: string }
@@ -73,6 +82,10 @@ export class HollowKing extends Boss {
   private shadesAt = 0;
   private mine: Shade[] = [];
   private told = new Set<string>();
+  /** where the loose stone comes to rest */
+  private stoneAt = { x: 0, y: 0 };
+  /** somebody else's game runs him, and this one only shows him */
+  private shown = false;
 
   constructor(host: KingHost, x: number, y: number, look: BossTheme) {
     super(host, x, y, look);
@@ -123,33 +136,131 @@ export class HollowKing extends Boss {
   wake(): void {
     if (this.awake) return;
     this.awake = true;
-    this.body.setAllowGravity(false);
+    this.arrive();
     this.body.reset(this.x, this.host.arena.floor);
-    this.scene.tweens.add({ targets: this.aura, alpha: 0.95, duration: 900 });
     this.startStage();
   }
 
+  private arrive(): void {
+    this.body.setAllowGravity(false);
+    this.scene.tweens.add({ targets: this.aura, alpha: 0.95, duration: 900 });
+  }
+
+  // ------------------------------------------------------------- shown on a friend's screen
+  pose(): number[] {
+    const lamps = this.night?.lamps.reduce((n, l, i) => n | (l.lit ? 1 << i : 0), 0) ?? 0;
+    return [MODES.indexOf(this.mode), this.phase, (this.shielded ? HOLLOW : 0) | (this.stone ? LOOSE : 0), this.flood.level, this.stoneAt.x, this.stoneAt.y, lamps];
+  }
+
+  get guarded(): boolean {
+    return this.shielded;
+  }
+
+  awaken(): void {
+    if (this.awake) return;
+    this.awake = this.shown = true;
+    this.arrive();
+    this.stageLook();
+    // walked in late: he may have put the lights out already
+    if (this.phase === 5) this.nightFalls();
+  }
+
+  mirror([m, phase = 1, bits = 0, level = 0, stoneX = 0, stoneY = 0, lamps = 0]: number[], dtMs: number): void {
+    const mode = MODES[m];
+    if (!mode) return;
+    this.shown = true;
+    const now = this.scene.time.now;
+    const { host } = this;
+    const { floor } = host.arena;
+    const was = this.mode;
+    this.mode = mode;
+    if (phase > this.phase && phase <= STAGES) {
+      this.phase = phase;
+      this.dropStone();
+      this.stageLook();
+      if (phase === 5) this.nightFalls();
+    }
+    this.shielded = !!(bits & HOLLOW);
+    this.aura.setPosition(this.x, this.y - 44).setVisible(this.shielded && this.visible);
+    if (mode !== was) {
+      if (mode === 'hang') this.hint('drop', 'HE IS RIGHT ABOVE YOU! MOVE, THEN JUMP!');
+      if (mode === 'land' && was === 'drop') host.fx('snowburst', this.x, floor - 6);
+      if (mode === 'vanish') this.petals();
+      if (mode === 'line') this.drawLine();
+      if (mode === 'kneel') {
+        host.fx(this.stage.burst, this.x, this.y - 50);
+        if (this.phase === 5) this.morningComes();
+        else this.hint('kneel', 'HE IS OPEN! HIT HIM WITH EVERYTHING!');
+      }
+      if (was === 'kneel' && mode === 'roar' && this.phase === 5) this.nightAgain();
+    }
+    if (mode === 'dash' && Math.random() < 0.5) host.fx('petals', this.x - this.facing * 20, this.y - 40);
+    // the water is told in steps: let it move smoothly between them
+    const f = this.flood;
+    const to = Phaser.Math.Clamp(level, 0, FLOOD_DEPTH);
+    const before = f.level;
+    f.level = Math.abs(to - f.level) < 0.6 ? to : f.level + (to - f.level) * Math.min(1, dtMs / 90);
+    if (f.level !== before) host.floodArena(floor - f.level);
+    if (bits & LOOSE && !this.stone) this.loosen(stoneX, stoneY);
+    if (!(bits & LOOSE) && this.stone) {
+      host.fx(this.stage.burst, this.stone.x, this.stone.y);
+      this.dropStone();
+    }
+    if (this.nearStone()) host.touchBoss?.();
+    if (this.night) {
+      if (this.shielded) for (let i = 0; i < this.night.lamps.length; i++) if (lamps & (1 << i)) this.night.lightUp(i);
+      this.night.update(this.shielded, now, dtMs);
+    }
+  }
+
+  touched(): void {
+    if (this.stone) this.take();
+  }
+
+  inherit(): void {
+    this.shown = false;
+    if (!this.awake) return;
+    this.setAngle(0).setVisible(true);
+    this.body.setAllowGravity(false);
+    this.clearTint();
+    this.attacks = this.dashes = 0;
+    this.mine = this.helpers(Shade).filter((s) => s.x > this.host.arena.left);
+    this.shadesAt = this.scene.time.now + 3000;
+    if (this.phase === 4 && this.shielded) this.setLevel(FLOOD_DEPTH, 600);
+    else if (this.flood.level > 0) this.setLevel(0, 600);
+    if (this.phase === 5 && this.shielded && this.night?.allLit) this.dawn();
+    else if (!this.shielded) this.go('kneel', 4000);
+    else this.hover();
+  }
+
   private startStage(): void {
-    const s = this.stage;
-    const { host, scene } = this;
+    const { host } = this;
     this.attacks = 0;
     this.shielded = true;
     this.clearTint();
     this.anim('roar');
     host.sfx('roar');
     host.shake(0.012, 900);
-    scene.cameras.main.flash(260, (s.tint >> 16) & 255, (s.tint >> 8) & 255, s.tint & 255);
-    this.aura.setTint(s.tint);
-    for (let i = 0; i < 5; i++) this.later(i * 120, () => host.fx(s.burst, this.x + Phaser.Math.Between(-46, 46), this.y - Phaser.Math.Between(10, 90)));
     this.go('roar', 1900);
+    this.stageLook();
+    if (this.phase === 4) this.later(500, () => this.setLevel(FLOOD_DEPTH, 1900));
+    if (this.phase === 5) {
+      this.setLevel(0, 900);
+      this.shadesAt = this.scene.time.now + 3500;
+      this.nightFalls();
+    }
+  }
+
+  /** What a new stage looks and sounds like, on every screen. */
+  private stageLook(): void {
+    const s = this.stage;
+    const { host, scene } = this;
+    scene.cameras.main.flash(260, (s.tint >> 16) & 255, (s.tint >> 8) & 255, s.tint & 255);
+    this.aura.setTint(s.tint).setScale(this.phase === 5 ? 1.5 : 2.6);
+    for (let i = 0; i < 5; i++) this.later(i * 120, () => host.fx(s.burst, this.x + Phaser.Math.Between(-46, 46), this.y - Phaser.Math.Between(10, 90)));
     host.toast(s.hint, true);
     // (at half way the story's own tip speaks up, and that one is Sofia's)
     if (s.who !== 'sofia') this.later(900, () => host.say(s.who, s.line));
-    if (this.phase === 4) this.later(500, () => this.setLevel(FLOOD_DEPTH, 1900));
-    if (this.phase === 5) {
-      this.aura.setScale(1.5);
-      this.lightsOut();
-    }
   }
 
   // ------------------------------------------------------------- being hit
@@ -193,7 +304,7 @@ export class HollowKing extends Boss {
     this.body.setAllowGravity(false);
     this.night?.update(this.shielded, now, dtMs);
     if (this.night && this.shielded) this.sendShades(now);
-    if (this.stone && p.alive && Math.hypot(this.stone.x - p.x, this.stone.y - (p.y - 20)) < 30) {
+    if (this.nearStone()) {
       this.take();
       return;
     }
@@ -276,6 +387,12 @@ export class HollowKing extends Boss {
     else this.fan(3, 1);
   }
 
+  /** Has the hero on this screen got to the stone? */
+  private nearStone(): boolean {
+    const p = this.local;
+    return !!this.stone && p.alive && Math.hypot(this.stone.x - p.x, this.stone.y - (p.y - 20)) < 30;
+  }
+
   private hover(): void {
     this.clearTint();
     this.go('hover', this.stone ? 2600 : this.phase === 5 ? 2900 : 1100);
@@ -340,6 +457,10 @@ export class HollowKing extends Boss {
     this.go('vanish', 520);
     this.setVisible(false);
     this.host.sfx('magic');
+    this.petals();
+  }
+
+  private petals(): void {
     for (let i = 0; i < 4; i++) this.host.fx('petals', this.x + Phaser.Math.Between(-20, 20), this.y - 20 * i);
   }
 
@@ -352,7 +473,12 @@ export class HollowKing extends Boss {
     this.host.fx('petals', this.x, this.y - 40);
     this.anim('roar');
     this.go('line', 900);
-    // the line he is going to take, drawn on the floor for you
+    this.drawLine();
+  }
+
+  /** The line he is going to take, drawn on the floor for you. */
+  private drawLine(): void {
+    const { left, right, floor } = this.host.arena;
     const line = this.scene.add.rectangle((left + right) / 2, floor - 4, right - left, 5, 0xff5080, 0.55).setDepth(DEPTH.fx);
     this.scene.tweens.add({ targets: line, alpha: 0.15, yoyo: true, repeat: 3, duration: 95, onComplete: () => line.destroy() });
   }
@@ -372,8 +498,7 @@ export class HollowKing extends Boss {
     const x = fromLeft ? left + 12 : right - 12;
     const n = Math.ceil((FLOOD_DEPTH + 40) / 27);
     const gap = Phaser.Math.Between(1, n - 4);
-    const warn = Array.from({ length: n }, (_, i) => (i < gap || i > gap + 2 ? this.scene.add.image(x, floor - 12 - i * 27, 'dot-white').setTint(0xff6080).setScale(3).setDepth(DEPTH.fx) : null));
-    this.scene.tweens.add({ targets: warn.filter(Boolean), alpha: 0.2, yoyo: true, repeat: 3, duration: 100, onComplete: () => warn.forEach((w) => w?.destroy()) });
+    this.host.wallWarning(x, gap, n);
     this.later(820, () => {
       if (this.mode !== 'cast') return;
       for (let i = 0; i < n; i++) if (i < gap || i > gap + 2) this.host.spawnBossBolt(x, floor - 12 - i * 27, fromLeft ? 178 : -178, 0, this.stage.tint);
@@ -383,23 +508,30 @@ export class HollowKing extends Boss {
 
   // ------------------------------------------------------------- a stone shakes loose
   private slip(): void {
-    const s = this.stage;
-    const { scene, host } = this;
+    const { host } = this;
     const { left, right, floor } = host.arena;
     const mid = (left + right) / 2;
     // to the other side of the hall from you, low enough for anybody
     const x = host.player.x > mid ? left + 90 : right - 90;
     const y = floor - (this.phase === 4 ? 70 : 34);
+    this.loosen(x, y);
+    host.sfx('gem');
+    this.anim('roar');
+    this.go('roar', 900);
+  }
+
+  /** It drops out of him and comes to rest at x, y. */
+  private loosen(x: number, y: number): void {
+    const s = this.stage;
+    const { scene, host } = this;
+    this.stoneAt = { x, y };
     const glow = scene.add.image(0, 0, 'glow-torch').setBlendMode(Phaser.BlendModes.ADD).setTint(s.tint).setScale(0.9);
     const gem = scene.add.sprite(0, 0, 'dawnspark').setTint(s.tint).setScale(1.5).play('dawnspark-spin');
     this.stone = scene.add.container(this.x, this.y - 60, [glow, gem]).setDepth(DEPTH.fx + 2);
     scene.tweens.add({ targets: this.stone, x, duration: 900, ease: 'Sine.easeOut' });
     scene.tweens.add({ targets: this.stone, y, duration: 900, ease: 'Bounce.easeOut' });
     scene.tweens.add({ targets: glow, scale: 1.3, yoyo: true, repeat: -1, duration: 420 });
-    host.sfx('gem');
     host.toast(`THE ${s.stone} STONE IS LOOSE! GRAB IT!`, true);
-    this.anim('roar');
-    this.go('roar', 900);
   }
 
   private dropStone(): void {
@@ -446,20 +578,23 @@ export class HollowKing extends Boss {
     this.go('roar', 900);
     if (this.phase === 4) this.setLevel(FLOOD_DEPTH, 1700);
     if (this.phase === 5) {
-      this.host.setMorning(false);
-      this.night!.douse();
-      this.host.setNight(this.night);
-      this.host.toast('HE BLEW THEM OUT AGAIN! ONE MORE TIME!', true);
+      this.nightAgain();
     }
   }
 
+  private nightAgain(): void {
+    this.host.setMorning(false);
+    this.night?.douse();
+    this.host.setNight(this.night);
+    this.host.toast('HE BLEW THEM OUT AGAIN! ONE MORE TIME!', true);
+  }
+
   // ------------------------------------------------------------- 5: the dark
-  private lightsOut(): void {
+  private nightFalls(): void {
+    if (this.night) return;
     const { host } = this;
-    this.setLevel(0, 900);
-    this.night = new LongDark(host, () => this.dawn());
+    this.night = new LongDark(host, () => !this.shown && this.dawn(), (i) => host.lightLamp(i));
     for (const s of host.throneLamps) this.night.add(s.x, s.y);
-    this.shadesAt = this.scene.time.now + 3500;
     this.later(600, () => host.setNight(this.night));
   }
 
@@ -477,11 +612,16 @@ export class HollowKing extends Boss {
     const { host } = this;
     for (const s of this.mine) if (!s.dead && s.active) s.die();
     this.mine = [];
+    host.sfx('gong');
+    this.morningComes();
+    this.kneel(DAWN_MS);
+  }
+
+  private morningComes(): void {
+    const { host } = this;
     host.setNight(null);
     host.setMorning(true);
-    host.sfx('gong');
     host.fillTeam();
-    this.kneel(DAWN_MS);
     this.scene.time.delayedCall(700, () => !this.dead && host.toast('IT IS MORNING! EVERYBODY IN!', true));
   }
 
@@ -493,6 +633,7 @@ export class HollowKing extends Boss {
     this.body.enable = false;
     this.aura.destroy();
     this.dropStone();
+    this.host.setNight(null);
     this.clearTint();
     this.anim('bare');
     this.host.setMorning(true);
